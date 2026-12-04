@@ -161,6 +161,64 @@ def test_planted_fake_scores_as_effort():
     assert gc.tss(RANGE, real, background) >= gc.POSITIVE_TSS_MIN
 
 
+def test_the_controls_noise_at_their_own_point_count_stays_far_inside_the_limits():
+    # #189: the fake and the shuffle are each a share of random points, so their noise falls with how many there
+    # are. At a control species' own count (30 at least) the fake crossed 0.10 by chance; at CONTROL_POINTS neither
+    # comes near its limit. Seeded, so the same draws every run.
+    rng = np.random.default_rng(189)
+    background = _points_with_share_inside(rng, gc.BACKGROUND_POINTS, 0.15)
+    presences = _points_with_share_inside(rng, 30, 0.85)
+
+    def fake(n):
+        return gc.tss(RANGE, gc.planted_fake_presences(background, n, rng), background)
+
+    def shuffle(n):
+        return float(
+            np.mean(gc.shuffle_null_draws(RANGE, presences, background, rng, n))
+        )
+
+    small_fake = [fake(30) for _ in range(150)]
+    small_shuffle = [abs(shuffle(30)) for _ in range(150)]
+    big_fake = [fake(gc.CONTROL_POINTS) for _ in range(150)]
+    big_shuffle = [abs(shuffle(gc.CONTROL_POINTS)) for _ in range(150)]
+    # positive control: at 30 points the limits are crossed by chance alone, so this test can see the problem
+    assert (
+        max(small_fake) >= gc.FAKE_TSS_MAX and max(small_shuffle) >= gc.SHUFFLE_TSS_MAX
+    )
+    assert (
+        max(big_fake) < gc.FAKE_TSS_MAX / 2
+        and max(big_shuffle) < gc.SHUFFLE_TSS_MAX / 2
+    )
+
+
+def test_a_run_scores_its_controls_at_control_points_whatever_the_control_species_has(
+    tmp_path, monkeypatch
+):
+    sizes = []
+    real_fake, real_shuffle = gc.planted_fake_presences, gc.shuffle_null_tss
+    monkeypatch.setattr(
+        gc,
+        "planted_fake_presences",
+        lambda bg, n, rng: sizes.append(("fake", n)) or real_fake(bg, n, rng),
+    )
+    monkeypatch.setattr(
+        gc,
+        "shuffle_null_tss",
+        lambda *a: (
+            sizes.append(("shuffle", a[4] if len(a) > 4 else len(a[1])))
+            or real_shuffle(*a)
+        ),
+    )
+    out = tmp_path / "verdicts.json"
+    argv = ["--out", str(out), "--groups", "Aves", "--species-per-group", "12"]
+    assert gc.main(argv + ["--seed", "7"], sources=FakeSources(presence_n=40)) == 0
+    assert sizes == [("shuffle", gc.CONTROL_POINTS)] * gc.SHUFFLES + [
+        ("fake", gc.CONTROL_POINTS)
+    ]
+    # positive control in the same test: the run scored species of 40 presences and wrote its verdicts
+    assert out.exists() and gc.CONTROL_POINTS != 40
+
+
 class FakeSources:
     """A group 'Aves' of `n` species whose ranges are RANGE, with known right answers."""
 
@@ -174,7 +232,9 @@ class FakeSources:
         placement=0.1,
         inat_down=False,
         disagree=(),
+        presence_n=200,
     ):
+        self.presence_n = presence_n  # presences per species (the sparse ones get 5)
         self.n, self.share, self.tiles_agree, self.placement = (
             n,
             presence_share,
@@ -224,7 +284,7 @@ class FakeSources:
     def presences(self, key, rng):
         self.presence_calls += 1
         return _points_with_share_inside(
-            rng, 5 if key - 1000 in self.sparse else 200, self.share
+            rng, 5 if key - 1000 in self.sparse else self.presence_n, self.share
         )
 
     def training(self, key, rng):

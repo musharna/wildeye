@@ -82,19 +82,31 @@ def tss(geom, presences: np.ndarray, background: np.ndarray) -> float:
 
 
 def shuffle_null_tss(
-    geom, presences: np.ndarray, background: np.ndarray, rng: np.random.Generator
+    geom,
+    presences: np.ndarray,
+    background: np.ndarray,
+    rng: np.random.Generator,
+    n: int | None = None,
 ) -> float:
-    """TSS after swapping presence and background labels at random; the exchangeable unit is the point."""
+    """TSS after swapping presence and background labels at random; the exchangeable unit is the point.
+    `n` points of the shuffled pool are labelled presences (default: as many as there are presences)."""
     pooled = np.vstack([presences, background])
     order = rng.permutation(len(pooled))
-    return tss(geom, pooled[order[: len(presences)]], pooled[order[len(presences) :]])
+    k = len(presences) if n is None else n
+    return tss(geom, pooled[order[:k]], pooled[order[k:]])
 
 
 def shuffle_null_draws(
-    geom, presences: np.ndarray, background: np.ndarray, rng: np.random.Generator
+    geom,
+    presences: np.ndarray,
+    background: np.ndarray,
+    rng: np.random.Generator,
+    n: int | None = None,
 ) -> list[float]:
     """SHUFFLES label shuffles' TSS. The control is their mean; the draws are kept so one outlying draw shows."""
-    return [shuffle_null_tss(geom, presences, background, rng) for _ in range(SHUFFLES)]
+    return [
+        shuffle_null_tss(geom, presences, background, rng, n) for _ in range(SHUFFLES)
+    ]
 
 
 def area_km2(geom) -> float:
@@ -295,6 +307,11 @@ SHUFFLE_TSS_MAX = 0.05
 # The mean catches a bias in every draw; one outlying draw is diluted by the others and only shows in the
 # recorded draws (controls.per_group.<group>.shuffle_draws)
 SHUFFLES = 5
+# The fake and the shuffle score this many points whatever the control species has. Both are a share of random
+# points, whose noise falls with their number, and the limits above are set for 500: at the control species' own
+# count (30 at least) the fake's noise reaches 0.065 TSS and crosses 0.10 in some 6% of groups (15% of the
+# background in range), voiding the run (#189).
+CONTROL_POINTS = PRESENCES_WANTED
 # two in each of the 13 collections (ruling 2026-10-02, spec)
 TILE_AGREEMENT_SPECIES = 26
 TILE_ZOOM = 3
@@ -407,7 +424,7 @@ def score_group(
             result.baseline_tss,
             len(presences),
         )
-        if not controls:  # the run's controls, on this group's first scored species
+        if not controls:  # the run's controls, on this group's first scored species (at CONTROL_POINTS points)
             positive = transform(
                 _FROM_EA,
                 unary_union(
@@ -417,13 +434,13 @@ def score_group(
                     ]
                 ),
             )
-            draws = shuffle_null_draws(geom, presences, background, rng)
+            draws = shuffle_null_draws(geom, presences, background, rng, CONTROL_POINTS)
             controls = {
                 "species": name,
                 "fake_tss": round(
                     tss(
                         geom,
-                        planted_fake_presences(background, len(presences), rng),
+                        planted_fake_presences(background, CONTROL_POINTS, rng),
                         background,
                     ),
                     4,
