@@ -87,7 +87,10 @@ Sample size: 30 species per collection (fewer where the collection or the data r
 ## Controls (a run with a failed control writes no verdicts and exits non-zero)
 
 - **Planted fake**: for one real species per group, replace its presences with background draws (a
-  species that is pure effort). Its TSS must be < 0.10.
+  species that is pure effort). Its TSS must be < 0.10. Changed 2026-12-04 (#189): the fake is 500
+  background draws (`CONTROL_POINTS`) whatever the species has. Drawn at the species' own count, which
+  can be 30, its noise reached 0.065 TSS and crossed 0.10 by chance in about 6% of such groups (with 15% of
+  the background in the range), voiding the run; a test run of 200 presences did so on PR #187. At 500 the noise is about 0.016 (0.10 is 6 SD).
 - **Positive control**: score a synthetic range made of the buffered presences themselves. TSS must be
   ≥ 0.60.
 - **Tile agreement**: for 26 species, two in each of the 13 collections (drawn round-robin across the
@@ -129,7 +132,9 @@ Sample size: 30 species per collection (fewer where the collection or the data r
   probability under 0.08. No mechanism was found; chance (at most 1 in 24,000 per draw, about 0.2% over every
   draw made so far) is the explanation left. It could not be replayed: a failed run logged neither its seed nor
   the failing collection's controls. Both are logged now (the seed before any scoring, the controls with all
-  5 draws on failure), so a recurrence can be replayed with `--seed`.
+  5 draws on failure), so a recurrence can be replayed with `--seed`. From 2026-12-04 the shuffle labels
+  500 points of the pool as presences (`CONTROL_POINTS`), not the species' own count, so the figures above,
+  computed at 500, hold for every group (#189).
 - **Effort placement** (added 2026-09-29, before the first full run): GBIF's count tiles rebuilt over a 6 x 6
   block of grid cells (birds around Switzerland) must agree with GBIF occurrence search over the same cells to
   an L1 error ≤ 0.40 of the block's records. The z3 tiles the grid was first built from scored 2.57 (records
