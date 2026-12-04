@@ -72,6 +72,9 @@ A source is included only if its terms allow the data to be redisplayed. `DATA_S
 
 GitHub Pages serves a static build of the same app, and every layer works there.
 
+Visits to it are counted by a self-hosted [GoatCounter](https://www.goatcounter.com/): one count per page load, with
+no cookies and no stored IP address. Visits from localhost and from headless browsers are not counted.
+
 ## Run it locally
 
 ```bash
