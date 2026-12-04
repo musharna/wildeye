@@ -14,8 +14,8 @@
  *      came from (Vite's build manifest; Cesium's static tree by path), so a
  *      module pulled onto it — the way the 2.77 MB egm96-universal grid was
  *      fetched on the HUD's first tick until it was replaced — is a red build, not a silent regression;
- *   2. the bytes of VENDOR files (sources under `node_modules/`, and
- *      `/cesium/*`). These change on a dependency bump, and chunk:vendor-cesium
+ *   2. the bytes of VENDOR files (sources under `node_modules/`, `/cesium/*`,
+ *      and files vendored by hand into `public/vendor/`). These change on a dependency bump, and chunk:vendor-cesium
  *      also changes when the app starts or stops using a Cesium module: Cesium
  *      is bundled from npm and tree-shaken (9ce19f0), so the chunk holds only
  *      what the app imports. A change that drops or adds Cesium use updates the
@@ -105,9 +105,10 @@ export function startupKey(pathname, sources) {
   return clean;
 }
 
-/** Vendor = code that lives in a dependency: a node_modules source or Cesium's static tree. */
+/** Vendor = code that lives in a dependency: a node_modules source, Cesium's static tree, or a file vendored by hand
+ * into public/vendor/ (GoatCounter's count.js). */
 export function isVendorKey(key) {
-  return key.startsWith('node_modules/') || key.startsWith('/cesium/') || key.startsWith('chunk:vendor-');
+  return key.startsWith('node_modules/') || key.startsWith('/cesium/') || key.startsWith('/vendor/') || key.startsWith('chunk:vendor-');
 }
 
 /**

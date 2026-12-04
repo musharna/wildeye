@@ -61,6 +61,8 @@ test('vendor = code that lives in a dependency, scoped packages included', () =>
   assert.equal(isVendorKey('/cesium/Cesium.js'), true);
   assert.equal(isVendorKey('node_modules/egm96-universal/dist/egm96-universal.esm.js'), true);
   assert.equal(isVendorKey('node_modules/@mapbox/vector-tile/index.js'), true);
+  assert.equal(isVendorKey('/vendor/count.v5.js'), true); // vendored by hand into public/vendor/ (review #192)
+  assert.equal(isVendorKey('/count.v5.js'), false);
   assert.equal(isVendorKey('index.html'), false);
   assert.equal(isVendorKey('src/data/local_data/natural_earth/marine.json'), false);
   // manualChunks groups: only a chunk named vendor-* is vendor code.
