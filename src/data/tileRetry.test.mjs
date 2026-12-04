@@ -103,3 +103,43 @@ test("the readout asks a failed tile again, gives up after TILE_RETRIES, and nev
   assert.deepEqual((await gibsRead("u", 0, 0)).rgba, [1, 2, 3, 255]);
   assert.equal(calls.length, 2);
 });
+
+test("the readout asks again after a fetch that threw (GIBS's CORS-less 500), and ends in that error; an abort is not asked again", async () => {
+  const png = { width: 1, height: 1, data: Uint8Array.from([1, 2, 3, 255]) };
+  // each answer: "throw" (what Chrome does with a 500 that has no CORS header), "sync" (thrown before a promise), a status
+  const rig = (answers) => {
+    const calls = [];
+    const read = gibsTilePixelReader({
+      fetchImpl: (u) => {
+        const a = answers[calls.push(u) - 1] ?? 200;
+        if (a === "sync") throw new TypeError("Failed to fetch");
+        if (a === "throw") return Promise.reject(new TypeError("Failed to fetch"));
+        const abort = () => Object.assign(new Error("The user aborted a request."), { name: "AbortError" });
+        if (a === "abort") return Promise.reject(abort());
+        if (a === "syncAbort") throw abort();
+        return Promise.resolve({ ok: a === 200, status: a, headers: new Map(), blob: async () => null });
+      },
+      decodeImage: async () => png,
+      wait: async () => {},
+    });
+    return { read, calls };
+  };
+  const flaky = rig(["throw", "sync", 200]);
+  assert.deepEqual((await flaky.read("u", 0, 0)).rgba, [1, 2, 3, 255]);
+  assert.equal(flaky.calls.length, 3);
+  const mixed = rig(["throw", 500, 200]);
+  assert.deepEqual((await mixed.read("u", 0, 0)).rgba, [1, 2, 3, 255]);
+  const down = rig(Array(1 + TILE_RETRIES).fill("throw"));
+  await assert.rejects(down.read("u", 0, 0), (e) => e instanceof TypeError && e.message === "Failed to fetch");
+  assert.equal(down.calls.length, 1 + TILE_RETRIES);
+  const aborted = rig(["abort", 200]);
+  await assert.rejects(aborted.read("u", 0, 0), (e) => e.name === "AbortError");
+  assert.equal(aborted.calls.length, 1);
+  const syncAborted = rig(["syncAbort", 200]); // thrown before a promise, as "sync" is (review #191)
+  await assert.rejects(syncAborted.read("u", 0, 0), (e) => e.name === "AbortError");
+  assert.equal(syncAborted.calls.length, 1);
+  // a status after a throw still decides: a 400 is an answer
+  const answered = rig(["throw", 400]);
+  await assert.rejects(answered.read("u", 0, 0), /GIBS tile HTTP 400/);
+  assert.equal(answered.calls.length, 2);
+});
