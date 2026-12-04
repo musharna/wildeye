@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { bootSettled } from './bootSettled.mjs';
 import { decodePng } from '../src/data/pngDecode.js';
+import { READ_TRIES, REREAD_MS, shouldReread, judgeReadout, judgeTiles } from './gibsUpstream.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, f) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : f);
@@ -147,18 +148,17 @@ try {
       manifest.layers?.[id]?.times ?? [],
     );
     // a tile is what its last answer was: GIBS answers some 500 and the same tile 200 seconds later, and the
-    // layer asks again (src/data/tileRetry.js), so a 500 that was then served is counted, not failed
+    // layer asks again (src/data/tileRetry.js), so a 500 that was then served is counted, not failed; a few that
+    // outlast the retries are NASA's (gibsUpstream.mjs)
     const last = new Map(mine.map((t) => [t.url, t.status]));
     const failedFirst = new Set(mine.filter((t) => t.status !== 200).map((t) => t.url));
-    report(
-      `${id}:tiles`,
-      last.size > 0 && [...last.values()].every((s) => s === 200),
-      {
-        n: last.size,
-        retriedThenServed: [...failedFirst].filter((u) => last.get(u) === 200).length,
-        bad: [...last].filter(([, s]) => s !== 200).slice(0, 3).map(([url, status]) => ({ url, status })),
-      },
-    );
+    const tileVerdict = judgeTiles(last);
+    report(`${id}:tiles`, tileVerdict.ok, {
+      n: last.size,
+      retriedThenServed: [...failedFirst].filter((u) => last.get(u) === 200).length,
+      upstream: tileVerdict.upstream.length,
+      bad: tileVerdict.bad.slice(0, 3).map(([url, status]) => ({ url, status })),
+    });
     // an undated layer (SEDAC) has no date segment: the tile matrix set follows /default/, and it shows asOf
     const undated = expectLatest.length === 0;
     const urlWant = undated ? manifest.layers?.[id]?.tileMatrixSet : want;
@@ -170,30 +170,39 @@ try {
       asOf: manifest.layers?.[id]?.asOf ?? null,
     });
     for (const k of KNOWN[id] ?? []) {
-      const r = await page.evaluate(
-        async (id, lat, lon, observed, date) => {
-          const g = window.__godsEyeView;
-          const mod = g.dataManager.layers.get(id).module;
-          if (observed) {
-            g.observedTime.set(observed);
-            // wait for the layer to resolve the bar's instant to the date it should draw (a timeless one never moves)
-            const deadline = Date.now() + 30000;
-            while (Date.now() < deadline && mod.getStats().time !== date) await new Promise((r) => setTimeout(r, 200));
-          }
-          try {
-            return await mod.readoutAt(lat, lon);
-          } finally {
-            if (observed) g.observedTime.set(null);
-          }
-        },
-        id,
-        k.lat,
-        k.lon,
-        k.observed ?? null,
-        k.date ?? null,
-      );
-      const ok = r?.status === k.status && (k.text === undefined || r.text === k.text) && (k.date === undefined || r.date === k.date);
-      report(`${id}:readout ${k.lat},${k.lon}`, ok, { want: k, got: r });
+      const reads = [];
+      for (let n = 0; n < READ_TRIES && (n === 0 || shouldReread(reads.at(-1))); n += 1) {
+        // qa-wait-ok: NASA's bad answers come in bursts; spacing the re-reads is the point, no page state marks it over
+        if (n) await new Promise((r) => setTimeout(r, REREAD_MS));
+        reads.push(await page.evaluate(
+          async (id, lat, lon, observed, date) => {
+            const g = window.__godsEyeView;
+            const mod = g.dataManager.layers.get(id).module;
+            if (observed) {
+              g.observedTime.set(observed);
+              // wait for the layer to resolve the bar's instant to the date it should draw (a timeless one never moves)
+              const deadline = Date.now() + 30000;
+              while (Date.now() < deadline && mod.getStats().time !== date) await new Promise((r) => setTimeout(r, 200));
+            }
+            try {
+              return await mod.readoutAt(lat, lon);
+            } finally {
+              if (observed) g.observedTime.set(null);
+            }
+          },
+          id,
+          k.lat,
+          k.lon,
+          k.observed ?? null,
+          k.date ?? null,
+        ));
+      }
+      const { ok, upstream } = judgeReadout(k, reads);
+      report(`${id}:readout ${k.lat},${k.lon}`, ok, {
+        want: k,
+        got: reads.at(-1),
+        ...(reads.length > 1 && { upstream, earlier: reads.slice(0, -1).map((r) => r?.error ?? r?.status) }),
+      });
     }
     report(`${id}:legend`, (stats.legendRows ?? 0) > 0, {
       legendRows: stats.legendRows,

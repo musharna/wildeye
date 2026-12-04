@@ -12,6 +12,8 @@ import { TILE_RETRIES, gibsWorthRetrying, retryCallback } from "./tileRetry.js";
 export const GIBS_WMTS = "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best";
 export const MANIFEST_URL = "data/gibs.json";
 export const TILE_FAILURE_LIMIT = 8;
+/** What a readout says when its own copy of a class tile is corrupt (qa-gibs re-reads on it: scripts/gibsUpstream.mjs). */
+export const CORRUPT_TILE = "GIBS sent a corrupt tile; click again for a fresh copy";
 
 /** An undated layer (no time dimension in GIBS, e.g. the SEDAC grids): one snapshot, its year in entry.asOf. */
 const isUndated = (entry) => !entry.times?.length;
@@ -303,7 +305,7 @@ export function createGibsLayer({
         // the readout fetches its own copy of the tile, which GIBS may also send corrupt (classTileDiscardPolicy)
         const check = _entry.discardForeignTiles && classTileDiscardPolicy(_entry, { pixelsOf: (image) => image.data });
         const reject = check
-          ? (image) => (check.shouldDiscardImage(image) ? "GIBS sent a corrupt tile; click again for a fresh copy" : null)
+          ? (image) => (check.shouldDiscardImage(image) ? CORRUPT_TILE : null)
           : undefined;
         pixel = await readTilePixel(req.url, req.px, req.py, { reject });
       } catch (e) {
