@@ -40,18 +40,21 @@ test('every readout error is re-read but "not loaded", which no answer from GIBS
 
 test('a readout passes when a later read is right, or when every read was a GIBS 5xx; a wrong value never does', () => {
   assert.deepEqual(judgeReadout(nodata, [row('nodata')]), { ok: true, upstream: false });
-  assert.deepEqual(judgeReadout(nodata, [err(http500), err(unreadable), row('nodata')]), { ok: true, upstream: true });
+  assert.deepEqual(judgeReadout(nodata, [err(http500), err(http500), row('nodata')]), { ok: true, upstream: true });
   assert.deepEqual(judgeReadout(nodata, [err(http500), err(http500), err(http500), err(http500)]), { ok: true, upstream: true });
   // a decode error that every read meets is a format the site cannot read: the site's to fix
   assert.deepEqual(judgeReadout(nodata, [err(unreadable), err(http500), err(unreadable), err(unreadable)]), { ok: false, upstream: false });
   assert.deepEqual(judgeReadout(nodata, [row('value', { text: '81' })]), { ok: false, upstream: false });
   assert.deepEqual(judgeReadout(nodata, [err(http500), row('value', { text: '81' })]), { ok: false, upstream: false });
   assert.deepEqual(judgeReadout(nodata, [err('GIBS tile HTTP 404')]), { ok: false, upstream: false });
-  assert.deepEqual(judgeReadout(nodata, [err('Failed to fetch'), row('nodata')]), { ok: true, upstream: true });
+  assert.deepEqual(judgeReadout(nodata, [err('Failed to fetch'), row('nodata')]), { ok: true, upstream: false });
   assert.deepEqual(judgeReadout(nodata, Array(4).fill(err('Failed to fetch'))), { ok: false, upstream: false });
-  assert.deepEqual(judgeReadout(nodata, [err(CORRUPT_TILE), err(CORRUPT_TILE), row('nodata')]), { ok: true, upstream: true });
+  assert.deepEqual(judgeReadout(nodata, [err(CORRUPT_TILE), err(CORRUPT_TILE), row('nodata')]), { ok: true, upstream: false });
   assert.deepEqual(judgeReadout(nodata, Array(4).fill(err(CORRUPT_TILE))), { ok: false, upstream: false });
   assert.deepEqual(judgeReadout(nodata, []), { ok: false, upstream: false });
+  // a pass after a failure NASA did not name is not NASA's: the site's own flake looks the same (review #187)
+  assert.deepEqual(judgeReadout(nodata, [err(http500), err(unreadable), row('nodata')]), { ok: true, upstream: false });
+  assert.deepEqual(judgeReadout(nodata, [err('Failed to fetch dynamically imported module: gibsLayer.js'), row('nodata')]), { ok: true, upstream: false });
   const forest = { lat: -5, lon: -65, status: 'class', text: 'Remote forest', date: '2001–2006' };
   assert.deepEqual(judgeReadout(forest, [row('class', { text: 'Remote forest' })]), { ok: true, upstream: false });
   assert.deepEqual(judgeReadout(forest, [row('class', { text: 'Residential rainfed mosaic' })]), { ok: false, upstream: false });

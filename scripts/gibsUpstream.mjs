@@ -21,11 +21,18 @@ export const shouldReread = (r) => r?.status === "error" && !NOT_LOADED.test(r.e
 const matches = (want, r) =>
   r?.status === want.status && (want.text === undefined || r.text === want.text) && (want.date === undefined || r.date === want.date);
 
-/** `reads`: every readout of one point, in order. ok when the last is right, or when every read was a GIBS 5xx. */
+const is5xx = (r) => r?.status === "error" && HTTP_5XX.test(r.error ?? "");
+
+/**
+ * `reads`: every readout of one point, in order. ok when the last is right, or when every read was a GIBS 5xx.
+ * `upstream` names NASA only where NASA said so: every failed read a 5xx. A read that failed some other way and then
+ * came right passes unnamed, since a flaky runner or page fails like that too (review #187).
+ */
 export function judgeReadout(want, reads) {
   const last = reads.at(-1);
-  if (matches(want, last)) return { ok: true, upstream: reads.length > 1 };
-  const all5xx = reads.length > 0 && reads.every((r) => r?.status === "error" && HTTP_5XX.test(r.error ?? ""));
+  const earlier = reads.slice(0, -1);
+  if (matches(want, last)) return { ok: true, upstream: earlier.length > 0 && earlier.every(is5xx) };
+  const all5xx = reads.length > 0 && reads.every(is5xx);
   return { ok: all5xx, upstream: all5xx };
 }
 
