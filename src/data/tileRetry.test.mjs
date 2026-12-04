@@ -114,7 +114,9 @@ test("the readout asks again after a fetch that threw (GIBS's CORS-less 500), an
         const a = answers[calls.push(u) - 1] ?? 200;
         if (a === "sync") throw new TypeError("Failed to fetch");
         if (a === "throw") return Promise.reject(new TypeError("Failed to fetch"));
-        if (a === "abort") return Promise.reject(Object.assign(new Error("The user aborted a request."), { name: "AbortError" }));
+        const abort = () => Object.assign(new Error("The user aborted a request."), { name: "AbortError" });
+        if (a === "abort") return Promise.reject(abort());
+        if (a === "syncAbort") throw abort();
         return Promise.resolve({ ok: a === 200, status: a, headers: new Map(), blob: async () => null });
       },
       decodeImage: async () => png,
@@ -133,6 +135,9 @@ test("the readout asks again after a fetch that threw (GIBS's CORS-less 500), an
   const aborted = rig(["abort", 200]);
   await assert.rejects(aborted.read("u", 0, 0), (e) => e.name === "AbortError");
   assert.equal(aborted.calls.length, 1);
+  const syncAborted = rig(["syncAbort", 200]); // thrown before a promise, as "sync" is (review #191)
+  await assert.rejects(syncAborted.read("u", 0, 0), (e) => e.name === "AbortError");
+  assert.equal(syncAborted.calls.length, 1);
   // a status after a throw still decides: a 400 is an answer
   const answered = rig(["throw", 400]);
   await assert.rejects(answered.read("u", 0, 0), /GIBS tile HTTP 400/);
