@@ -23,7 +23,7 @@ test('the page loads the vendored count.js once, async, and counts at the public
   const [tag] = tags;
   assert.equal(tag.async, true); // never holds up the globe
   assert.match(tag.endpoint, /^https:\/\/[a-z0-9.-]+:8443\/count$/);
-  assert.match(tag.src, /^\/count\.v\d+\.js$/); // site-relative: Vite adds the Pages base
+  assert.match(tag.src, /^\/vendor\/count\.v\d+\.js$/); // site-relative: Vite adds the Pages base
   const vendored = fs.readFileSync(path.join(ROOT, 'public', tag.src.slice(1)), 'utf8');
   assert.match(vendored, /^\/\/ GoatCounter: https:\/\/www\.goatcounter\.com/);
   assert.match(vendored, /ISC license/);
