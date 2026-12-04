@@ -112,7 +112,8 @@ async function decodeImageDefault(blob) {
  * is not cached, so the next click retries. `timeActual` is GIBS's `layer-time-actual` date, if sent.
  * `reject(image)` returns why a decoded tile is not to be trusted (or null): that tile fails like a fetch does.
  * A failure `worth(status)` calls worth retrying (a 5xx by default) is asked again up to TILE_RETRIES times, `wait(ms)`
- * apart (tileRetry.js).
+ * apart (tileRetry.js). A fetch that throws is a failure with no status, asked again the same way: GIBS sends some 500s
+ * without a CORS header, which the browser reports only as "Failed to fetch" (seen 2026-12-04). It ends in that error.
  */
 export function createTilePixelReader({
   fetchImpl = (u) => fetch(u),
@@ -122,12 +123,20 @@ export function createTilePixelReader({
   worth = worthRetrying,
 } = {}) {
   const cache = new Map();
+  const get = (url) =>
+    Promise.resolve()
+      .then(() => fetchImpl(url))
+      .catch((error) => {
+      if (error?.name === "AbortError") throw error; // a caller's abort is an answer, not a failure
+      return { ok: false, status: undefined, thrown: error };
+    });
   const load = async (url, reject) => {
-    let res = await fetchImpl(url);
+    let res = await get(url);
     for (let tries = 0; !res.ok && worth(res.status) && tries < TILE_RETRIES; tries += 1) {
       await wait(TILE_RETRY_MS);
-      res = await fetchImpl(url);
+      res = await get(url);
     }
+    if (res.thrown) throw res.thrown;
     if (!res.ok) throw Object.assign(new Error(`GIBS tile HTTP ${res.status}`), { status: res.status });
     const image = await decodeImage(await res.blob());
     const why = reject?.(image);
