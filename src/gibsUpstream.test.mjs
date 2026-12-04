@@ -4,6 +4,7 @@ import { deflateSync } from 'node:zlib';
 import { shouldReread, judgeReadout, judgeTiles, UPSTREAM_TILE_SHARE } from '../scripts/gibsUpstream.mjs';
 import { createTilePixelReader } from './data/gibsReadout.js';
 import { decodePng } from './data/pngDecode.js';
+import { CORRUPT_TILE } from './data/gibsLayer.js'; // pinned through a real readout: gibsLayer.readout.test.mjs
 
 // #174/#185: NASA GIBS answers the same tile inconsistently, and qa-gibs failed the weekly sweep on it. The errors are
 // made by the site's own code, so a reworded message fails here instead of silently turning the re-read off.
@@ -25,17 +26,16 @@ const row = (status, extra = {}) => ({ status, text: null, date: '2001–2006', 
 const nodata = { lat: 0, lon: -30, status: 'nodata' };
 const err = (error) => row('error', { error });
 
-test('the site’s own errors: a GIBS 5xx and the unreadable empty tile are re-read; other errors and values are not', () => {
+test('every readout error is re-read but "not loaded", which no answer from GIBS can cause; a value is not', () => {
   assert.equal(http500, 'GIBS tile HTTP 500');
   assert.match(unreadable, /colour type 2 with a tRNS/);
-  assert.equal(shouldReread(err(http500)), true);
-  assert.equal(shouldReread(err(unreadable)), true);
-  // Chrome's message for GIBS's CORS-less 500 (seen in a real browser 2026-12-04, request interception)
-  assert.equal(shouldReread(err('Failed to fetch')), true);
-  assert.equal(shouldReread(err('Failed to fetch dynamically imported module: gibsLayer.js')), false); // the site's bug
-  assert.equal(shouldReread(err('GIBS tile HTTP 404')), false);
+  for (const e of [http500, unreadable, 'GIBS tile HTTP 404', 'truncated PNG: no IEND', 'unknown colour 12,34,56',
+    'Failed to fetch', // Chrome's word for GIBS's CORS-less 500 (seen in a real browser 2026-12-04, request interception)
+    CORRUPT_TILE]) // OPERA's class tile judged corrupt by the readout's own discard check (review of #187)
+    assert.equal(shouldReread(err(e)), true, e);
   assert.equal(shouldReread(err('gibs-anthromes not loaded')), false);
   assert.equal(shouldReread(row('nodata')), false);
+  assert.equal(shouldReread(row('value', { text: '81' })), false);
 });
 
 test('a readout passes when a later read is right, or when every read was a GIBS 5xx; a wrong value never does', () => {
@@ -49,6 +49,8 @@ test('a readout passes when a later read is right, or when every read was a GIBS
   assert.deepEqual(judgeReadout(nodata, [err('GIBS tile HTTP 404')]), { ok: false, upstream: false });
   assert.deepEqual(judgeReadout(nodata, [err('Failed to fetch'), row('nodata')]), { ok: true, upstream: true });
   assert.deepEqual(judgeReadout(nodata, Array(4).fill(err('Failed to fetch'))), { ok: false, upstream: false });
+  assert.deepEqual(judgeReadout(nodata, [err(CORRUPT_TILE), err(CORRUPT_TILE), row('nodata')]), { ok: true, upstream: true });
+  assert.deepEqual(judgeReadout(nodata, Array(4).fill(err(CORRUPT_TILE))), { ok: false, upstream: false });
   assert.deepEqual(judgeReadout(nodata, []), { ok: false, upstream: false });
   const forest = { lat: -5, lon: -65, status: 'class', text: 'Remote forest', date: '2001–2006' };
   assert.deepEqual(judgeReadout(forest, [row('class', { text: 'Remote forest' })]), { ok: true, upstream: false });
