@@ -14,12 +14,13 @@ const el = (top, height, extra = {}) => ({
   ...extra,
 });
 
-const env = (innerHeight = 900) => {
+const env = (innerHeight = 900, innerWidth = 1440) => {
   const ros = [];
   const mos = [];
   let resize = null;
   const win = {
     innerHeight,
+    innerWidth,
     addEventListener: (ev, fn) => { if (ev === 'resize') resize = fn; },
     removeEventListener: (ev, fn) => { if (ev === 'resize' && resize === fn) resize = null; },
     ResizeObserver: class {
@@ -262,4 +263,48 @@ test('a box that joins beside() after install is watched from the first place() 
   place();
   assert.equal(ros[0].seen.filter((t) => t === card).length, 1, 'watched once, however often it is placed');
   assert.equal(card.style.bottom, '130px');
+});
+
+// The open Layers panel covered the time bar's play button at 1440x900 (critic 2026-12-05): the bar moves right of a
+// left-side panel it would sit under, and only there.
+const rect = (left, top, width, height) => ({
+  style: {}, children: [], querySelectorAll: () => [],
+  getBoundingClientRect: () => ({ left, right: left + width, top, bottom: top + height, width, height }),
+});
+
+test('the time bar moves right of an open left panel it would sit under, and back when the panel closes', () => {
+  const { doc } = env(900, 1440);
+  const dock = rect(500, 820, 400, 62);
+  const bar = rect(228, 0, 985, 34); // centred: 228..1213
+  const panel = rect(52, 230, 360, 640); // open Layers panel: 230..870 reaches down past the bar
+  const stack = stackAboveChrome({ doc, below: () => [dock], items: () => [bar], walls: () => [panel], dodge: () => [bar] });
+  assert.equal(bar.style.bottom, '88px'); // 900 - 820 + 8: the bar spans 778..812, inside the panel's 230..870
+  assert.equal(bar.style.left, '420px'); // 52 + 360 + 8
+  assert.equal(bar.style.maxWidth, '1012px'); // 1440 - 420 - 8
+  // positive control: the panel collapsed to its header up top, so the same place() gives the bar its centre back
+  panel.getBoundingClientRect = () => ({ left: 52, right: 412, top: 230, bottom: 270, width: 360, height: 40 });
+  stack.place();
+  assert.equal(bar.style.left, '');
+  assert.equal(bar.style.maxWidth, '');
+});
+
+test('the bar stays put where the wall leaves too little room beside it, and a non-dodging item never moves', () => {
+  const { doc } = env(844, 390);
+  const dock = rect(20, 780, 350, 50);
+  const bar = rect(8, 0, 374, 60);
+  const panel = rect(16, 70, 358, 760); // a phone's full-width panel
+  stackAboveChrome({ doc, below: () => [dock], items: () => [bar], walls: () => [panel], dodge: () => [bar] });
+  assert.equal(bar.style.left, '', 'no 360 px beside a full-width panel');
+  const { doc: wide } = env(900, 1440);
+  const pill = rect(650, 0, 90, 22);
+  const panel2 = rect(52, 230, 700, 640); // over the pill too
+  stackAboveChrome({ doc: wide, below: () => [rect(500, 820, 400, 62)], items: () => [pill], walls: () => [panel2], dodge: () => [] });
+  assert.equal(pill.style.left, undefined, 'only dodge() items move');
+});
+
+test('the walls are watched from install, so a panel opening later re-places the bar', () => {
+  const { doc, ros } = env(900, 1440);
+  const panel = rect(52, 230, 360, 40);
+  stackAboveChrome({ doc, below: () => [rect(500, 820, 400, 62)], items: () => [rect(228, 0, 985, 34)], walls: () => [panel], dodge: () => [] });
+  assert.ok(ros[0].seen.includes(panel));
 });

@@ -14,6 +14,11 @@
  * the Compare pill; at 1400x900 the card's fixed 104 px sat 18 px into the time bar's right end.
  * A box may join after install (the card is made later); the first place() that sees it watches it.
  *
+ * `walls()` are boxes that come down the left side (the open Layers and Species panels) and `dodge()` the stack items,
+ * centred by margin-inline:auto, that move right of a wall they would sit under: the open Layers panel covered the
+ * time bar's play button at 1440x900 (critic 2026-12-05). Only where at least `dodgeMin` px stay beside the wall; a
+ * phone's full-width panel leaves the bar where it is.
+ *
  * `topAnchored(e)` says a beside box hangs from the top right now (the card on a short viewport, whose
  * CSS sets `bottom: auto`): it gets no inline bottom, since `top` and `bottom` together would stretch it.
  */
@@ -27,6 +32,9 @@ export function stackAboveChrome({
   items,
   beside = () => [],
   topAnchored = () => false,
+  walls = () => [],
+  dodge = () => [],
+  dodgeMin = 360,
   gap = 8,
   floor = 28,
 }) {
@@ -45,8 +53,30 @@ export function stackAboveChrome({
     ro?.observe(e);
   };
 
+  // Move e right of any wall it would sit under at this bottom offset; the vertical span comes from the offset, so no
+  // layout read is needed for it. Clears an earlier move first, so a closed panel gives the bar its centre back.
+  const dodgeWalls = (e, bottom, vh) => {
+    e.style.left = "";
+    e.style.maxWidth = "";
+    const vw = win?.innerWidth;
+    const r = e.getBoundingClientRect?.();
+    if (!vh || !vw || !r?.width) return;
+    const top = vh - bottom - r.height;
+    const low = vh - bottom;
+    const hits = walls()
+      .filter(Boolean)
+      .map((w) => (watch(w), w.getBoundingClientRect?.()))
+      .filter((w) => w?.width > 0 && w.left < r.right && r.left < w.right && w.top < low && top < w.bottom);
+    if (!hits.length) return;
+    const left = Math.round(Math.max(...hits.map((w) => w.right)) + gap);
+    if (vw - left - gap < dodgeMin) return;
+    e.style.left = `${left}px`;
+    e.style.maxWidth = `${vw - left - gap}px`;
+  };
+
   const place = () => {
     const vh = win?.innerHeight;
+    const dodgers = new Set(dodge().filter(Boolean));
     const chromeRects = chromeBoxes()
       .map((e) => e.getBoundingClientRect?.())
       .filter((r) => r && r.height > 0);
@@ -59,6 +89,7 @@ export function stackAboveChrome({
     const under = vh ? chromeRects.map((r) => [r.left, r.right, Math.round(vh - r.top + gap)]) : [];
     for (const slot of slots()) {
       for (const e of slot) e.style.bottom = `${bottom}px`;
+      for (const e of slot) if (dodgers.has(e)) dodgeWalls(e, bottom, vh);
       const h = Math.max(0, ...slot.map(heightOf));
       if (h > 0) {
         for (const e of slot) {
@@ -94,6 +125,7 @@ export function stackAboveChrome({
     ...chrome().flatMap((a) => [...(a.querySelectorAll?.('.dock-popover-content') || [])]),
     ...slots().flat(),
     ...beside().filter(Boolean),
+    ...walls().filter(Boolean), // a panel opening resizes it, which re-places the bar
   ]) watch(e);
   const mo = win?.MutationObserver
     ? new win.MutationObserver(() => place())
