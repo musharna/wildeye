@@ -14,7 +14,7 @@ import { cellCentre } from "./mammals.js";
  */
 export const MANIFEST_URL = "data/soil_bacteria.json";
 export const TILE_FAILURE_LIMIT = 8;
-export const NONE_TEXT = "No modelled soil estimate";
+export const NONE_TEXT = "No modeled soil estimate";
 export const DATE = "Bickel et al. 2026 model";
 export const LEGEND_STOPS = [200, 400, 600, 800];
 const TILE = 256;
@@ -181,7 +181,7 @@ export function createSoilBacteriaLayer({
       const md = _manifest?.model ?? { r2: 0.41, locations: 320, reads: 7500 };
       legend.push({
         label:
-          `Modelled soil bacterial richness: bacterial 16S rRNA sequence variants per soil sample, counted in ${md.reads.toLocaleString("en-US")} ` +
+          `Modeled soil bacterial richness: bacterial 16S rRNA sequence variants per soil sample, counted in ${md.reads.toLocaleString("en-US")} ` +
           `sequencing reads, 0.1° cells. A model of ten environmental variables fitted at ${md.locations} sampled locations ` +
           `(held-out R² ${md.r2.toFixed(2)}): a prediction, not a survey. Values over Greenland's ice sheet are model extrapolation ` +
           `with no soil samples behind them (Antarctica is blank) · Bickel et al. 2026, CC BY 4.0`,

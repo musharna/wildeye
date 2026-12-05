@@ -375,7 +375,7 @@ export const gibsLandCoverLayer = createGibsLayer({
 });
 export const gibsEviLayer = createGibsLayer({
   id: "gibs-evi",
-  name: "Vegetation vigour (MODIS EVI, 16-day)",
+  name: "Vegetation vigor (MODIS EVI, 16-day)",
   icon: "🌱",
   source: "NASA GIBS · MODIS Terra EVI",
   zrank: 16,

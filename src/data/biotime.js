@@ -67,7 +67,7 @@ export function describeStudy(s, state, source = {}) {
   if ((s.citations || []).length > MAX_CITATIONS) cites.push(`<small>+${s.citations.length - MAX_CITATIONS} more</small>`);
   lines.push(...cites);
   if (s.link) lines.push(`<a href="${esc(s.link)}" target="_blank" rel="noopener">Study data source</a>`);
-  lines.push(`<small>Licence: ${esc(s.licence)}</small>`);
+  lines.push(`<small>License: ${esc(s.licence)}</small>`);
   lines.push(
     `<a href="https://doi.org/${esc(source.doi || "10.1111/geb.70003")}" target="_blank" rel="noopener">${esc(source.name || "BioTIME 2.0")}</a> (Dornelas et al. 2025) · CC BY 4.0`,
   );
@@ -211,7 +211,7 @@ export function createBiotimeLayer({
     id: "biotime",
     name: "Assemblage time series (BioTIME 2.0)",
     icon: "📈",
-    source: "BioTIME 2.0 (Dornelas et al. 2025), Zenodo 15222193 · open-licence studies only; per-study citation in the info box",
+    source: "BioTIME 2.0 (Dornelas et al. 2025), Zenodo 15222193 · open-license studies only; per-study citation in the info box",
     updateInterval: 24 * 3600000,
 
     init(viewer) {
@@ -304,7 +304,7 @@ export function createBiotimeLayer({
       const legend = TAXA.filter((t) => _visible[t] !== false).map((t) => ({ label: t, color: taxonColor(t), count: counts[t] ?? 0 }));
       const dropped = Object.values(_dropped).reduce((a, b) => a + b, 0);
       legend.push({
-        label: `dot = one study (wide studies: the places sampled that year) · ${_year === null ? "latest sampled year" : `${_year}`} · faded = not sampled that year · raw counts, not trends · ${dropped} studies under non-open licences left out`,
+        label: `dot = one study (wide studies: the places sampled that year) · ${_year === null ? "latest sampled year" : `${_year}`} · faded = not sampled that year · raw counts, not trends · ${dropped} studies under non-open licenses left out`,
         color: "transparent",
         count: null,
       });

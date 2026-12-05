@@ -286,8 +286,8 @@ export function createFiresLayer() {
       legend.push({
         label:
           _observed === null
-            ? `dot = ${deg}° cell, colour = fire radiative power in the last ${LIVE_HOURS} h of 6-h bins (latest detection ${_latest ?? "?"}); thermal anomalies, not perimeters`
-            : `dot = ${deg}° cell, colour = fire radiative power in the 6-hour bin of the observed time; faded = none detected; thermal anomalies, not perimeters`,
+            ? `dot = ${deg}° cell, color = fire radiative power in the last ${LIVE_HOURS} h of 6-h bins (latest detection ${_latest ?? "?"}); thermal anomalies, not perimeters`
+            : `dot = ${deg}° cell, color = fire radiative power in the 6-hour bin of the observed time; faded = none detected; thermal anomalies, not perimeters`,
         color: "transparent",
         count: null,
       });
