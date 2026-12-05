@@ -39,7 +39,61 @@ const esc = (v) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
   );
 
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
+
+/** A URL found in prose, less the sentence's punctuation after it; a closing paren stays when the URL opened one (DOIs can). */
+function trimUrl(url) {
+  for (;;) {
+    const last = url.at(-1);
+    const unmatched = last === ")" && url.split("(").length < url.split(")").length;
+    if (!".,;:".includes(last) && !unmatched) return url;
+    url = url.slice(0, -1);
+  }
+}
+
+/**
+ * A track's citation as popup HTML. Movebank writes its citations as HTML (`<a href>` around each DOI, `<br><br>`
+ * between works; 10 of 75 studies, read 2026-12-05), and escaping that showed the markup as text (critic 2026-12-05).
+ * The markup is read down to text — a break is a line, a link is its text (or "text (href)" when they differ), any
+ * other tag is dropped — and the text is escaped again, with each http(s) URL in it made a link. Never passes markup through.
+ */
+export function citationHtml(raw) {
+  const text = String(raw ?? "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<a\b[^>]*?href\s*=\s*"([^"]*)"[^>]*>([^<]*)<\/a\s*>/gi, (_, rawHref, label) => {
+      // hand-typed: hrefs with trailing spaces, labels with a space inside the URL ("https://www.doi.org/ 10.1002/…")
+      const href = rawHref.trim();
+      const text = label.replace(/\s+/g, " ").trim();
+      return text && text.replace(/ /g, "") !== href ? `${text} (${href})` : href;
+    })
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e) => ENTITIES[e]);
+  return text
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .map((line) =>
+      line
+        .split(/(https?:\/\/[^\s<>"]+)/)
+        .map((part, i) => {
+          if (i % 2 === 0) return esc(part);
+          const url = trimUrl(part);
+          return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>${esc(part.slice(url.length))}`;
+        })
+        .join(""),
+    )
+    .join("<br>");
+}
+
+// citation → popup HTML: a study's citation repeats on every segment of every animal (75 citations, 1,243 features)
+const CITATION_HTML = new Map();
+
 export function describeTrack(p) {
+  let cite = "";
+  if (p.citation) {
+    cite = CITATION_HTML.get(p.citation);
+    if (cite === undefined) CITATION_HTML.set(p.citation, (cite = citationHtml(p.citation)));
+  }
   const link = p.url
     ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.source_name || p.source)}</a>`
     : esc(p.source_name || p.source);
@@ -49,7 +103,7 @@ export function describeTrack(p) {
     (p.segment ? ` · segment ${p.segment + 1}` : "") +
     `<br>` +
     `${esc(p.institution || "")}<br>` +
-    (p.citation ? `<small>${esc(p.citation)}</small><br>` : "") +
+    (cite ? `<small>${cite}</small><br>` : "") +
     `${link} · ${esc(p.license ? String(p.license).split(",")[0] : "license unknown")}`
   );
 }
