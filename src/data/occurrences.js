@@ -58,7 +58,7 @@ export function licenceLabel(text) {
   if (s.includes("licenses/by/4.0") || s === "cc_by_4_0") return "CC BY 4.0";
   if (s.includes("licenses/by/")) return "CC BY";
   if (s.includes("licenses/by-nc/4.0")) return "CC BY-NC 4.0";
-  return text || "licence unknown";
+  return text || "license unknown";
 }
 
 const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);

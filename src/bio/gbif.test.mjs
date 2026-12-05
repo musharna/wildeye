@@ -107,7 +107,7 @@ test('the species map legend is the record-count classes of the style the tiles 
   // circles look stronger, not brighter (at the 1,700 km Upper Midwest view the <=100 and <=1k circles are about 10 L* darker and twice as
   // saturated as their swatches).
   assert.ok(SPECIES_MAP_LEGEND.classes.every((c, i, all) => i === 0 || c.widthPx > all[i - 1].widthPx), 'sizes grow with the class');
-  assert.equal(SPECIES_MAP_LEGEND.caption, 'Records per circle · colours as seen from far out; closer up they look stronger');
+  assert.equal(SPECIES_MAP_LEGEND.caption, 'Records per circle · colors as seen from far out; closer up they look stronger');
   assert.ok(Object.isFrozen(SPECIES_MAP_LEGEND) && Object.isFrozen(SPECIES_MAP_LEGEND.classes) && SPECIES_MAP_LEGEND.classes.every(Object.isFrozen));
 });
 

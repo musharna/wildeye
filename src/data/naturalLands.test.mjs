@@ -87,7 +87,7 @@ test('the groups partition the sheet\'s 20 classes and the legend names every cl
     for (const v of g.classes) assert.ok(legend[i].label.includes(CLASSES[v]), `${g.title} legend names ${CLASSES[v]}`);
   }
   assert.equal(groupLabel(GROUPS[0]), 'Natural forest: natural forests, mangroves, wetland natural forests, natural peat forests');
-  assert.match(legend.at(-1).label, /a colour names a group, not a class/);
+  assert.match(legend.at(-1).label, /a color names a group, not a class/);
   assert.match(legend.at(-1).label, /CC BY-SA 4\.0/);
   assert.equal(legend.at(-1).color, 'transparent');
 });

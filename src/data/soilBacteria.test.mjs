@@ -166,7 +166,7 @@ test('readout: mean and spread from the value pixel under the cell centre; blank
   await sea.layer.update();
   const none = await sea.layer.readoutAt(0.05, -149.95);
   assert.deepEqual([none.status, none.text, none.date], ['class', NONE_TEXT, DATE]);
-  assert.equal(NONE_TEXT, 'No modelled soil estimate');
+  assert.equal(NONE_TEXT, 'No modeled soil estimate');
   assert.doesNotMatch(none.text, /\d/, 'no number where the model is blank');
 
   for (const [opts, why] of [

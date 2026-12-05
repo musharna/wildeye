@@ -579,7 +579,7 @@ export function describe(p, h, nights = null, nowMs = Date.now(), seasons = null
   const warn = mostlyNotBirds(p)
     ? `Mostly rain or clutter: only ${Math.round(100 * p.bio_gate_share)}% of the echo passed the bird filter, so this count is unreliable<br>`
     : '';
-  const note = h > 0 ? '<br>Compare nights at this radar, not radars with each other (neighbours differ by a median 1.7×).' : '';
+  const note = h > 0 ? '<br>Compare nights at this radar, not radars with each other (neighbors differ by a median 1.7×).' : '';
   const spark = nightSpark(nights);
   const lines = [...nightLines(nights, nowMs), ...(spark ? [spark] : []), ...seasonLines(seasons, p.site),
     ...airspeedLines(p.site)];

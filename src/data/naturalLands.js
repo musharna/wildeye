@@ -139,7 +139,7 @@ export function createNaturalLandsLayer({
     getRowControls() {
       const legend = GROUPS.map((g) => ({ label: groupLabel(g), color: `rgb(${g.rgb.join(",")})`, count: null }));
       legend.push({
-        label: "Natural and non-natural land in 2020, 30 m (SBTN Natural Lands Map v1.1, WRI); Global Forest Watch draws its 20 classes in these three colours, so a colour names a group, not a class · CC BY-SA 4.0",
+        label: "Natural and non-natural land in 2020, 30 m (SBTN Natural Lands Map v1.1, WRI); Global Forest Watch draws its 20 classes in these three colors, so a color names a group, not a class · CC BY-SA 4.0",
         color: "transparent",
         count: null,
       });
