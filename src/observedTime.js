@@ -303,6 +303,11 @@ export function attachObservedTime(store, dataManager, layers) {
   };
 }
 
+/** The step's name for the buttons: the step scales with the span (stepFor), so "one hour" was wrong for a 25-year layer. */
+export function stepName(stepMs) {
+  return stepMs >= 7 * 86_400_000 ? "week" : stepMs >= 86_400_000 ? "day" : "hour";
+}
+
 /** Human label for the bar. */
 export function describeObservedTime(iso) {
   return iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : "Live";
@@ -341,7 +346,10 @@ export function installObservedTimeUi(
   doc.body.appendChild(root);
   const range = root.querySelector(".ot-range"),
     label = root.querySelector(".ot-label"),
-    play = root.querySelector(".ot-play");
+    play = root.querySelector(".ot-play"),
+    live = root.querySelector(".ot-live"),
+    back = root.querySelector(".ot-back"),
+    fwd = root.querySelector(".ot-fwd");
 
   const syncDomain = () => {
     const d = store.domain();
@@ -355,8 +363,19 @@ export function installObservedTimeUi(
   };
   const render = () => {
     syncDomain();
-    label.textContent = describeObservedTime(store.get());
+    // Live is said once, by the pressed Live button; the label names only a past instant (it read "Live Live",
+    // critic 2026-12-05).
+    const atLive = store.get() === null;
+    label.textContent = atLive ? "" : describeObservedTime(store.get());
+    live.setAttribute("aria-pressed", String(atLive));
+    live.title = atLive ? "Showing live data" : "Return to live data";
     play.textContent = store.isPlaying() ? "❚❚" : "▶";
+    // Forest loss (2001–2025) steps a week, so its buttons said "one hour" and the bar looked unrelated to it
+    // (critic 2026-12-05); the titles name the step the bar will take.
+    const unit = stepName(store.domain()?.stepMs ?? 3_600_000);
+    play.title = `Play / pause (1 ${unit} per second)`;
+    back.title = `Back one ${unit}`;
+    fwd.title = `Forward one ${unit}`;
     // A layer can be enabled and still have nothing to scrub over — its extent has not arrived, or it
     // declared none. A bar with no domain is a slider over an empty range, so it stays away.
     const show =
@@ -372,10 +391,8 @@ export function installObservedTimeUi(
     if (!d) return;
     store.set(d.start + Number(range.value) * d.stepMs);
   });
-  root
-    .querySelector(".ot-back")
-    .addEventListener("click", () => store.step(-1));
-  root.querySelector(".ot-fwd").addEventListener("click", () => store.step(1));
+  back.addEventListener("click", () => store.step(-1));
+  fwd.addEventListener("click", () => store.step(1));
   root
     .querySelector(".ot-live")
     .addEventListener("click", () => store.set(null));

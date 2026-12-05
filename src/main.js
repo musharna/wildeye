@@ -334,6 +334,9 @@ async function init() {
         [compareUi.toggle, compareUi.panel],
       ],
       beside: () => [document.getElementById('bio-card')],
+      // the open Layers / Species panels: the time bar moves right of them instead of sitting under them
+      walls: () => [...document.querySelectorAll('#left-panel-stack > *')], // a collapsed one is a header up top: no overlap
+      dodge: () => [document.getElementById('observed-time')],
       topAnchored: () => window.matchMedia(SHORT_VIEWPORT_QUERY).matches,
     });
     // Restoration starts only after the complete production registry is sealed.
