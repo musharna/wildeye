@@ -2402,17 +2402,20 @@ if (CHECKS.has('landscape-regions')) {
       await page.keyboard.press('Escape');
       await closeCard();
     }
-    // Positive control for (5): portrait, where no panel moves; focus stays on the button while armed and after Escape.
+    // Portrait phone (phoneFold.js, critic 2026-12-05): arming folds SPECIES off the globe with focus on the prompt card's ×, and Escape gives
+    // the panel and the focus back, the same turn-taking as the short sizes above.
     await page.setViewport({ width: 375, height: 667 });
     await sleep(2500);
     await openSpeciesPanel();
     await page.evaluate(() => { document.getElementById('species-body').scrollTop = 0; document.getElementById('species-what-lives-here').focus(); });
     await page.keyboard.press('Enter');
-    await sleep(900);
-    const portraitArmed = await page.evaluate(() => document.activeElement === document.getElementById('species-what-lives-here'));
+    await page.waitForFunction(() => document.getElementById('species-panel').classList.contains('collapsed'), { timeout: 5000 }).catch(() => {});
+    const portraitArmed = await page.evaluate(() => document.getElementById('species-panel').classList.contains('collapsed')
+      && document.activeElement === document.querySelector('#bio-card .bio-card-close'));
     await page.keyboard.press('Escape');
-    await sleep(900);
-    const portraitCancel = await page.evaluate(() => document.activeElement === document.getElementById('species-what-lives-here'));
+    await page.waitForFunction(() => !document.getElementById('species-panel').classList.contains('collapsed'), { timeout: 5000 }).catch(() => {});
+    const portraitCancel = await page.evaluate(() => !document.getElementById('species-panel').classList.contains('collapsed')
+      && document.activeElement === document.getElementById('species-what-lives-here'));
     results.push({ viewport: '375x667', portraitArmed, portraitCancel, ok: portraitArmed && portraitCancel });
   } catch (caught) {
     error = String(caught?.stack || caught).slice(0, 500);

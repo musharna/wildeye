@@ -626,3 +626,22 @@ test('every api.gbif.org request that carries a taxon key or facets by species n
     assert.equal(new URL(href).searchParams.has('checklistKey'), false, href);
   }
 });
+
+// A cold GBIF facet query once took over 8 s for the monarch (critic 2026-12-05) and the dataset search failed with "timeout"; a retry
+// was answered from GBIF's cache. The two facet queries wait facetTimeoutMs; a lookup by key still gives up at timeoutMs.
+test('the facet queries wait longer than a lookup by key', async () => {
+  const slow = (ms, body) => (url, { signal }) => new Promise((resolve, reject) => {
+    const t = setTimeout(() => resolve(ok(body)), ms);
+    signal.addEventListener('abort', () => { clearTimeout(t); reject(signal.reason); });
+  });
+  const facet = { count: 42534, facets: [{ field: 'DATASET_KEY', counts: [{ name: 'd1', count: 40000 }] }], results: [] };
+  // both facet queries answer after 60 ms, past the 30 ms lookup timeout and inside the 200 ms facet one
+  const client = createBioClient({ fetchImpl: slow(60, facet), timeoutMs: 30, facetTimeoutMs: 200 });
+  assert.equal((await client.taxonDatasets({ taxonKey: 5133088, years: 'recent' })).total, 42534);
+  assert.equal((await client.speciesNear({ lat: 40.7, lon: -74, radiusKm: 10, years: 'recent' })).total, 42534);
+  // positive control on the same client settings: a lookup by key that slow still times out
+  await assert.rejects(client.dataset('50c9509d-22c7-4a22-a47d-8c48425ef4a7'), (e) => e instanceof RequestError && e.message === 'timeout');
+  // and a facet query slower than its own limit still fails loud
+  const slower = createBioClient({ fetchImpl: slow(300, facet), timeoutMs: 30, facetTimeoutMs: 100 });
+  await assert.rejects(slower.taxonDatasets({ taxonKey: 5133088, years: 'recent' }), (e) => e instanceof RequestError && e.message === 'timeout');
+});
