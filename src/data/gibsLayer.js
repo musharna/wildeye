@@ -3,6 +3,7 @@ import { setStackedImagery, legendItems } from "./rasterDrape.js";
 import { dateAtOrBefore, latestDate, extentOfTimes } from "./gibsTime.js";
 import { createTilePixelReader, decodePixel, gibsTileRequest } from "./gibsReadout.js";
 import { TILE_RETRIES, gibsWorthRetrying, retryCallback } from "./tileRetry.js";
+import { createPolarCaps, edgeColours } from "./polarCaps.js";
 
 /**
  * NASA GIBS tile layers (grill ledger 2026-09-22). Tiles load straight from GIBS; public/data/gibs.json
@@ -124,6 +125,10 @@ export function createGibsLayer({
   readTilePixel = gibsTilePixelReader(),
   // Cesium tile image → RGBA bytes, for the class-tile check gibs.json asks for (discardForeignTiles)
   tilePixels = canvasPixels,
+  // the polar caps' own tile reader (a click's readout keeps its own fetches and cache)
+  readEdgePixel = gibsTilePixelReader(),
+  // (imageryLayers, stack) → polar caps for an opaque class map (polarCaps.js)
+  capsFor = (imageryLayers, capStack) => createPolarCaps({ imageryLayers, stack: capStack, id, zrank }),
 }) {
   let _viewer = null,
     _entry = null,
@@ -135,9 +140,17 @@ export function createGibsLayer({
   let _lastUpdate = null,
     _lastError = null,
     _tileFailures = 0,
-    _generation = 0;
+    _generation = 0,
+    _caps = null;
+
+  // the drape and its polar caps show and hide together
+  const setShown = (v) => {
+    if (_imagery) _imagery.show = v;
+    _caps?.setShow(v);
+  };
 
   const drop = () => {
+    _caps?.drop();
     if (!_imagery || !_viewer) return;
     stack(_viewer.imageryLayers, id, null);
     _viewer.imageryLayers.remove(_imagery, true);
@@ -156,7 +169,7 @@ export function createGibsLayer({
 
   const show = (date) => {
     if (date === _shownDate && _imagery) {
-      _imagery.show = _enabled;
+      setShown(_enabled);
       return;
     }
     drop();
@@ -202,13 +215,30 @@ export function createGibsLayer({
     _viewer.imageryLayers.add(_imagery);
     stack(_viewer.imageryLayers, id, _imagery, zrank);
     _shownDate = date;
+    // An opaque class map stops at 85.05° (Web Mercator); its caps take the colour of its own tile's edge rows. A failed read leaves
+    // the poles as they were and says so in the console, since the map itself is drawn.
+    if (_entry.classes?.length) {
+      _caps ??= capsFor(_viewer.imageryLayers, stack);
+      const z0 = gibsTileUrl(_entry, date).replace("{z}", "0").replace("{y}", "0").replace("{x}", "0");
+      edgeColours(readEdgePixel, z0).then(
+        (colours) => {
+          if (generation !== _generation) return;
+          // an edge in a class the drape keys out (OPERA's "No Disturbance") is not drawn, so its cap is not either
+          const hidden = new Set(hiddenClasses(_entry).map((c) => c.rgb.join(",")));
+          const drawn = (c) => (c && !hidden.has(c.slice(0, 3).join(",")) ? c : null);
+          _caps.set({ n: drawn(colours.n), s: drawn(colours.s) });
+          _caps.setShow(_imagery?.show ?? false);
+        },
+        (error) => console.error(`[Data:${id}] polar caps: edge tile unreadable`, { url: z0, error }),
+      );
+    }
   };
 
   const apply = () => {
     const date = targetDate();
     _gap = !date;
     if (_gap) {
-      if (_imagery) _imagery.show = false;
+      setShown(false);
       _lastError = `no ${id} data at or before ${String(_observed).slice(0, 10)}`;
       return;
     }
@@ -227,11 +257,11 @@ export function createGibsLayer({
     },
     enable() {
       _enabled = true;
-      if (_imagery) _imagery.show = !_gap;
+      if (_imagery) setShown(!_gap);
     },
     disable() {
       _enabled = false;
-      if (_imagery) _imagery.show = false;
+      setShown(false);
     },
     async update() {
       if (!_viewer) return false;

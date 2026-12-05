@@ -25,7 +25,8 @@ export function restackDrapes(imageryLayers) {
   const order = [..._stack.entries()].sort(([ia, a], [ib, b]) => (a.zrank - b.zrank) || (ia < ib ? -1 : 1));
   for (const [, e] of order) if (imageryLayers.contains?.(e.layer) ?? true) imageryLayers.remove(e.layer, false);
   for (const [id, e] of order) {
-    e.layer.splitDirection = _split.get(id) ?? Cesium.SplitDirection.NONE;
+    // a drape's polar cap (`${id}#cap-n`, polarCaps.js) takes its drape's side of the split
+    e.layer.splitDirection = _split.get(id) ?? _split.get(id.split('#')[0]) ?? Cesium.SplitDirection.NONE;
     imageryLayers.add(e.layer);
   }
   // A microtask, not now: both callers record what they are showing (date, frame) just after this returns.
