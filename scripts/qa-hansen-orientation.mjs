@@ -12,6 +12,7 @@
 import puppeteer from 'puppeteer';
 import { decodePng } from '../src/data/pngDecode.js';
 import { hansenTileUrl } from '../src/data/hansenLoss.js';
+import { FIRST_YEAR, LAST_YEAR, rampColour } from '../src/data/hansenPixels.js';
 import { bootSettled } from './bootSettled.mjs';
 
 const argv = process.argv.slice(2);
@@ -30,8 +31,11 @@ const report = (check, ok, detail = {}) => {
   console.log(JSON.stringify(row));
 };
 
-// the ramp runs yellow → orange → deep red; the Esri imagery here is green, blue and grey
-const isLoss = (r, g, b) => r > 170 && b < 90 && r - g > 60;
+// A screen pixel near any colour of the layer's own ramp (yellow → orange → deep red, every year), so no loss year is
+// left out (review #193: a fixed orange test missed the reds of 2021 on). The Esri imagery here is green, blue and grey.
+const RAMP = Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, k) => rampColour(FIRST_YEAR + k));
+const NEAR_RAMP = 40; // RGB distance: the drawn colour is the ramp's, softened where loss is sparse
+const isLoss = (r, g, b) => RAMP.some(([R, G, B]) => (r - R) ** 2 + (g - G) ** 2 + (b - B) ** 2 < NEAR_RAMP ** 2);
 
 async function orangeAt(page) {
   const shot = await decodePng(new Uint8Array(await page.screenshot()));
@@ -115,6 +119,8 @@ try {
   const hits = await orangeAt(page);
   report('detector-sees-the-layer', hits.length >= 10 * Math.max(1, off), { orangeOff: off, orangeOn: hits.length });
 
+  // no level seen means the tile URL changed shape: say so, never ask GFW for level -Infinity (review #193)
+  if (!tileState.levels.size) throw new Error('no forest-loss tile request matched umd_tree_cover_loss/…/dynamic/{z}/{x}/{y}.png');
   const z = Math.max(...tileState.levels);
   const step = Math.max(1, Math.floor(hits.length / 400));
   const places = await page.evaluate((pts) => {
