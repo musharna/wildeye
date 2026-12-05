@@ -34,6 +34,10 @@ function stubDoc() {
       if (this.handlers[ev] === fn) delete this.handlers[ev];
     },
     setPointerCapture() {},
+    attrs: {},
+    setAttribute(k, v) {
+      this.attrs[k] = String(v);
+    },
   });
   const doc = mk('document');
   return { body: mk('body'), createElement: mk, addEventListener: doc.addEventListener, removeEventListener: doc.removeEventListener, handlers: doc.handlers };
@@ -131,19 +135,51 @@ test('the pill opens compare with the drape already on as the left side; panel a
 
 test('with no drape on, the pill is disabled and says why, and a click turns nothing on (review 2026-12-04)', async () => {
   const { mgr, compare, ui } = setup();
-  assert.equal(ui.toggle.disabled, true);
+  assert.equal(ui.toggle.attrs['aria-disabled'], 'true');
+  assert.notEqual(ui.toggle.disabled, true, 'a disabled button would swallow the click that explains it');
   assert.match(ui.toggle.title, /Turn on a map layer/);
+  assert.equal(ui.hint.style.display, 'none', 'no hint before a click');
   ui.toggle.handlers.click();
   await tick();
   assert.equal(compare.getState(), null);
   assert.deepEqual(DRAPES.filter((d) => mgr.isEnabled(d.id)), [], 'no layer was turned on');
+  assert.equal(ui.hint.style.display, 'block', 'the click shows why, where a phone can see it');
+  assert.match(ui.hint.textContent, /Turn on a map layer first/);
   // positive control: one drape on, and the same pill opens compare
   await mgr.setEnabled('ndvi', true, { origin: 'user' });
-  assert.equal(ui.toggle.disabled, false);
+  assert.equal(ui.toggle.attrs['aria-disabled'], 'false');
+  assert.equal(ui.hint.style.display, 'none', 'a layer turned on clears the hint');
   assert.equal(ui.toggle.title, 'Swipe between two map layers');
   ui.toggle.handlers.click();
   await tick();
   assert.equal(compare.getState()?.left, 'ndvi');
+});
+
+test('the why-not hint goes away by itself', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { ui } = setup();
+  ui.toggle.handlers.click();
+  assert.equal(ui.hint.style.display, 'block');
+  t.mock.timers.tick(5999);
+  assert.equal(ui.hint.style.display, 'block', 'still up just before its time');
+  t.mock.timers.tick(1);
+  assert.equal(ui.hint.style.display, 'none');
+});
+
+test('the hint sits 8 px above the pill and follows it when the layout moves the pill (review #197)', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { doc, ui } = setup();
+  doc.defaultView = { innerHeight: 800 };
+  let top = 700;
+  ui.toggle.getBoundingClientRect = () => ({ top });
+  ui.render();
+  assert.equal(ui.hint.style.display, 'none');
+  assert.equal(ui.hint.style.bottom, undefined, 'not placed before it shows');
+  ui.toggle.handlers.click();
+  assert.equal(ui.hint.style.bottom, '108px');
+  top = 650; // the map stack pushed the pill up while the hint shows
+  ui.render();
+  assert.equal(ui.hint.style.bottom, '158px');
 });
 
 test('the pill pairs the drape that is on with the next drape of its own group', async () => {
@@ -286,6 +322,7 @@ test('destroy() takes the pill, panel and divider off the page and stops listeni
   assert.equal(find(doc.body, (e) => e.id === 'compare-toggle'), null);
   assert.equal(find(doc.body, (e) => e.id === 'compare-panel'), null);
   assert.equal(find(container, (e) => e.id === 'compare-divider'), null);
+  assert.equal(find(doc.body, (e) => e.id === 'compare-hint'), null, 'the why-not hint goes too (review #197)');
   assert.equal(mgr._listeners.size, before - 1);
   const shown = ui.toggle.style.display;
   await compare.set('oisst', 'chlor-a');

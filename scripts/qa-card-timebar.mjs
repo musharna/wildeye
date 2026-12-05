@@ -104,7 +104,7 @@ try {
   await frames(page);
   // the pill needs a drape on to open (review 2026-12-04); SST is one
   await page.evaluate(() => window.__godsEyeView.dataManager.setEnabled('oisst', true, { origin: 'user' }));
-  await page.waitForFunction(() => document.getElementById('compare-toggle')?.disabled === false, { timeout: 120000 }).catch(() => {});
+  await page.waitForFunction(() => document.getElementById('compare-toggle')?.getAttribute('aria-disabled') === 'false', { timeout: 120000 }).catch(() => {});
   await page.evaluate(() => document.getElementById('compare-toggle')?.click());
   // compare.set loads both drapes first; the panel shows once they are on, and closes again if a load fails
   await page.waitForFunction(() => (document.getElementById('compare-panel')?.getBoundingClientRect().height || 0) > 0, { timeout: 60000 })
