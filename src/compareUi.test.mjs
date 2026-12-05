@@ -166,6 +166,22 @@ test('the why-not hint goes away by itself', (t) => {
   assert.equal(ui.hint.style.display, 'none');
 });
 
+test('the hint sits 8 px above the pill and follows it when the layout moves the pill (review #197)', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { doc, ui } = setup();
+  doc.defaultView = { innerHeight: 800 };
+  let top = 700;
+  ui.toggle.getBoundingClientRect = () => ({ top });
+  ui.render();
+  assert.equal(ui.hint.style.display, 'none');
+  assert.equal(ui.hint.style.bottom, undefined, 'not placed before it shows');
+  ui.toggle.handlers.click();
+  assert.equal(ui.hint.style.bottom, '108px');
+  top = 650; // the map stack pushed the pill up while the hint shows
+  ui.render();
+  assert.equal(ui.hint.style.bottom, '158px');
+});
+
 test('the pill pairs the drape that is on with the next drape of its own group', async () => {
   // the list's own order (oisst, chlor-a, ndvi) would pair chlor-a and ndvi with oisst: the group must win
   const groups = [{ id: 'green', layers: ['birds', 'ndvi', 'chlor-a'] }, { id: 'sea', layers: ['oisst'] }];
@@ -306,6 +322,7 @@ test('destroy() takes the pill, panel and divider off the page and stops listeni
   assert.equal(find(doc.body, (e) => e.id === 'compare-toggle'), null);
   assert.equal(find(doc.body, (e) => e.id === 'compare-panel'), null);
   assert.equal(find(container, (e) => e.id === 'compare-divider'), null);
+  assert.equal(find(doc.body, (e) => e.id === 'compare-hint'), null, 'the why-not hint goes too (review #197)');
   assert.equal(mgr._listeners.size, before - 1);
   const shown = ui.toggle.style.display;
   await compare.set('oisst', 'chlor-a');

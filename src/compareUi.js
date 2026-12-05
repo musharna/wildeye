@@ -126,6 +126,13 @@ export function installCompareUi({
   doc.body.appendChild(panel);
   container.appendChild(divider);
 
+  // just above the pill wherever the layout has put it (the map stack moves it), 8 px clear; again on every render
+  // while it shows, since a reflow can move the pill under it (review #197)
+  const placeHint = () => {
+    const r = toggle.getBoundingClientRect?.();
+    const vh = doc.defaultView?.innerHeight;
+    if (r && vh) hint.style.bottom = `${Math.round(vh - r.top + 8)}px`;
+  };
   const statsOf = (id) => dataManager.getAll().find((l) => l.id === id)?.stats;
   const pairNow = () => defaultPair(drapes, (id) => dataManager.isEnabled(id), groups);
   const render = () => {
@@ -135,6 +142,7 @@ export function installCompareUi({
     // aria-disabled, not disabled: a disabled button swallows the click that should explain itself
     toggle.setAttribute('aria-disabled', String(!ready));
     if (ready || s) hideHint();
+    else if (hint.style.display !== 'none') placeHint();
     toggle.style.opacity = ready ? '' : '0.55';
     toggle.style.cursor = ready ? 'pointer' : 'not-allowed';
     toggle.title = ready ? 'Swipe between two map layers' : OFF_TITLE;
@@ -153,10 +161,7 @@ export function installCompareUi({
     const pair = pairNow();
     if (!pair) {
       // nothing on: say why, and never turn layers on by itself
-      // just above the pill wherever the layout has put it (the map stack moves it), 8 px clear
-      const r = toggle.getBoundingClientRect?.();
-      const vh = doc.defaultView?.innerHeight;
-      if (r && vh) hint.style.bottom = `${Math.round(vh - r.top + 8)}px`;
+      placeHint();
       hint.style.display = 'block';
       clearTimeout(hintTimer);
       hintTimer = setTimeout(hideHint, HINT_MS);
