@@ -35,7 +35,7 @@ test('describeStudy: escaped title, raw count beside its samples, the effort cav
   assert.match(html, /Raw counts: more samples find more taxa, so years are not directly comparable/);
   assert.match(html, /Webb &amp; Scanga \(2001\).*B \(2002\).*C \(2003\).*\+1 more/s);
   assert.doesNotMatch(html, /D \(2004\)/, 'three citations, then a count');
-  assert.match(html, /Licence: CC-by/);
+  assert.match(html, /License: CC-by/);
   assert.match(html, /href="https:\/\/doi\.org\/10\.1111\/geb\.70003"/);
   assert.doesNotMatch(html, /trend|increase|decline/i, 'never a trend');
   const gap = describeStudy(study, studyAt(study, 1987), source);
@@ -129,7 +129,7 @@ test('layer: reads the release once; live = latest year; the time bar picks the 
   const { chips, legend } = h.layer.getRowControls();
   assert.equal(chips.length, 9);
   assert.equal(chips.find((c) => c.id === 'Birds').active, false);
-  assert.match(legend.at(-1).label, /raw counts, not trends · 149 studies under non-open licences left out/);
+  assert.match(legend.at(-1).label, /raw counts, not trends · 149 studies under non-open licenses left out/);
   const e = h.layer.getObservedExtent();
   assert.equal(new Date(e.startMs).getUTCFullYear(), 1984);
   assert.equal(new Date(e.endMs).getUTCFullYear(), 2004);

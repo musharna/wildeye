@@ -211,7 +211,7 @@ export function createMalariaLayer({
       const legend = RAMP.map(([v, color]) => ({ label: `${Math.round(v * 100)}%`, color, count: null }));
       legend.push({ label: "Sparsely populated (MAP masks the estimate)", color: SPARSE_COLOR, count: null });
       legend.push({
-        label: "Share of children aged 2–10 carrying P. falciparum, modelled per 5 km cell (MAP 2026-08); not drawn outside the mapped countries",
+        label: "Share of children aged 2–10 carrying P. falciparum, modeled per 5 km cell (MAP 2026-08); not drawn outside the mapped countries",
         color: "transparent",
         count: null,
       });

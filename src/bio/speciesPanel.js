@@ -158,7 +158,7 @@ export function createSpeciesPanel({
     const stats = speciesLayer.getStats();
     if (stats.error) status.textContent = `GBIF ${stats.error} (${stats.tileFailures} tile errors)`;
     armButton.setAttribute('aria-pressed', String(whatLivesHere.armed));
-    armButton.textContent = whatLivesHere.armed ? 'Click the globe · Esc cancels' : 'What lives here';
+    armButton.textContent = whatLivesHere.armed ? 'Pick a spot on the globe · Cancel' : 'What lives here';
   }
 
   /**

@@ -90,7 +90,7 @@ export function binsAt(weeks, iso, dataEnd) {
     bins: hit ? [hit] : [],
     label: hit
       ? `week ending ${hit.w}`
-      : `no analysed recordings in the week of ${iso.slice(0, 10)}`,
+      : `no analyzed recordings in the week of ${iso.slice(0, 10)}`,
   };
 }
 
@@ -112,7 +112,7 @@ export function describeStation(p, scope, sum, orgName = "", source = {}) {
   return (
     `<b>${esc(p.station || "(unnamed)")}</b> · ${esc(orgName || p.org)}<br>` +
     `${esc(PLATFORM_TEXT(p.platform))}${p.mobile ? " (mobile; placed at its mean position)" : ""}${qc ? ` · ${esc(qc)}` : ""}<br>` +
-    `${esc(scope.label)}: ${sum.total} species-day${sum.total === 1 ? "" : "s"} with detections over ${sum.effort} analysed day${sum.effort === 1 ? "" : "s"} <small>(a day heard for two species counts twice)</small><br>` +
+    `${esc(scope.label)}: ${sum.total} species-day${sum.total === 1 ? "" : "s"} with detections over ${sum.effort} analyzed day${sum.effort === 1 ? "" : "s"} <small>(a day heard for two species counts twice)</small><br>` +
     (rows ? `${rows}<br>` : "") +
     (maybe ? `possible: ${maybe}<br>` : "") +
     `<small>Counts are days with an acoustic detection at this recorder, not calls or animals; coverage follows where recorders were deployed.</small><br>` +
@@ -336,7 +336,7 @@ export function createCetaceansLayer() {
       legend.push({
         label:
           _observed === null
-            ? `dot = recorder, size = species-days with detections in the last ${WINDOW_WEEKS} weeks of the public record (ends ${_dataEnd ?? "?"}; NOAA PACM lags months) · faded = analysed, none heard · ${active} active`
+            ? `dot = recorder, size = species-days with detections in the last ${WINDOW_WEEKS} weeks of the public record (ends ${_dataEnd ?? "?"}; NOAA PACM lags months) · faded = analyzed, none heard · ${active} active`
             : `dot = recorder, size = species-days with detections in the week of the observed time · faded = none heard · ${active} active`,
         color: "transparent",
         count: null,

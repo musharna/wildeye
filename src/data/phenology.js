@@ -289,8 +289,8 @@ export function createPhenologyLayer() {
       legend.push({
         label:
           _observed === null
-            ? `dot = Nature's Notebook site, colour = class with most "yes" reports in the last ${LIVE_WEEKS} weeks (newest ${_newest ?? "?"}), size = reports · faded = checked, none reported · ${active} active`
-            : `dot = Nature's Notebook site, colour = class with most "yes" reports in the week of the observed time · faded = checked, none reported · ${active} active`,
+            ? `dot = Nature's Notebook site, color = class with most "yes" reports in the last ${LIVE_WEEKS} weeks (newest ${_newest ?? "?"}), size = reports · faded = checked, none reported · ${active} active`
+            : `dot = Nature's Notebook site, color = class with most "yes" reports in the week of the observed time · faded = checked, none reported · ${active} active`,
         color: "transparent",
         count: null,
       });
