@@ -1904,6 +1904,11 @@ export class DataLayerManager {
     this._renderToggles();
   }
 
+  /** A line in the Layers panel under the layers that are on (grouped panel only; a flat panel has no place for it). */
+  showPanelNotice(text) {
+    this._groupedPanel?.notice(text);
+  }
+
   _renderToggles() {
     if (!this._toggleContainer) return;
     this._toggleContainer.innerHTML = '';

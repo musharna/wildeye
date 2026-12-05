@@ -66,7 +66,7 @@ import { obisGridLayer } from './data/obisGrid.js';
 import { protectedAreasLayer } from './data/protectedAreas.js';
 import { cameraTrapsLayer, ednaLayer } from './data/gbifMethodGrid.js';
 import { invasivesLayer } from './data/invasives.js';
-import { installDrapeExclusivity } from './data/drapeExclusive.js';
+import { installDrapeExclusivity, replacedNotice } from './data/drapeExclusive.js';
 import { createCompare, encodeCompareParam, decodeCompareParam } from './compare.js';
 import { installCompareUi } from './compareUi.js';
 import { installAbout } from './about.js';
@@ -264,7 +264,13 @@ async function init() {
         governorRequestRender('compare-divider');
       },
     });
-    installDrapeExclusivity(dataManager, drapeIds, { exempt: compare.exempt });
+    installDrapeExclusivity(dataManager, drapeIds, {
+      exempt: compare.exempt,
+      onReplaced: ({ off }) => {
+        const nameOf = new Map(dataManager.getAll().map((l) => [l.id, l.name]));
+        dataManager.showPanelNotice(replacedNotice(off.map((id) => nameOf.get(id) || id)));
+      },
+    });
     styleManager.shareLinkManager.setCompareParamProvider(() => encodeCompareParam(compare.getState()));
     compare.subscribe(() => styleManager.shareLinkManager.onCompareStateChange());
     const initialCmp = styleManager.initialCompareParam;
