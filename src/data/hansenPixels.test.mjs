@@ -1,7 +1,7 @@
 // src/data/hansenPixels.test.mjs — GFW tree-cover-loss data tiles: decode, observed cut-off, recolour.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIRST_YEAR, LAST_YEAR, decodeLossPixel, maxCodeFor, rampColour, recolourPixels } from './hansenPixels.js';
+import { FIRST_YEAR, LAST_YEAR, decodeLossPixel, flipRows, maxCodeFor, rampColour, recolourPixels } from './hansenPixels.js';
 
 // Probed 2026-09-25 on …/v1.12/dynamic/12/1331/2175.png: loss pixels are (255, 0, year−2000, 255); no loss is alpha 0.
 // v1.13 (probed 2026-10-24, z9 tiles over Rondônia, Borneo and Quebec): same encoding, codes now reach 25, none above.
@@ -48,4 +48,15 @@ test('recolourPixels: loss up to the cut-off takes the ramp colour at its intens
   assert.deepEqual([...d.slice(4, 8)], [...rampColour(2010), 128]);
   assert.equal(d[11], 0, 'loss after the observed year is transparent');
   assert.equal(d[15], 0);
+});
+
+test('flipRows reverses the rows of an RGBA image (Cesium draws a bitmap upside down otherwise); a wrong size is an error', () => {
+  // 2 wide × 3 tall: every pixel's red byte names its row and column
+  const img = (rows) => Uint8ClampedArray.from(rows.flatMap((row) => row.flatMap((v) => [v, 0, 0, 255])));
+  const d = img([[10, 11], [20, 21], [30, 31]]);
+  assert.equal(flipRows(d, 2, 3), d, 'in place');
+  assert.deepEqual([...d], [...img([[30, 31], [20, 21], [10, 11]])], 'columns keep their order; the middle row stays');
+  const even = img([[1, 2], [3, 4]]);
+  assert.deepEqual([...flipRows(even, 2, 2)], [...img([[3, 4], [1, 2]])]);
+  assert.throws(() => flipRows(img([[1, 2]]), 2, 3), /not 2×3 RGBA/);
 });
