@@ -42,8 +42,9 @@ try {
       // the dates fill in once each side has drawn
       await page.waitForFunction(() => [...document.querySelectorAll('#compare-panel [class$="-date"]')].every((d) => d.textContent && d.textContent !== 'no date'), { timeout: 60000 }).catch(() => {});
       const m = await page.evaluate(() => {
+        // one basis for both edges: the layout viewport, less any scrollbar (review #208)
         const vw = document.documentElement.clientWidth;
-        const vh = window.innerHeight;
+        const vh = document.documentElement.clientHeight;
         const rect = (e) => { const b = e.getBoundingClientRect(); return { l: Math.round(b.left), r: Math.round(b.right), t: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width) }; };
         const panel = document.getElementById('compare-panel');
         const parts = [panel, ...panel.querySelectorAll('select, button, [class$="-date"]')];
