@@ -66,39 +66,38 @@ export function installCompareUi({
   );
   toggle.id = 'compare-toggle';
   toggle.title = 'Swipe between two map layers';
+  // Centered by margins inside the whole width, never wider than the screen: centered by left:50% and a transform,
+  // it ran off both edges of a phone, the left side's name cut to "y)" and ✕ unreachable (critic 2026-12-05).
+  // Each side is its picker over its own date, and shrinks (the picker cuts its name short) before the panel overflows.
   const panel = el(
     'div',
-    'position:fixed;left:50%;bottom:72px;transform:translateX(-50%);z-index:30;gap:8px;align-items:center;' +
+    'position:fixed;left:0;right:0;margin:0 auto;width:max-content;max-width:calc(100vw - 16px);box-sizing:border-box;' +
+      'bottom:72px;z-index:30;gap:8px;align-items:center;' +
       'padding:6px 10px;border-radius:6px;background:var(--paper);color:var(--text-primary);' +
       'font:12px/1.2 var(--font-sans);border:1px solid var(--glass-border)',
   );
   panel.id = 'compare-panel';
   const side = (cls) => {
-    const select = el('select', BTN);
+    const select = el('select', `${BTN};max-width:100%;min-width:0`);
     select.className = `cmp-${cls}`;
     for (const d of drapes) {
       const o = el('option', null, d.name);
       o.value = d.id;
       select.appendChild(o);
     }
-    const date = el('span', 'min-width:7em;opacity:.8');
+    const date = el('span', 'opacity:.8;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis');
     date.className = `cmp-${cls}-date`;
-    return { select, date };
+    const box = el('div', 'display:flex;flex-direction:column;gap:2px;min-width:0;flex:0 1 auto');
+    box.appendChild(select);
+    box.appendChild(date);
+    return { select, date, box };
   };
   const L = side('left');
   const R = side('right');
-  const close = el('button', BTN, '✕');
+  const close = el('button', `${BTN};flex:none`, '✕');
   close.className = 'cmp-close';
   close.title = 'End compare';
-  for (const n of [
-    L.date,
-    L.select,
-    el('span', null, '⇆'),
-    R.select,
-    R.date,
-    close,
-  ])
-    panel.appendChild(n);
+  for (const n of [L.box, el('span', 'flex:none', '⇆'), R.box, close]) panel.appendChild(n);
   const divider = el(
     'div',
     'position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:#ffffff;' +
