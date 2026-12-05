@@ -266,21 +266,33 @@ test('a box that joins beside() after install is watched from the first place() 
 });
 
 // The open Layers panel covered the time bar's play button at 1440x900 (critic 2026-12-05): the bar moves right of a
-// left-side panel it would sit under, and only there.
+// left-side panel it would sit under, and only where its own layout fits beside it in two rows or fewer (review #200).
 const rect = (left, top, width, height) => ({
   style: {}, children: [], querySelectorAll: () => [],
   getBoundingClientRect: () => ({ left, right: left + width, top, bottom: top + height, width, height }),
 });
+// A flex-wrap bar of `natural` px in one row of `rowH` px: under a max-width it takes ceil(natural / maxWidth) rows, as the real one does.
+const wrapBar = (left, natural, rowH) => {
+  const e = { style: {}, children: [], querySelectorAll: () => [] };
+  e.getBoundingClientRect = () => {
+    const cap = parseFloat(e.style.maxWidth) || Infinity;
+    const w = Math.min(natural, cap);
+    const rows = Math.ceil(natural / w);
+    const x = e.style.left ? parseFloat(e.style.left) : left;
+    return { left: x, right: x + w, top: 0, bottom: rows * rowH, width: w, height: rows * rowH };
+  };
+  return e;
+};
 
 test('the time bar moves right of an open left panel it would sit under, and back when the panel closes', () => {
   const { doc } = env(900, 1440);
   const dock = rect(500, 820, 400, 62);
-  const bar = rect(228, 0, 985, 34); // centred: 228..1213
+  const bar = wrapBar(228, 985, 34); // centred: 228..1213, one row
   const panel = rect(52, 230, 360, 640); // open Layers panel: 230..870 reaches down past the bar
   const stack = stackAboveChrome({ doc, below: () => [dock], items: () => [bar], walls: () => [panel], dodge: () => [bar] });
   assert.equal(bar.style.bottom, '88px'); // 900 - 820 + 8: the bar spans 778..812, inside the panel's 230..870
   assert.equal(bar.style.left, '420px'); // 52 + 360 + 8
-  assert.equal(bar.style.maxWidth, '1012px'); // 1440 - 420 - 8
+  assert.equal(bar.style.maxWidth, '1012px'); // 1440 - 420 - 8: room for its one row
   // positive control: the panel collapsed to its header up top, so the same place() gives the bar its centre back
   panel.getBoundingClientRect = () => ({ left: 52, right: 412, top: 230, bottom: 270, width: 360, height: 40 });
   stack.place();
@@ -288,13 +300,30 @@ test('the time bar moves right of an open left panel it would sit under, and bac
   assert.equal(bar.style.maxWidth, '');
 });
 
-test('the bar stays put where the wall leaves too little room beside it, and a non-dodging item never moves', () => {
+test('beside the panel the bar may take two rows, never three: 1024 px moves it, 800 px leaves it (review #200)', () => {
+  const dock = () => rect(400, 700, 300, 62);
+  const panel = () => rect(52, 120, 360, 640); // 120..760
+  // 1024 px wide: 596 px beside the panel for a 604 px bar -> two rows, every control on screen, so it moves
+  const mid = env(768, 1024);
+  const bar = wrapBar(210, 604, 34);
+  stackAboveChrome({ doc: mid.doc, below: () => [dock()], items: () => [bar], walls: () => [panel()], dodge: () => [bar] });
+  assert.equal(bar.style.left, '420px');
+  assert.equal(bar.getBoundingClientRect().height, 68);
+  // 800 px wide: 372 px beside it -> two rows is not enough (604 / 372 -> 2, but a 900 px bar -> 3), so a wider bar goes back
+  const narrow = env(768, 800);
+  const wide = wrapBar(0, 900, 34);
+  stackAboveChrome({ doc: narrow.doc, below: () => [dock()], items: () => [wide], walls: () => [panel()], dodge: () => [wide] });
+  assert.equal(wide.style.left, '');
+  assert.equal(wide.style.maxWidth, '');
+});
+
+test("under a phone's full-width panel the bar stays put, and a non-dodging item never moves", () => {
   const { doc } = env(844, 390);
   const dock = rect(20, 780, 350, 50);
-  const bar = rect(8, 0, 374, 60);
-  const panel = rect(16, 70, 358, 760); // a phone's full-width panel
+  const bar = wrapBar(8, 374, 60);
+  const panel = rect(16, 70, 358, 760); // a phone's full-width panel: no room at all
   stackAboveChrome({ doc, below: () => [dock], items: () => [bar], walls: () => [panel], dodge: () => [bar] });
-  assert.equal(bar.style.left, '', 'no 360 px beside a full-width panel');
+  assert.equal(bar.style.left, '');
   const { doc: wide } = env(900, 1440);
   const pill = rect(650, 0, 90, 22);
   const panel2 = rect(52, 230, 700, 640); // over the pill too

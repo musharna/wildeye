@@ -225,7 +225,8 @@ try {
   // pointer at its centre (the slider along its length), not just exist. 1400x900 rides along for the
   // one-row assertion.
   // 1440x900 with the Layers panel open: it covered the play button (critic 2026-12-05); the bar now moves right of it.
-  for (const [w, h, openLayers] of [[390, 844], [844, 390], [1400, 900], [1440, 900, true]]) {
+  // 1024x768 with Layers open: ~600 px beside the panel, where a fixed room check let the bar wrap to three rows (review #200); two is allowed.
+  for (const [w, h, openLayers] of [[390, 844], [844, 390], [1400, 900], [1440, 900, true], [1024, 768, true]]) {
     const m = await browser.newPage();
     await m.setViewport({ width: w, height: h, isMobile: w < 1000, hasTouch: w < 1000, deviceScaleFactor: 1 });
     await m.goto(SITE, { waitUntil: 'domcontentloaded', timeout: 180000 });
@@ -235,7 +236,8 @@ try {
     await m.evaluate(() => window.__godsEyeView.dataManager.setEnabled('gibs-landcover', true, { origin: 'user' }));
     await m.waitForFunction(() => { const b = document.getElementById('observed-time'); return b && b.getBoundingClientRect().width > 0; }, { timeout: 60000 }).catch(() => {});
     if (openLayers) {
-      await m.click('#data-panel .panel-collapse-btn');
+      const startedOpen = await m.evaluate(() => !document.getElementById('data-panel').classList.contains('collapsed'));
+      if (!startedOpen) await m.click('#data-panel .panel-collapse-btn'); // some sizes start with it open
       await m.waitForFunction(() => !document.getElementById('data-panel').classList.contains('collapsed'), { timeout: 10000 });
       // a closed panel is short; an open group takes it down past the bar (the critic's case: Animal movement open)
       await m.click('#data-panel .layer-group-head[aria-expanded="false"]');
@@ -269,7 +271,7 @@ try {
       && fit.rangeWidth >= 120 && fit.label.x >= 0 && fit.label.x + fit.label.w <= fit.vw
       // above the phone breakpoint the bar is one row: centring by left:50% once halved its room and
       // wrapped the desktop bar into three rows while every other check here still passed
-      && (fit.vw <= 600 || fit.bar.h <= 50)
+      && (fit.vw <= 600 || fit.bar.h <= (openLayers ? 90 : 50))
       && (!openLayers || fit.panelReachesBar);
     report(`fits-viewport-${w}x${h}${openLayers ? '-layers-open' : ''}`, ok, fit);
     if (SHOTS) await m.screenshot({ path: `${SHOTS}/observed-time-${w}x${h}${openLayers ? '-layers' : ''}.png` });

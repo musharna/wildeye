@@ -16,8 +16,9 @@
  *
  * `walls()` are boxes that come down the left side (the open Layers and Species panels) and `dodge()` the stack items,
  * centred by margin-inline:auto, that move right of a wall they would sit under: the open Layers panel covered the
- * time bar's play button at 1440x900 (critic 2026-12-05). Only where at least `dodgeMin` px stay beside the wall; a
- * phone's full-width panel leaves the bar where it is.
+ * time bar's play button at 1440x900 (critic 2026-12-05). The room is judged by the item's own layout, not a constant: moved,
+ * it may wrap to `maxRows` rows (two keeps every control on screen beside the panel); more than that and it goes back,
+ * as under a phone's full-width panel. A fixed 360 px, the panel's width, let a ~600 px bar wrap into three rows (review #200).
  *
  * `topAnchored(e)` says a beside box hangs from the top right now (the card on a short viewport, whose
  * CSS sets `bottom: auto`): it gets no inline bottom, since `top` and `bottom` together would stretch it.
@@ -34,7 +35,7 @@ export function stackAboveChrome({
   topAnchored = () => false,
   walls = () => [],
   dodge = () => [],
-  dodgeMin = 360,
+  maxRows = 2,
   gap = 8,
   floor = 28,
 }) {
@@ -69,9 +70,16 @@ export function stackAboveChrome({
       .filter((w) => w?.width > 0 && w.left < r.right && r.left < w.right && w.top < low && top < w.bottom);
     if (!hits.length) return;
     const left = Math.round(Math.max(...hits.map((w) => w.right)) + gap);
-    if (vw - left - gap < dodgeMin) return;
+    const room = vw - left - gap;
+    if (room <= 0) return;
     e.style.left = `${left}px`;
-    e.style.maxWidth = `${vw - left - gap}px`;
+    e.style.maxWidth = `${room}px`;
+    // the layout after the move decides: wrapped past maxRows of its centred height, it goes back
+    const moved = e.getBoundingClientRect?.();
+    if (moved && moved.height > maxRows * r.height + 1) {
+      e.style.left = "";
+      e.style.maxWidth = "";
+    }
   };
 
   const place = () => {
