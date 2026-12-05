@@ -7,8 +7,9 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BRITISH = /\b(colours?|coloured|vigour|licences?|modelled|analysed|neighbours?|behaviours?|centres?|metres?|grey)\b/gi;
-const PRODUCT_NAMES = /Ocean Colour|GlobColour|Joint Research Centre/g; // names keep their own spelling
+// no leading \b: a prefix glued on ("recoloured", "kilometres") hides the word from one (review #199); the trailing \b keeps "greyhound" out
+const BRITISH = /(colours?|coloured|vigour|licences?|modelled|analysed|neighbours?|behaviours?|centres?|metres?|grey)\b/gi;
+const PRODUCT_NAMES = /Ocean Colour|GlobColour|Joint Research Centre/gi; // names (and ids like cmems-globcolour) keep their own spelling
 
 export function britishIn(text) {
   const visible = text.replace(/<!--[\s\S]*?-->/g, '').replace(PRODUCT_NAMES, '');
@@ -19,6 +20,7 @@ test('the scanner finds British spellings and skips product names (positive cont
   assert.deepEqual(britishIn('a colour key, licence CC BY, Vegetation vigour'), ['colour', 'licence', 'vigour']);
   // plurals too: \blicence\b never matched inside "licences" (review #199)
   assert.deepEqual(britishIn('open licences, regional centres, colours'), ['licences', 'centres', 'colours']);
+  assert.deepEqual(britishIn("GFW's recoloured tiles, 10 kilometres, a greyhound, a colorful legend"), ['coloured', 'metres']);
   assert.deepEqual(britishIn('Global Ocean Colour (Copernicus-GlobColour), color key <!-- a colour comment -->'), []);
 });
 
