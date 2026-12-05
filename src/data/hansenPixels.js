@@ -58,3 +58,22 @@ export function recolourPixels(data, maxCode) {
   }
   return data;
 }
+
+/**
+ * In place: the rows of an RGBA image reversed, top to bottom. Cesium uploads imagery with UNPACK_FLIP_Y, which WebGL
+ * ignores for an ImageBitmap, so its own loader decodes bitmaps with imageOrientation "flipY"; the worker's bitmap is
+ * made from a canvas, so it is flipped here. Unflipped, every tile was drawn upside down, which put a coast's inland
+ * loss out over the sea (live 2026-12-04, Gulf of Maine).
+ */
+export function flipRows(data, width, height) {
+  if (data.length !== width * height * 4) throw new Error(`flipRows: ${data.length} bytes is not ${width}×${height} RGBA`);
+  const row = width * 4;
+  const tmp = new Uint8ClampedArray(row);
+  for (let top = 0, bottom = height - 1; top < bottom; top += 1, bottom -= 1) {
+    const a = top * row, b = bottom * row;
+    tmp.set(data.subarray(a, a + row));
+    data.copyWithin(a, b, b + row);
+    data.set(tmp, b);
+  }
+  return data;
+}
