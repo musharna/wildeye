@@ -28,7 +28,7 @@ const yearsChip = (years) => ({ target: { closest: () => ({ dataset: { years } }
 // The rows in the block's content element, a list labelled by the block's heading in index.html: [link href, link text, count, note or null].
 const datasetRowsIn = (content) => content.children[0].children.map((li) => [li.children[0].href, li.children[0].textContent, li.children[1].textContent, li.children[2]?.textContent ?? null]);
 
-function panelRig({ match = async () => ({ key: 5133088, matchType: 'EXACT', canonicalName: 'Danaus plexippus' }), speciesName = async (key) => ({ key, scientificName: 'x', commonName: null }), suggest = async () => ({ source: 'none', items: [] }), setTimer = () => 0, clearTimer = () => {}, enabled: initiallyEnabled = false, taxonDatasets = null, dataset = null, enableGate = null } = {}) {
+function panelRig({ match = async () => ({ key: 5133088, matchType: 'EXACT', canonicalName: 'Danaus plexippus' }), speciesName = async (key) => ({ key, scientificName: 'x', commonName: null }), suggest = async () => ({ source: 'none', items: [] }), setTimer = () => 0, clearTimer = () => {}, enabled: initiallyEnabled = false, taxonDatasets = null, dataset = null, enableGate = null, onShowGlobe = undefined } = {}) {
   const els = Object.fromEntries(PANEL_IDS.map((id) => [id, fakeElement()]));
   const doc = { activeElement: null, getElementById: (id) => els[id] || null, createElement: (tag) => Object.assign(fakeElement(), { tag, focus() { doc.activeElement = this; } }) };
   for (const node of Object.values(els)) node.focus = () => { doc.activeElement = node; };
@@ -73,10 +73,10 @@ function panelRig({ match = async () => ({ key: 5133088, matchType: 'EXACT', can
       return key === INAT_RG ? { key, title: 'iNaturalist Research-grade Observations', doi: '10.15468/ab3s5x' } : { key, title: 'Dataset without a DOI', doi: null };
     },
   };
-  const whatLivesHere = { armed: false, arm() {}, disarm() {} };
+  const whatLivesHere = { armed: false, arm() { this.armed = true; }, disarm() { this.armed = false; } };
   const ends = [];
-  const panel = createSpeciesPanel({ doc, dataManager, speciesLayer, client, whatLivesHere, setTimer, clearTimer, observeEnd: (scroller, onChange) => { ends.push({ scroller, onChange }); } });
-  return { panel, els, calls, doc, ends, dataManager };
+  const panel = createSpeciesPanel({ doc, dataManager, speciesLayer, client, whatLivesHere, setTimer, clearTimer, onShowGlobe, observeEnd: (scroller, onChange) => { ends.push({ scroller, onChange }); } });
+  return { panel, els, calls, doc, ends, dataManager, whatLivesHere };
 }
 
 test('choosing an iNaturalist suggestion matches it in GBIF, sets the taxon and turns the map on', async () => {
@@ -998,4 +998,23 @@ test('SPECIES panel markup, CSS, startup wiring and credits are in place', () =>
   assert.ok(inatRow.includes('≤ 60 name searches a minute per page load (client-side; resets on reload, not shared across tabs)'), 'the rate cell says what the limiter covers');
   assert.doesNotMatch(inatRow, /requests\/min per browser/);
   assert.ok(inatRow.includes('"Names: iNaturalist and GBIF" in the SPECIES panel'), 'the attribution cell quotes the panel credit');
+});
+
+// On a phone the open panel covered the top half of the globe: red maple's records, and the spot WHAT LIVES HERE waits for (critic
+// 2026-12-05). The panel says when what comes next is on the globe; main.js folds it there on a phone.
+test('the panel says when the globe is next: a species mapped, or WHAT LIVES HERE armed; not on a failed choice or a disarm', async () => {
+  const told = [];
+  const { panel, els, whatLivesHere } = panelRig({ onShowGlobe: (kind) => told.push(kind) });
+  assert.equal(await panel.choose(MONARCH), true);
+  assert.deepEqual(told, ['mapped']);
+  els['species-what-lives-here'].listeners.click();
+  assert.deepEqual(told, ['mapped', 'armed']);
+  els['species-what-lives-here'].listeners.click(); // disarm: the panel stays
+  assert.equal(whatLivesHere.armed, false);
+  assert.deepEqual(told, ['mapped', 'armed']);
+  // a name GBIF lacks maps nothing, so the panel keeps its place and its message
+  const none = [];
+  const missing = panelRig({ match: async () => ({ key: null, matchType: 'NONE' }), onShowGlobe: () => none.push(1) });
+  assert.equal(await missing.panel.choose({ gbifKey: null, scientificName: 'Nonexistus fakeus', commonName: null, rank: 'species' }), false);
+  assert.deepEqual(none, []);
 });

@@ -9,6 +9,12 @@ export const LICENSES = Object.freeze(['CC0_1_0', 'CC_BY_4_0']);
 export const RADII_KM = Object.freeze([1, 10, 50]);
 export const REQUEST_TIMEOUT_MS = 8000;
 /**
+ * The two aggregation queries (a dataset facet for a taxon, the species facet around a point) are GBIF's slow ones: cold, measured
+ * 2026-12-05, 0.2-4.6 s, and over 8 s once for a monarch search that a retry then answered from GBIF's cache in ~0.1 s. They get
+ * their own, longer wait; lookups by key keep REQUEST_TIMEOUT_MS.
+ */
+export const FACET_TIMEOUT_MS = 25000;
+/**
  * The GBIF Backbone Taxonomy's checklist. The app's taxon keys are Backbone keys, the default of api.gbif.org v1 and the map tiles. Since
  * 2026-06-18 www.gbif.org reads taxon keys under Catalogue of Life XR unless a link names a checklist, and there a Backbone key matches
  * no record, so a gbif.org link that filters a taxon carries this key. The area links (gbifPortalUrl, gbifPortalAnyLocationUrl) carry it
@@ -459,10 +465,12 @@ export function createBioClient({
   inatLimiter = createRateLimiter({ now }),
   pool = createPool(4),
   timeoutMs = REQUEST_TIMEOUT_MS,
+  facetTimeoutMs = FACET_TIMEOUT_MS,
 } = {}) {
   const names = new Map();
   const datasets = new Map();
   const get = (url, signal) => fetchJson(url, { signal, timeoutMs, fetchImpl });
+  const getFacet = (url, signal) => fetchJson(url, { signal, timeoutMs: facetTimeoutMs, fetchImpl });
   return {
     /** Name suggestions: iNaturalist first; GBIF scientific names, with a notice, when iNaturalist fails. */
     async suggest(q, { signal = null } = {}) {
@@ -492,10 +500,10 @@ export function createBioClient({
       return parseGbifMatch(await get(gbifMatchUrl(scientificName), signal));
     },
     async speciesNear(args, { signal = null } = {}) {
-      return parseSpeciesNear(await get(speciesNearUrl(args), signal));
+      return parseSpeciesNear(await getFacet(speciesNearUrl(args), signal));
     },
     async taxonDatasets(args, { signal = null } = {}) {
-      return parseTaxonDatasets(await get(taxonDatasetsUrl(args), signal));
+      return parseTaxonDatasets(await getFacet(taxonDatasetsUrl(args), signal));
     },
     /**
      * Cached per key for the session and shared by every caller; a failed lookup is forgotten so a retry can succeed.

@@ -72,6 +72,9 @@ export function renderLegendInto(container, doc, legend = SPECIES_MAP_LEGEND) {
 export function createSpeciesPanel({
   doc = document, dataManager, speciesLayer, client, whatLivesHere, setTimer = setTimeout, clearTimer = clearTimeout,
   observeEnd = observeEndWithIntersectionObserver,
+  // Called when what comes next is on the globe: a chosen species' map is on, or WHAT LIVES HERE waits for a spot. A phone folds the
+  // panel there, which covered the top half of the globe, red maple's records and the spot to tap included (critic 2026-12-05).
+  onShowGlobe = () => {},
 }) {
   const el = (id) => {
     const node = doc.getElementById(id);
@@ -315,6 +318,7 @@ export function createSpeciesPanel({
     }
     if (!dataManager.isEnabled('species')) await dataManager.setEnabled('species', true, { origin: 'user' });
     render();
+    onShowGlobe('mapped');
     return true;
   }
 
@@ -428,7 +432,10 @@ export function createSpeciesPanel({
   });
   armButton.addEventListener('click', () => {
     if (whatLivesHere.armed) whatLivesHere.disarm();
-    else whatLivesHere.arm();
+    else {
+      whatLivesHere.arm();
+      onShowGlobe('armed');
+    }
     render();
   });
   dataManager.subscribe((change) => { if (change?.layerId === 'species') render(); });
