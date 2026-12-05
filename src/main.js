@@ -68,6 +68,7 @@ import { invasivesLayer } from './data/invasives.js';
 import { installDrapeExclusivity } from './data/drapeExclusive.js';
 import { createCompare, encodeCompareParam, decodeCompareParam } from './compare.js';
 import { installCompareUi } from './compareUi.js';
+import { installAbout } from './about.js';
 import { stackAboveChrome } from './bottomStack.js';
 import { createObservedTime, attachObservedTime, installObservedTimeUi } from './observedTime.js';
 import { LAYER_STATE_REGISTRY } from './data/layerState.js';
@@ -310,6 +311,7 @@ async function init() {
     attachObservedTime(observedTime, dataManager, observedLayers);
     installObservedTimeUi(observedTime, dataManager, observedLayers);
     // After the time bar's store exists: a scrub relabels each compare side (a gap has no restack).
+    installAbout({ doc: document });
     const compareUi = installCompareUi({
       doc: document,
       compare,

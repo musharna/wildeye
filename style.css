@@ -162,6 +162,9 @@ html, body {
   top: 32px;
   left: 36px;
   z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   pointer-events: none;
   user-select: none;
 }
@@ -182,6 +185,64 @@ html, body {
   font-weight: 600;
   color: var(--band-text);
   position: relative;
+}
+
+/* What the site is, under the wordmark, with the About button (first-visitor review 2026-12-04: the first screen said
+   only "wildeye"). The bar ignores the pointer, so the button takes it back. */
+#title-bar .title-tagline {
+  margin: 6px 0 0;
+  padding: 3px 8px;
+  max-width: min(360px, calc(100vw - 72px));
+  border-radius: var(--btn-radius);
+  background: var(--band);
+  color: var(--band-muted);
+  font: 12px/1.4 var(--font-sans);
+}
+
+#title-bar .title-about {
+  pointer-events: auto;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--band-accent);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--band-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+#about-dialog {
+  margin: auto; /* the page's * { margin: 0 } removed the dialog's own centering */
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 18px 22px;
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--text-primary);
+  font: 14px/1.5 var(--font-sans);
+}
+
+#about-dialog::backdrop {
+  background: rgba(20, 34, 45, 0.45);
+}
+
+#about-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+#about-dialog p {
+  margin: 0 0 10px;
+}
+
+#about-dialog .about-close {
+  padding: 3px 12px;
+  border: 1px solid var(--glass-border-hover);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
 }
 
 /* ── Pointer readout ──────────────────────────── */
@@ -1343,7 +1404,7 @@ body.recording-mode #data-panel {
 
 /* ── Responsive ───────────────────────────────── */
 @media (max-width: 720px) {
-  
+
 
   #control-panel {
     left: 16px;
@@ -1364,10 +1425,34 @@ body.recording-mode #data-panel {
   #title-bar h1 {
     gap: 8px;
   }
-  
-  
-  
-  
+
+  /* The panels start 70 px down here, under the wordmark: the tagline would slide beneath them, so only About stays,
+     beside the wordmark. */
+  #title-bar {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+
+  #title-bar .title-tagline {
+    margin: 0;
+    padding: 0;
+    background: transparent;
+  }
+
+  #title-bar .tagline-text {
+    display: none;
+  }
+
+  #title-bar .title-about {
+    margin: 0;
+    padding: 4px 8px;
+    background: var(--band);
+  }
+
+
+
+
 
   #data-panel {
     top: auto;
@@ -2320,7 +2405,7 @@ body.recording-mode #bio-card { display: none !important; }
   #left-panel-stack:has(> [data-panel-id]:not(.collapsed)) > [data-panel-id].collapsed { display: none !important; }
   #left-panel-stack > [data-panel-id], #left-panel-stack > [data-panel-id].collapsed { position: relative; top: auto; right: auto; bottom: auto; left: auto; width: 100%; }
   #left-panel-stack > [data-panel-id].collapsed > :is(.data-panel-inner, .species-panel-inner) { padding-top: 6px; padding-bottom: 6px; }
-  
+
 }
 #species-panel.collapsed { width: var(--left-collapsed-width); }
 #species-panel.collapsed .species-body { display: none !important; }
