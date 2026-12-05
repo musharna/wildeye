@@ -1,7 +1,7 @@
 // src/observedTime.test.mjs — shared observed-time store, bridge and bar.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createObservedTime, attachObservedTime, describeObservedTime, isoHour, installObservedTimeUi } from './observedTime.js';
+import { createObservedTime, attachObservedTime, describeObservedTime, isoHour, installObservedTimeUi, stepName } from './observedTime.js';
 import { DataLayerManager } from './data/manager.js';
 import { installDrapeExclusivity } from './data/drapeExclusive.js';
 
@@ -203,7 +203,8 @@ test('bridge: a layer switched off while scrubbed and back on under LIVE is told
 // exactly what the code assigned — including `display`, which is what actually hides the bar.
 function stubDoc() {
   const mkEl = (tag) => ({
-    tag, children: [], style: {}, hidden: false, handlers: {}, _html: '', min: '0', max: '0', value: '0', textContent: '',
+    tag, children: [], style: {}, hidden: false, handlers: {}, _html: '', min: '0', max: '0', value: '0', textContent: '', attrs: {},
+    setAttribute(k, v) { this.attrs[k] = String(v); },
     appendChild(c) { this.children.push(c); return c; },
     addEventListener(ev, fn) { this.handlers[ev] = fn; },
     set innerHTML(h) { this._html = h; this.children = [...h.matchAll(/class="([a-z-]+)"/g)].map((m) => Object.assign(mkEl('x'), { cls: m[1] })); },
@@ -227,12 +228,26 @@ test('bar: hidden until a sampling layer is enabled, slider maps to the domain, 
   for (const fn of listeners) fn({ type: 'visibility', layerId: 'birds', enabled: true });
   assert.equal(root.hidden, false);
   const range = root.querySelector('.ot-range'), label = root.querySelector('.ot-label');
-  assert.equal(range.max, '24'); assert.equal(range.value, '24'); assert.equal(label.textContent, 'Live');
+  const liveBtn = root.querySelector('.ot-live');
+  // live is said once, by the pressed button, not again by the label ("Live Live", critic 2026-12-05)
+  assert.equal(range.max, '24'); assert.equal(range.value, '24'); assert.equal(label.textContent, '');
+  assert.equal(liveBtn.attrs['aria-pressed'], 'true');
   range.value = '3'; range.handlers.input();
   assert.equal(s.get(), '2026-09-10T18:00:00Z');
   assert.equal(label.textContent, '2026-09-10 18:00 UTC');
-  root.querySelector('.ot-live').handlers.click();
+  assert.equal(liveBtn.attrs['aria-pressed'], 'false');
+  liveBtn.handlers.click();
   assert.equal(s.get(), null); assert.equal(range.value, '24');
+  assert.equal(label.textContent, ''); assert.equal(liveBtn.attrs['aria-pressed'], 'true');
+  // a one-day span steps an hour, and the buttons say so
+  assert.equal(root.querySelector('.ot-back').title, 'Back one hour');
+  assert.equal(root.querySelector('.ot-play').title, 'Play / pause (1 hour per second)');
+  // forest loss, 2001-2025: the step is a week, and the buttons now say week, not hour (critic 2026-12-05)
+  s.setLayerExtent('birds', { startMs: Date.UTC(2001, 0, 1), endMs: Date.UTC(2025, 11, 31, 23) });
+  for (const fn of listeners) fn({ type: 'visibility', layerId: 'birds', enabled: true });
+  assert.equal(root.querySelector('.ot-back').title, 'Back one week');
+  assert.equal(root.querySelector('.ot-fwd').title, 'Forward one week');
+  assert.equal(root.querySelector('.ot-play').title, 'Play / pause (1 week per second)');
   assert.equal(installObservedTimeUi(s, dm, [], { ...doc, getElementById: () => root }), null, 'installed once');
 });
 
@@ -394,4 +409,10 @@ test('bridge: an enable that fails releases the hold, so the bar re-clamps as be
   await settled();
   assert.equal(s.get(), null, 'and later withdrawals still re-clamp');
   off();
+});
+
+test('stepName names the step the bar takes', () => {
+  assert.equal(stepName(3_600_000), 'hour');
+  assert.equal(stepName(86_400_000), 'day');
+  assert.equal(stepName(7 * 86_400_000), 'week');
 });

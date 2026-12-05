@@ -2447,12 +2447,16 @@ body.recording-mode #species-panel { opacity: 0 !important; visibility: hidden !
 #observed-time .ot-label { min-width: 14em; }
 #observed-time button { background: var(--paper); color: var(--text-primary); border: 1px solid rgba(29, 58, 79, 0.4);
   border-radius: 5px; padding: 2px 7px; cursor: pointer; font: inherit; }
+/* Live is said by the pressed button alone; the label names only a past instant (it read "Live Live", 2026-12-05). The
+   label keeps its width on a wide screen so a scrub does not shift the bar, and gives up its own row on a phone. */
+#observed-time .ot-live[aria-pressed="true"] { background: var(--band); color: var(--band-text); border-color: var(--band); }
 @media (max-width: 600px) {
   #observed-time { width: calc(100vw - 16px); }
   #observed-time .ot-title { min-width: 0; }
   #observed-time .ot-title-text { display: none; }
   #observed-time .ot-range { flex: 1 1 120px; width: auto; }
   #observed-time .ot-label { flex-basis: 100%; min-width: 0; text-align: center; }
+  #observed-time .ot-label:empty { display: none; }
 }
 
 /* ── Command dock at 900 px and below: trays centred on the dock, tabs sized to their label ──
