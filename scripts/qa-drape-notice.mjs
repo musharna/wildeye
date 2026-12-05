@@ -4,7 +4,8 @@
  * one layer on, silently). Run: heavy-run node scripts/qa-drape-notice.mjs [--url https://musharna.github.io/wildeye/]
  * Per viewport, with real clicks in the Layers panel: land cover on (positive control: no notice, it turned nothing
  * off), then sea surface temperature on; land cover is off, and a notice naming it is in view and not covered.
- * One JSON line per viewport; exits 1 when any fails.
+ * Then a share link with a compare pair loads: the restore turns a drape off by itself and says nothing (review #209).
+ * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
 import { bootSettled } from './bootSettled.mjs';
@@ -51,8 +52,40 @@ const noticeState = (page) => page.evaluate(() => {
   };
 });
 
+// A share link whose cmp= pair is not the drape its layer list left on: the compare restore turns that drape off, by
+// itself, on load. Nobody clicked, so nothing is said (review #209). Positive control: the pair is on and the drape off.
+async function shareLinkIsSilent() {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setViewport({ width: 1440, height: 900 });
+  try {
+    const url = new URL(SITE);
+    url.hash = 'v=2&lat=30.0000&lon=-90.0000&alt=18000000&heading=360&pitch=-90&roll=0&map=esri-imagery&l=j&cmp=bm.lc.50';
+    await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.waitForFunction(() => window.__godsEyeView?.dataManager, { timeout: 180000 });
+    await bootSettled(page);
+    await page.waitForFunction(() => {
+      const g = window.__godsEyeView;
+      return g.compare?.getState() && g.dataManager.isEnabled('gibs-nightlights') && g.dataManager.isEnabled('gibs-landcover');
+    }, { timeout: 120000 });
+    const r = await page.evaluate(() => ({
+      sstOn: window.__godsEyeView.dataManager.isEnabled('oisst'),
+      notice: document.querySelector('#data-panel .layers-notice')?.hidden === false ? document.querySelector('#data-panel .layers-notice').textContent : null,
+    }));
+    const ok = !r.sstOn && r.notice === null;
+    console.log(JSON.stringify({ check: 'share-link-compare-restore-is-silent', ...r, ok }));
+    return ok;
+  } catch (e) {
+    console.log(JSON.stringify({ check: 'share-link-compare-restore-is-silent', error: String(e?.message || e).slice(0, 200), ok: false }));
+    return false;
+  } finally {
+    await context.close();
+  }
+}
+
 let failed = 0;
 try {
+  if (!(await shareLinkIsSilent())) failed++;
   for (const vp of VIEWPORTS) {
     // a fresh context: the saved layer state of the viewport before would be restored, a drape already on
     const context = await browser.createBrowserContext();

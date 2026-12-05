@@ -34,7 +34,10 @@ export function installDrapeExclusivity(dataManager, drapeIds, { exempt = () => 
         off.push(other);
       }
     }
-    if (off.length && isExplicitLayerStateOrigin(change.origin)) onReplaced({ on: change.layerId, off });
+    // A request for a compare side is compare's own doing (a share link's cmp= restore enables with origin 'user' so
+    // it persists; choosing a side retires the old one): nothing to explain (review #209). A third drape that ends
+    // compare is the visitor's, and is reported.
+    if (off.length && !keep && isExplicitLayerStateOrigin(change.origin)) onReplaced({ on: change.layerId, off });
   });
 }
 
