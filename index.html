@@ -5,14 +5,26 @@
 
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>wildeye</title>
+  <title>wildeye: live biodiversity on a 3D globe</title>
+  <meta name="description" content="Bird migration from weather radar, tracked animals, wildlife sightings, fires, forest loss and ocean data, live on a 3D globe." />
+  <!-- Link previews (a shared link shows this card); og:image must be an absolute URL -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="wildeye" />
+  <meta property="og:title" content="wildeye: live biodiversity on a 3D globe" />
+  <meta property="og:description" content="Bird migration from weather radar, tracked animals, wildlife sightings, fires, forest loss and ocean data, live on a 3D globe." />
+  <meta property="og:url" content="https://musharna.github.io/wildeye/" />
+  <meta property="og:image" content="https://musharna.github.io/wildeye/og-card.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="The wildeye globe with live data layers over the Americas" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/svg+xml" href="/wildeye/logo.svg" />
   <!-- Self-hosted type: three Google stylesheets once cost a slow-4G visit 1.6 s. The Latin file every page draws is preloaded. -->
   <link rel="preload" href="/wildeye/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/wildeye/fonts/fonts.css" />
-  <script type="module" crossorigin src="/wildeye/assets/index-eWmvctFl.js"></script>
+  <script type="module" crossorigin src="/wildeye/assets/index-K3E1d7MB.js"></script>
   <link rel="modulepreload" crossorigin href="/wildeye/assets/vendor-cesium-C1l_PdHg.js">
-  <link rel="stylesheet" crossorigin href="/wildeye/assets/index-CNKSAbV4.css">
+  <link rel="stylesheet" crossorigin href="/wildeye/assets/index-DrUFSp9X.css">
 </head>
 <body>
   <div id="cesiumContainer"></div>
@@ -20,7 +32,18 @@
   <!-- Title -->
   <div id="title-bar">
     <h1>wildeye</h1>
+    <p class="title-tagline"><span class="tagline-text">Live biodiversity data on a 3D globe</span> <button type="button" id="about-open" class="title-about">About</button></p>
   </div>
+
+  <!-- About: what this is, what to try, who made it (src/about.js opens it) -->
+  <dialog id="about-dialog" aria-labelledby="about-title">
+    <h2 id="about-title">About wildeye</h2>
+    <p>wildeye puts live and recent biodiversity data on a 3D globe: bird migration measured by weather radar, tracked animals, wildlife sightings, fires, forest loss, sea temperature and dozens more layers.</p>
+    <p><strong>Try:</strong> open <strong>Layers</strong> and turn one on. Under <strong>Species</strong>, search for a species, or press <strong>What lives here</strong> and click the globe.</p>
+    <p>Built by Jaret Arnold with Claude (Anthropic), which wrote most of the code at his direction. A fork of <a href="https://github.com/bilawalsidhu/gods-eye-view" target="_blank" rel="noopener">God's Eye View</a> by Bilawal Sidhu. The data comes from NASA, NOAA, GBIF and many other providers, credited under Data attribution. Visits are counted without cookies.</p>
+    <p><a href="https://github.com/musharna/wildeye" target="_blank" rel="noopener">Source code</a> · <a href="https://github.com/musharna/wildeye/blob/main-wildeye/DATA_SOURCES.md" target="_blank" rel="noopener">Data sources and licenses</a></p>
+    <form method="dialog"><button type="submit" class="about-close">Close</button></form>
+  </dialog>
 
   <!-- Top-center camera and share actions -->
   <nav id="top-center-actions" aria-label="Globe actions">
