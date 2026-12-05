@@ -316,6 +316,7 @@ async function init() {
       dataManager,
       container: document.getElementById('cesiumContainer'),
       drapes: drapeLayers.map((l) => ({ id: l.id, name: l.name })),
+      groups: LAYER_GROUPS,
       onRestack: onDrapeRestack,
       observedTime,
     });
