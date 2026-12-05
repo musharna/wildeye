@@ -61,7 +61,7 @@ export const NO_DATA = {
 export const SPIKE_C = 8;
 export const SUSPECT = {
   key: "suspect",
-  label: "suspect reading (spike vs neighbouring days)",
+  label: "suspect reading (spike vs neighboring days)",
   color: "#a78bfa",
 };
 
@@ -334,7 +334,7 @@ export function createRiversLayer() {
     getRowControls() {
       const { c, active } = classCounts();
       const chips = [
-        ["temperature", "Temperature", "colour by water temperature class"],
+        ["temperature", "Temperature", "color by water temperature class"],
         ["discharge", "Discharge", "size by discharge"],
       ].map(([id, label, what]) => ({
         id,
@@ -362,8 +362,8 @@ export function createRiversLayer() {
       legend.push({
         label:
           _observed === null
-            ? `dot = USGS gage, colour = daily-mean water temperature (salmonid stress bands), size = discharge · latest day (record to ${_dataEnd ?? "?"}) · ${active} reporting`
-            : `dot = USGS gage, colour = daily-mean water temperature on the observed day, size = discharge · faded = no value that day · ${active} reporting`,
+            ? `dot = USGS gage, color = daily-mean water temperature (salmonid stress bands), size = discharge · latest day (record to ${_dataEnd ?? "?"}) · ${active} reporting`
+            : `dot = USGS gage, color = daily-mean water temperature on the observed day, size = discharge · faded = no value that day · ${active} reporting`,
         color: "transparent",
         count: null,
       });

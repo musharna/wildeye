@@ -22,7 +22,7 @@ test('binsAt: live = newest window of the record; instant = the 7-day bin contai
   assert.deepEqual(binsAt(weeks, '2026-05-08T23:00:00Z', '2026-05-15').bins.map((b) => b.w), ['2026-05-08'], 'w−7 d belongs to the previous bin');
   const none = binsAt(weeks, '2026-09-01T00:00:00Z', '2026-05-15');
   assert.equal(none.bins.length, 0);
-  assert.match(none.label, /no analysed recordings in the week of 2026-09-01/);
+  assert.match(none.label, /no analyzed recordings in the week of 2026-09-01/);
   assert.equal(binsAt(weeks, 'garbage', '2026-05-15').bins.length, 0);
   assert.equal(binsAt(undefined, null, null).bins.length, 0);
 });
@@ -40,11 +40,11 @@ test('describeStation escapes, lists days by species, states the days-not-calls 
   const p = { station: '<G1>', org: 'WHOI', platform: 'ELECTRIC_GLIDER', mobile: true, qc: ['REAL_TIME'] };
   const scope = binsAt(weeks, null, '2026-05-15');
   const html = describeStation(p, scope, sumWeeks(scope.bins), 'Woods Hole Oceanographic Institution', { name: 'PACM', licence: 'PD', citation: 'Cite & me', url: 'https://u' });
-  assert.match(html, /&lt;G1&gt;.*Woods Hole Oceanographic Institution.*electric glider \(mobile.*real time.*8 species-days with detections over 19 analysed days.*counts twice.*fin whale: 5 days.*right whale: 3 days.*possible: sei whale 2.*not calls or animals.*Cite &amp; me.*https:\/\/u.*PD/s);
+  assert.match(html, /&lt;G1&gt;.*Woods Hole Oceanographic Institution.*electric glider \(mobile.*real time.*8 species-days with detections over 19 analyzed days.*counts twice.*fin whale: 5 days.*right whale: 3 days.*possible: sei whale 2.*not calls or animals.*Cite &amp; me.*https:\/\/u.*PD/s);
   assert.doesNotMatch(html, /humpback/, 'January bin is outside the live window');
   // positive control for the doesNotMatch: the January instant does show humpback
   const jan = binsAt(weeks, '2026-01-01T00:00:00Z', '2026-05-15');
-  assert.match(describeStation(p, jan, sumWeeks(jan.bins)), /week ending 2026-01-02: 2 species-days with detections over 3 analysed days.*humpback whale: 2 days/s);
+  assert.match(describeStation(p, jan, sumWeeks(jan.bins)), /week ending 2026-01-02: 2 species-days with detections over 3 analyzed days.*humpback whale: 2 days/s);
 });
 
 test('stationEntity: size grows with detection days, colour = dominant visible species, fades when analysed but nothing heard', () => {

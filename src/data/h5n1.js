@@ -311,7 +311,7 @@ export function createH5n1Layer() {
       legend.push({
         label:
           _observed === null
-            ? `US only (open USDA/NCBI builds), genotypes ${_genotypes.join(", ") || "?"} · dot = place, size = sequenced H5N1 samples in the last ${WINDOW_WEEKS} weeks of the record (ends ${_dataEnd ?? "?"}; sequences lag collection) · colour = main host · ${active} active; follows sequencing effort`
+            ? `US only (open USDA/NCBI builds), genotypes ${_genotypes.join(", ") || "?"} · dot = place, size = sequenced H5N1 samples in the last ${WINDOW_WEEKS} weeks of the record (ends ${_dataEnd ?? "?"}; sequences lag collection) · color = main host · ${active} active; follows sequencing effort`
             : `US only, genotypes ${_genotypes.join(", ") || "?"} · dot = place, size = sequenced samples collected in the week of the observed time (record ends ${_dataEnd ?? "?"}) · faded = none · ${active} active`,
         color: "transparent",
         count: null,

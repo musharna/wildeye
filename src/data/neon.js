@@ -275,7 +275,7 @@ export function createNeonLayer() {
       legend.push({
         label:
           _observed === null
-            ? `dot = NEON site, size = captures per 100 trap-nights in its latest bout, colour = commonest species · ${active} sites`
+            ? `dot = NEON site, size = captures per 100 trap-nights in its latest bout, color = commonest species · ${active} sites`
             : `dot = NEON site, size = captures per 100 trap-nights in the month of the observed time · faded = no trapping · ${active} sites`,
         color: "transparent",
         count: null,

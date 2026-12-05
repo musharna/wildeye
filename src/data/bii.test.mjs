@@ -219,5 +219,5 @@ test('legend: sampled bins in their palette colours, plus what the index is', as
   assert.equal(legend[0].color, `rgb(${PALETTE[0].join(',')})`);
   assert.equal(legend[3].color, `rgb(${PALETTE[60].join(',')})`);
   assert.equal(legend[5].color, `rgb(${PALETTE[99].join(',')})`);
-  assert.match(legend.at(-1).label, /modelled share of the original species abundance remaining.*NHM v2\.1\.1\), ~10 km/);
+  assert.match(legend.at(-1).label, /modeled share of the original species abundance remaining.*NHM v2\.1\.1\), ~10 km/);
 });

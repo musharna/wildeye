@@ -251,8 +251,9 @@ export function createWhatLivesHere({
       controller?.abort(); // a search still in flight must not replace the prompt or leave a Retry for the old spot
       removeArea(); // the prompt no longer describes the old circle
       setArmed(true);
-      // Fix round 5: the × on the card is the cancel a touch user has, so the prompt names it with Escape.
-      card.showStatus({ heading: HEADING, message: 'Click a spot on the globe. Tap × or press Esc to cancel.' });
+      // Fix round 5: the × on the card is the cancel a touch user has, so the prompt names it with Escape; it names a tap
+      // beside the click (critic 2026-12-05: a phone read "Click").
+      card.showStatus({ heading: HEADING, message: 'Click or tap a spot on the globe. Esc or × cancels.' });
     },
     disarm() { setArmed(false); },
     /** The card was dismissed: abort the search it was waiting for (aborted searches are silent), disarm, remove the outline. */

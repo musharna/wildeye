@@ -251,7 +251,7 @@ export function createHaedatLayer({ fetchImpl = (u) => fetch(u) } = {}) {
       const off = _data?.offGlobe?.length ?? 0;
       const left = [_year !== null && undated ? `${plural(undated, "undated event", "undated events")} in no year` : "", off ? `${plural(off, "event", "events")} placed off the globe not drawn` : ""].filter(Boolean).join(" · ");
       legend.push({
-        label: `dot = a position HAEDAT records events at, coloured by the commonest linked illness · filled = within ${REGIONAL_KM} km, ring = regional record (up to ~1,000 km) · ${_year === null ? "all years" : _year}${left ? ` · ${left}` : ""} · archive 3.35 (2025-05-23)`,
+        label: `dot = a position HAEDAT records events at, colored by the commonest linked illness · filled = within ${REGIONAL_KM} km, ring = regional record (up to ~1,000 km) · ${_year === null ? "all years" : _year}${left ? ` · ${left}` : ""} · archive 3.35 (2025-05-23)`,
         color: "transparent",
         count: null,
       });

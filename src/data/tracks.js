@@ -50,7 +50,7 @@ export function describeTrack(p) {
     `<br>` +
     `${esc(p.institution || "")}<br>` +
     (p.citation ? `<small>${esc(p.citation)}</small><br>` : "") +
-    `${link} · ${esc(p.license ? String(p.license).split(",")[0] : "licence unknown")}`
+    `${link} · ${esc(p.license ? String(p.license).split(",")[0] : "license unknown")}`
   );
 }
 
@@ -296,7 +296,7 @@ export function createTracksLayer({ clock = () => performance.now() } = {}) {
     id: "tracks",
     name: "Animal tracks (IOOS ATN + Movebank)",
     icon: "🦭",
-    source: "IOOS Animal Telemetry Network + curated Movebank studies (per-track licence + citation)",
+    source: "IOOS Animal Telemetry Network + curated Movebank studies (per-track license + citation)",
     updateInterval: 6 * 3600000,
 
     init(viewer) {
