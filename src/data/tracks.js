@@ -39,14 +39,28 @@ const esc = (v) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
   );
 
-const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", nbsp: " " };
+// Named entities a citation is likely to carry (names, dashes); a numeric one is decoded whatever it is, and an
+// unknown name stays as typed (escaped, so text either way).
+const ENTITIES = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—",
+  aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", Aacute: "Á", Eacute: "É",
+  agrave: "à", egrave: "è", acirc: "â", ecirc: "ê", ocirc: "ô", atilde: "ã", otilde: "õ", ntilde: "ñ",
+  auml: "ä", euml: "ë", ouml: "ö", uuml: "ü", Ouml: "Ö", Uuml: "Ü", ccedil: "ç", oslash: "ø", aring: "å", szlig: "ß",
+};
+const decodeEntity = (whole, name) => {
+  if (name[0] !== "#") return ENTITIES[name] ?? whole;
+  const n = name[1] === "x" || name[1] === "X" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+  return Number.isInteger(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
+};
+const CLOSERS = { ")": "(", "]": "[" };
 
-/** A URL found in prose, less the sentence's punctuation after it; a closing paren stays when the URL opened one (DOIs can). */
+/** A URL found in prose, less the sentence's punctuation after it; a closing paren or bracket stays when the URL opened one (DOIs can). */
 function trimUrl(url) {
   for (;;) {
     const last = url.at(-1);
-    const unmatched = last === ")" && url.split("(").length < url.split(")").length;
-    if (!".,;:".includes(last) && !unmatched) return url;
+    const open = CLOSERS[last];
+    const unmatched = open && url.split(open).length < url.split(last).length;
+    if (!".,;:!?".includes(last) && !unmatched) return url;
     url = url.slice(0, -1);
   }
 }
@@ -60,14 +74,14 @@ function trimUrl(url) {
 export function citationHtml(raw) {
   const text = String(raw ?? "")
     .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<a\b[^>]*?href\s*=\s*"([^"]*)"[^>]*>([^<]*)<\/a\s*>/gi, (_, rawHref, label) => {
+    .replace(/<a\b[^>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([^<]*)<\/a\s*>/gi, (_, dq, sq, bare, label) => {
       // hand-typed: hrefs with trailing spaces, labels with a space inside the URL ("https://www.doi.org/ 10.1002/…")
-      const href = rawHref.trim();
+      const href = (dq ?? sq ?? bare).trim();
       const text = label.replace(/\s+/g, " ").trim();
       return text && text.replace(/ /g, "") !== href ? `${text} (${href})` : href;
     })
     .replace(/<[^>]*>/g, "")
-    .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, e) => ENTITIES[e]);
+    .replace(/&(#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});/g, decodeEntity);
   return text
     .split("\n")
     .map((line) => line.replace(/\s+/g, " ").trim())

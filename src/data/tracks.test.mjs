@@ -74,6 +74,12 @@ test('citationHtml: hostile or odd markup is text, only http(s) URLs link', () =
   assert.match(citationHtml('(https://doi.org/10.1016/0006-3207(93)90055-5)'), /href="https:\/\/doi\.org\/10\.1016\/0006-3207\(93\)90055-5"/);
   assert.match(citationHtml('see https://en.wikipedia.org/wiki/Vulture_(bird) now'), /href="https:\/\/en\.wikipedia\.org\/wiki\/Vulture_\(bird\)"/);
   assert.match(citationHtml('(see https://doi.org/10.1/x)'), /href="https:\/\/doi\.org\/10\.1\/x"[^)]*<\/a>\)$/);
+  // review #207: single-quoted and bare hrefs, entities beyond the five, ! ? ] after a URL
+  assert.equal(citationHtml("<a href='https://doi.org/1'>Journal</a>"), 'Journal (<a href="https://doi.org/1" target="_blank" rel="noopener">https://doi.org/1</a>)');
+  assert.equal(citationHtml('<a href=https://doi.org/2 target=_blank>J</a>'), 'J (<a href="https://doi.org/2" target="_blank" rel="noopener">https://doi.org/2</a>)');
+  assert.equal(citationHtml('Cl&eacute;ment &ndash; Gra&#241;a &#xE9; &bogus; &#0;'), 'Clément – Graña é &amp;bogus; &amp;#0;');
+  assert.equal(citationHtml('see https://doi.org/x! or [https://doi.org/y]?'), 'see <a href="https://doi.org/x" target="_blank" rel="noopener">https://doi.org/x</a>! or [<a href="https://doi.org/y" target="_blank" rel="noopener">https://doi.org/y</a>]?');
+  assert.match(citationHtml('https://example.org/a[1]'), /href="https:\/\/example\.org\/a\[1\]"/);
   assert.equal(citationHtml(''), '');
 });
 
