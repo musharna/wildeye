@@ -41,11 +41,14 @@ try {
     const m = await page.evaluate(() => {
       const panel = document.getElementById('species-panel');
       const r = panel.getBoundingClientRect();
+      const a = document.activeElement;
       return { collapsed: panel.classList.contains('collapsed'), panelBottom: Math.round(r.bottom), vh: innerHeight,
-        chosen: document.getElementById('species-chosen-name').textContent };
+        chosen: document.getElementById('species-chosen-name').textContent,
+        // the tapped suggestion is removed when the choice lands, so focus must be put somewhere, not left on the page body (review #201)
+        focus: a === document.body ? 'body' : a?.matches?.('#species-panel .panel-collapse-btn') ? 'panel-pill' : (a?.id || a?.className || a?.tagName || null) };
     });
-    // folded, the panel is its header pill: it ends in the top fifth, clear of the globe
-    const ok = phone ? m.collapsed && m.panelBottom < m.vh * 0.2 : !m.collapsed;
+    // folded, the panel is its header pill: it ends in the top fifth, clear of the globe, with focus on the pill's open button
+    const ok = phone ? m.collapsed && m.panelBottom < m.vh * 0.2 && m.focus === 'panel-pill' : !m.collapsed;
     report(`${w}x${h}: ${phone ? 'species mapped folds the panel' : 'species mapped leaves the panel open'}`, ok, m);
     await page.close();
   }

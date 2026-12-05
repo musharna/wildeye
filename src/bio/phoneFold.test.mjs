@@ -5,7 +5,7 @@ import { createPhoneFold } from './phoneFold.js';
 // The open SPECIES panel covered the top half of a phone's globe (critic 2026-12-05). These pin who folds it, where focus goes, and
 // what a cancel gives back.
 const rig = ({ phone = true, open = true } = {}) => {
-  const doc = { activeElement: null };
+  const doc = { activeElement: null, body: { name: 'body' } };
   const node = (name) => ({ name, isConnected: true, focus() { doc.activeElement = this; } });
   const armButton = node('arm');
   const openButton = node('open');
@@ -73,4 +73,14 @@ test('not a phone, or already folded: nothing moves (positive control above fold
   shut.fold.fold('armed');
   shut.fold.onArmedChange(false, 'cancel');
   assert.deepEqual(shut.calls, []);
+});
+
+// A tapped suggestion is removed before the choice lands, so the browser leaves focus on the body (review #201): the fold puts it on the
+// panel's open button. Focus on something else outside the panel (test above) is still left alone.
+test('mapped after the focused suggestion was removed: focus goes from the body to the panel\'s open button', () => {
+  const r = rig();
+  r.doc.activeElement = r.doc.body;
+  r.fold.fold('mapped');
+  assert.equal(r.collapsed(), true);
+  assert.equal(r.doc.activeElement, r.openButton);
 });
