@@ -2,19 +2,20 @@
   "note": "Exact src/ call counts per wildlife workload: time steps and particle frames (scripts/callcount-wildlife.worker.mjs). Gated by scripts/callcount-check.mjs: totals must equal these. Regenerate with `npm run perf:callcount -- --update`.",
   "workloads": {
     "tracks-step": {
-      "total": 83459,
+      "total": 82739,
       "functions": {
         "src/data/observedExtent.js:(anonymous)": 1,
         "src/data/observedExtent.js:extentFromTimes": 1,
         "src/data/observedExtent.js:pluck": 2,
         "src/data/observedExtent.js:span": 1,
         "src/data/textCase.js:(anonymous)": 1,
-        "src/data/tracks.js:(anonymous)": 72694,
+        "src/data/tracks.js:(anonymous)": 72697,
+        "src/data/tracks.js:citationHtml": 1,
         "src/data/tracks.js:clipSegmentMs": 617,
         "src/data/tracks.js:createTracksLayer": 2,
         "src/data/tracks.js:describeTrack": 725,
         "src/data/tracks.js:enable": 1,
-        "src/data/tracks.js:esc": 7250,
+        "src/data/tracks.js:esc": 6526,
         "src/data/tracks.js:getObservedExtent": 1,
         "src/data/tracks.js:groupColor": 484,
         "src/data/tracks.js:init": 1,
