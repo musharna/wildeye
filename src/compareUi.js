@@ -66,7 +66,7 @@ export function installCompareUi({
   );
   toggle.id = 'compare-toggle';
   toggle.title = 'Swipe between two map layers';
-  // Centred by margins inside the whole width, never wider than the screen: centred by left:50% and a transform,
+  // Centered by margins inside the whole width, never wider than the screen: centered by left:50% and a transform,
   // it ran off both edges of a phone, the left side's name cut to "y)" and ✕ unreachable (critic 2026-12-05).
   // Each side is its picker over its own date, and shrinks (the picker cuts its name short) before the panel overflows.
   const panel = el(

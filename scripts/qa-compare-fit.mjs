@@ -5,7 +5,7 @@
  * Run: heavy-run node scripts/qa-compare-fit.mjs [--url https://musharna.github.io/wildeye/]
  * One JSON line per viewport; exits 1 when any fails. Per viewport: land cover on, tap Compare; every part of the panel
  * lies inside the viewport, each picker is wide enough to read, each date is shown, ✕ is the element under its own
- * centre, and tapping it ends compare (the panel works, not only fits).
+ * center, and tapping it ends compare (the panel works, not only fits).
  */
 import puppeteer from 'puppeteer';
 import { bootSettled } from './bootSettled.mjs';
