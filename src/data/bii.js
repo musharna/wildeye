@@ -185,7 +185,7 @@ export function createBiiLayer({
         ? [0, 20, 40, 60, 80, 100].map((v) => ({ label: `${v}%`, color: `rgb(${_manifest.palette[Math.min(v, BINS - 1)].join(",")})`, count: null }))
         : [];
       legend.push({
-        label: "Biodiversity intactness: modelled share of the original species abundance remaining, 0% to 100% intact (NHM v2.1.1), ~10 km",
+        label: "Biodiversity intactness: modeled share of the original species abundance remaining, 0% to 100% intact (NHM v2.1.1), ~10 km",
         color: "transparent",
         count: null,
       });

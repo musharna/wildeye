@@ -197,7 +197,7 @@ export function createIflLayer({
       const last = eds.at(-1);
       const outside = eds.reduce((s, e) => s + e.burnedKm2NotInPrevious, 0);
       legend.push({
-        label: `Intact forest landscapes: at least 500 km² and 10 km wide, minimally influenced by human economic activity; colour = the last edition a place was intact in, ~610 m · ${n(last.patches)} landscapes, ${n(Math.round(last.areaHa / 100))} km² in ${last.year} · each edition is mapped anew: ${n(outside)} km² of later editions lie outside the edition before and show as the later one · The IFL Mapping Team, CC BY 4.0`,
+        label: `Intact forest landscapes: at least 500 km² and 10 km wide, minimally influenced by human economic activity; color = the last edition a place was intact in, ~610 m · ${n(last.patches)} landscapes, ${n(Math.round(last.areaHa / 100))} km² in ${last.year} · each edition is mapped anew: ${n(outside)} km² of later editions lie outside the edition before and show as the later one · The IFL Mapping Team, CC BY 4.0`,
         color: "transparent",
         count: null,
       });

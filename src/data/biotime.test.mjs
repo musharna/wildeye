@@ -35,7 +35,7 @@ test('describeStudy: escaped title, raw count beside its samples, the effort cav
   assert.match(html, /Raw counts: more samples find more taxa, so years are not directly comparable/);
   assert.match(html, /Webb &amp; Scanga \(2001\).*B \(2002\).*C \(2003\).*\+1 more/s);
   assert.doesNotMatch(html, /D \(2004\)/, 'three citations, then a count');
-  assert.match(html, /Licence: CC-by/);
+  assert.match(html, /License: CC-by/);
   assert.match(html, /href="https:\/\/doi\.org\/10\.1111\/geb\.70003"/);
   assert.doesNotMatch(html, /trend|increase|decline/i, 'never a trend');
   const gap = describeStudy(study, studyAt(study, 1987), source);

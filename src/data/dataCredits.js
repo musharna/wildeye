@@ -80,7 +80,7 @@ export const DATA_CREDITS = [
   },
   {
     key: 'ioos-atn',
-    html: 'Animal tracks: <a href="https://atn.ioos.us" target="_blank" rel="noopener">IOOS Animal Telemetry Network</a> — each deployment carries its own citation and licence in the info box',
+    html: 'Animal tracks: <a href="https://atn.ioos.us" target="_blank" rel="noopener">IOOS Animal Telemetry Network</a> — each deployment carries its own citation and license in the info box',
   },
   {
     key: 'otn',
@@ -92,7 +92,7 @@ export const DATA_CREDITS = [
   },
   {
     key: 'movebank',
-    html: 'Animal tracks: <a href="https://www.movebank.org" target="_blank" rel="noopener">Movebank</a> curated public studies (CC0 / CC BY only) — each track carries its study citation and licence in the info box',
+    html: 'Animal tracks: <a href="https://www.movebank.org" target="_blank" rel="noopener">Movebank</a> curated public studies (CC0 / CC BY only) — each track carries its study citation and license in the info box',
   },
   {
     key: 'xeno-canto',
@@ -108,7 +108,7 @@ export const DATA_CREDITS = [
   },
   {
     key: 'gmw',
-    html: 'Mangrove extent by country: <a href="https://doi.org/10.5281/zenodo.21346457" target="_blank" rel="noopener">Global Mangrove Watch: Timeseries of Mangrove Extent v4.1.12</a> (Bunting, Hilarides, Rosenqvist, Oakes et al. 2026, Zenodo), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; country totals shown on Natural Earth map units, coloured by change since 1985.',
+    html: 'Mangrove extent by country: <a href="https://doi.org/10.5281/zenodo.21346457" target="_blank" rel="noopener">Global Mangrove Watch: Timeseries of Mangrove Extent v4.1.12</a> (Bunting, Hilarides, Rosenqvist, Oakes et al. 2026, Zenodo), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; country totals shown on Natural Earth map units, colored by change since 1985.',
   },
   {
     key: 'griis',
@@ -122,7 +122,7 @@ export const DATA_CREDITS = [
     key: 'loss-drivers',
     html: 'Forest loss drivers: “Tree cover loss by dominant driver”. WRI/Google DeepMind. Accessed from <a href="https://www.globalnaturewatch.org" target="_blank" rel="noopener">Global Nature Watch</a> (tiles served live by Global Forest Watch, v1.13, 2001–2025), <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; '
       + 'Sims, M.J., R. Stanimirova, A. Raichuk, M. Neumann, J. Richter, F. Follett, J. MacCarthy, K. Lister, C. Randle, L. Sloat, E. Esipova, J. Jupiter, C. Stanton, D. Morris, C. M. Slay, D. Purves, and N. Harris. 2025. “Global Drivers of Forest Loss at 1 Km Resolution.” <i>Environmental Research Letters</i> 20 (7): 074027. <a href="https://doi.org/10.1088/1748-9326/add606" target="_blank" rel="noopener">doi:10.1088/1748-9326/add606</a>. '
-      + 'Drawn as served (GFW\'s colours) and not re-hosted',
+      + 'Drawn as served (GFW\'s colors) and not re-hosted',
   },
   {
     key: 'surface-water',
@@ -134,7 +134,7 @@ export const DATA_CREDITS = [
   },
   {
     key: 'bii',
-    html: 'Biodiversity intactness: <a href="https://doi.org/10.5519/k33reyb6" target="_blank" rel="noopener">The Biodiversity Intactness Index developed by The Natural History Museum, London, v2.1.1</a> (Open Access, Limited Release), © The Trustees of the Natural History Museum, London, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>; De Palma, Contu, Thomas, Duffin, Nix &amp; Purvis 2024, Natural History Museum, <a href="https://doi.org/10.5519/k33reyb6" target="_blank" rel="noopener">doi:10.5519/k33reyb6</a>. Changed: five snapshots (2000, 2005, 2010, 2015, 2020) resampled from 5 arc-minutes to ~5 km tiles and binned to 1% for display; the tiles and <a href="data/bii.json" target="_blank" rel="noopener">bii.json</a> are published under the same licence, not for commercial use.',
+    html: 'Biodiversity intactness: <a href="https://doi.org/10.5519/k33reyb6" target="_blank" rel="noopener">The Biodiversity Intactness Index developed by The Natural History Museum, London, v2.1.1</a> (Open Access, Limited Release), © The Trustees of the Natural History Museum, London, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>; De Palma, Contu, Thomas, Duffin, Nix &amp; Purvis 2024, Natural History Museum, <a href="https://doi.org/10.5519/k33reyb6" target="_blank" rel="noopener">doi:10.5519/k33reyb6</a>. Changed: five snapshots (2000, 2005, 2010, 2015, 2020) resampled from 5 arc-minutes to ~5 km tiles and binned to 1% for display; the tiles and <a href="data/bii.json" target="_blank" rel="noopener">bii.json</a> are published under the same license, not for commercial use.',
   },
   {
     key: 'reptiles',
@@ -154,7 +154,7 @@ export const DATA_CREDITS = [
   },
   {
     key: 'ifl',
-    html: 'Intact forest landscapes: The IFL Mapping Team, <a href="https://intactforests.org/data.ifl.html" target="_blank" rel="noopener">Intact Forest Landscapes 2000–2025</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; Potapov, Hansen, Laestadius, Turubanova, Yaroshenko et al. 2017, <i>Science Advances</i> 3:e1600821, <a href="https://doi.org/10.1126/sciadv.1600821" target="_blank" rel="noopener">doi:10.1126/sciadv.1600821</a>. Changed: the five editions\' polygons simplified by 0.001° and drawn as ~610 m tiles, each place coloured by the last edition it was intact in.',
+    html: 'Intact forest landscapes: The IFL Mapping Team, <a href="https://intactforests.org/data.ifl.html" target="_blank" rel="noopener">Intact Forest Landscapes 2000–2025</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; Potapov, Hansen, Laestadius, Turubanova, Yaroshenko et al. 2017, <i>Science Advances</i> 3:e1600821, <a href="https://doi.org/10.1126/sciadv.1600821" target="_blank" rel="noopener">doi:10.1126/sciadv.1600821</a>. Changed: the five editions\' polygons simplified by 0.001° and drawn as ~610 m tiles, each place colored by the last edition it was intact in.',
   },
   {
     key: 'forty',
@@ -166,13 +166,13 @@ export const DATA_CREDITS = [
   },
   {
     key: 'esri-lulc',
-    html: 'Land cover 10 m: Impact Observatory, Microsoft and Esri, <a href="https://www.arcgis.com/home/item.html?id=cfcb7609de5f478eb7666240902d4d3d" target="_blank" rel="noopener">Sentinel-2 10m Land Use/Land Cover Time Series</a> 2017–2025; data <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, image service under the <a href="https://www.esri.com/en-us/legal/terms/master-agreement" target="_blank" rel="noopener">Esri Master License Agreement</a>; Karra, Kontgis, Statman-Weil, Mazzariello, Mathis and Brumby 2021, <a href="https://doi.org/10.1109/IGARSS47720.2021.9553499" target="_blank" rel="noopener">Global land use / land cover with Sentinel 2 and deep learning</a>, IGARSS 2021, 4704–4707. Tiles load from Esri as served, in its own colours, and are not re-hosted.',
+    html: 'Land cover 10 m: Impact Observatory, Microsoft and Esri, <a href="https://www.arcgis.com/home/item.html?id=cfcb7609de5f478eb7666240902d4d3d" target="_blank" rel="noopener">Sentinel-2 10m Land Use/Land Cover Time Series</a> 2017–2025; data <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, image service under the <a href="https://www.esri.com/en-us/legal/terms/master-agreement" target="_blank" rel="noopener">Esri Master License Agreement</a>; Karra, Kontgis, Statman-Weil, Mazzariello, Mathis and Brumby 2021, <a href="https://doi.org/10.1109/IGARSS47720.2021.9553499" target="_blank" rel="noopener">Global land use / land cover with Sentinel 2 and deep learning</a>, IGARSS 2021, 4704–4707. Tiles load from Esri as served, in its own colors, and are not re-hosted.',
   },
   {
     key: 'natural-lands',
     html: 'Natural lands: WRI / SBTN <a href="https://github.com/wri/natural-lands-map" target="_blank" rel="noopener">Natural Lands Map v1.1</a> (World Resources Institute Land &amp; Carbon Lab with WWF and Systemiq, for the Science Based Targets Network), <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>; '
       + 'Mazur, E., M. Sims, E. Goldman, M. Schneider, M.D. Pirri, C.R. Beatty, F. Stolle, Stevenson, M. 2025. “SBTN Natural Lands Map v1.1: Technical Documentation”. <i>Science Based Targets for Land Version 1-- Supplementary Material</i>. Science Based Targets Network. <a href="https://sciencebasedtargetsnetwork.org/wp-content/uploads/2025/02/Technical-Guidance-2025-Step3-Land-v1_1-Natural-Lands-Map.pdf" target="_blank" rel="noopener">https://sciencebasedtargetsnetwork.org/wp-content/uploads/2025/02/Technical-Guidance-2025-Step3-Land-v1_1-Natural-Lands-Map.pdf</a>. '
-      + 'Tiles load from Global Forest Watch as served (its three colours, each standing for a group of the map\'s classes) and are not re-hosted',
+      + 'Tiles load from Global Forest Watch as served (its three colors, each standing for a group of the map\'s classes) and are not re-hosted',
   },
   {
     key: 'tidal-marsh',
@@ -188,7 +188,7 @@ export const DATA_CREDITS = [
   },
   {
     key: 'obis-grid',
-    html: 'Marine records: OBIS (2026) <a href="https://obis.org" target="_blank" rel="noopener">Ocean Biodiversity Information System</a>, Intergovernmental Oceanographic Commission of UNESCO, from the <a href="https://obis.org/data/access/" target="_blank" rel="noopener">OBIS open-data export</a>; records, species and datasets per 1° cell from CC0 1.0 and CC BY 4.0 datasets only, each named with its licence in <a href="data/obis_grid_datasets.json" target="_blank" rel="noopener">obis_grid_datasets.json</a>.',
+    html: 'Marine records: OBIS (2026) <a href="https://obis.org" target="_blank" rel="noopener">Ocean Biodiversity Information System</a>, Intergovernmental Oceanographic Commission of UNESCO, from the <a href="https://obis.org/data/access/" target="_blank" rel="noopener">OBIS open-data export</a>; records, species and datasets per 1° cell from CC0 1.0 and CC BY 4.0 datasets only, each named with its license in <a href="data/obis_grid_datasets.json" target="_blank" rel="noopener">obis_grid_datasets.json</a>.',
   },
   {
     key: 'protected-areas',
@@ -212,7 +212,7 @@ export const DATA_CREDITS = [
   },
   {
     key: 'biotime',
-    html: 'Assemblage time series: <a href="https://doi.org/10.5281/zenodo.15222193" target="_blank" rel="noopener">BioTIME 2.0</a> (Zenodo 15222193, CC BY 4.0); Dornelas et al. 2025, <i>Global Ecology and Biogeography</i> 34(5): e70003, <a href="https://doi.org/10.1111/geb.70003" target="_blank" rel="noopener">doi:10.1111/geb.70003</a>. Only studies under open-attribution licences are shown; each study\'s own citation and licence are in its info box. Counts are raw taxa and samples per study-year.',
+    html: 'Assemblage time series: <a href="https://doi.org/10.5281/zenodo.15222193" target="_blank" rel="noopener">BioTIME 2.0</a> (Zenodo 15222193, CC BY 4.0); Dornelas et al. 2025, <i>Global Ecology and Biogeography</i> 34(5): e70003, <a href="https://doi.org/10.1111/geb.70003" target="_blank" rel="noopener">doi:10.1111/geb.70003</a>. Only studies under open-attribution licences are shown; each study\'s own citation and license are in its info box. Counts are raw taxa and samples per study-year.',
   },
   {
     key: 'haedat',
