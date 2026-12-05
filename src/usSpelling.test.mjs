@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BRITISH = /\b(colou?rs?(?<=colours?)|coloured|vigour|licence|modelled|analysed|neighbours?|behaviour|centre|metres?|grey)\b/gi;
+const BRITISH = /\b(colours?|coloured|vigour|licences?|modelled|analysed|neighbours?|behaviours?|centres?|metres?|grey)\b/gi;
 const PRODUCT_NAMES = /Ocean Colour|GlobColour|Joint Research Centre/g; // names keep their own spelling
 
 export function britishIn(text) {
@@ -17,6 +17,8 @@ export function britishIn(text) {
 
 test('the scanner finds British spellings and skips product names (positive control)', () => {
   assert.deepEqual(britishIn('a colour key, licence CC BY, Vegetation vigour'), ['colour', 'licence', 'vigour']);
+  // plurals too: \blicence\b never matched inside "licences" (review #199)
+  assert.deepEqual(britishIn('open licences, regional centres, colours'), ['licences', 'centres', 'colours']);
   assert.deepEqual(britishIn('Global Ocean Colour (Copernicus-GlobColour), color key <!-- a colour comment -->'), []);
 });
 

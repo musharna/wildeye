@@ -304,7 +304,7 @@ export function createBiotimeLayer({
       const legend = TAXA.filter((t) => _visible[t] !== false).map((t) => ({ label: t, color: taxonColor(t), count: counts[t] ?? 0 }));
       const dropped = Object.values(_dropped).reduce((a, b) => a + b, 0);
       legend.push({
-        label: `dot = one study (wide studies: the places sampled that year) · ${_year === null ? "latest sampled year" : `${_year}`} · faded = not sampled that year · raw counts, not trends · ${dropped} studies under non-open licences left out`,
+        label: `dot = one study (wide studies: the places sampled that year) · ${_year === null ? "latest sampled year" : `${_year}`} · faded = not sampled that year · raw counts, not trends · ${dropped} studies under non-open licenses left out`,
         color: "transparent",
         count: null,
       });

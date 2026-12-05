@@ -129,7 +129,7 @@ test('layer: reads the release once; live = latest year; the time bar picks the 
   const { chips, legend } = h.layer.getRowControls();
   assert.equal(chips.length, 9);
   assert.equal(chips.find((c) => c.id === 'Birds').active, false);
-  assert.match(legend.at(-1).label, /raw counts, not trends · 149 studies under non-open licences left out/);
+  assert.match(legend.at(-1).label, /raw counts, not trends · 149 studies under non-open licenses left out/);
   const e = h.layer.getObservedExtent();
   assert.equal(new Date(e.startMs).getUTCFullYear(), 1984);
   assert.equal(new Date(e.endMs).getUTCFullYear(), 2004);
