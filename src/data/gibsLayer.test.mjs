@@ -453,3 +453,14 @@ test("no caps for a continuous overlay, and none at an edge the drape does not d
   await flush();
   assert.deepEqual(keyed.capSets.at(-1), { n: null, s: null });
 });
+
+// The cap filter must key out what the drape keys out, from the same rule (keyColour): a class map whose colour map marks black as
+// no data draws a black edge transparent, so it gets no black cap (review #203).
+test("no cap where the edge is the colour the drape keys out as no data (black), not only a hidden class", async () => {
+  const blackNoData = { ...ENTRY, noData: [[0, 0, 0]], classes: [{ rgb: [70, 107, 159], label: "Water" }, { rgb: [234, 241, 245], label: "Ice" }] };
+  const h = harness({ entry: blackNoData, edge: (x, y) => (y === 0 ? [0, 0, 0, 255] : ICE) });
+  h.layer.enable();
+  await h.layer.update();
+  await flush();
+  assert.deepEqual(h.capSets.at(-1), { n: null, s: ICE }, "the black edge is keyed out; the ice edge still gets its cap");
+});

@@ -1,4 +1,5 @@
 import * as Cesium from "cesium";
+import { MERCATOR_LIMIT } from "./gibsReadout.js";
 
 /**
  * Web Mercator tiles end at 85.05° N and S, so an opaque class drape (MODIS land cover paints the sea as its water class) stops short
@@ -6,7 +7,8 @@ import * as Cesium from "cesium";
  * is opaque at its top or bottom edge gets a cap there, filled with the colour its own level-0 tile has along that edge, drawn with the
  * drape and on the drape's side of a Compare split (rasterDrape.js restacks a `${id}#cap-…` entry with its drape's split).
  */
-export const MERCATOR_MAX_LAT = 85.05112878;
+// the exact limit, atan(sinh(π)), not a truncated decimal (LESSONS: a truncated one called a sliver of the map outside)
+export const MERCATOR_MAX_LAT = MERCATOR_LIMIT;
 const RECTS = { n: [-180, MERCATOR_MAX_LAT, 180, 90], s: [-180, -90, 180, -MERCATOR_MAX_LAT] };
 
 /** The colour a row of RGBA samples is: the most common opaque one, when at least 3/4 are opaque and it is half of them; else null. */

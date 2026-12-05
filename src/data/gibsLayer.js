@@ -223,9 +223,11 @@ export function createGibsLayer({
       edgeColours(readEdgePixel, z0).then(
         (colours) => {
           if (generation !== _generation) return;
-          // an edge in a class the drape keys out (OPERA's "No Disturbance") is not drawn, so its cap is not either
-          const hidden = new Set(hiddenClasses(_entry).map((c) => c.rgb.join(",")));
-          const drawn = (c) => (c && !hidden.has(c.slice(0, 3).join(",")) ? c : null);
+          // an edge in the colour the drape keys out is not drawn, so its cap is not either: the same rule and threshold as the drape's
+          // colorToAlpha (keyColour: a hidden class such as OPERA's "No Disturbance", or black where black is only no data; review #203)
+          const key = keyColour(_entry)?.toBytes();
+          const keyed = (c) => key && Math.hypot(c[0] - key[0], c[1] - key[1], c[2] - key[2]) / 255 < BLACK_THRESHOLD;
+          const drawn = (c) => (c && !keyed(c) ? c : null);
           _caps.set({ n: drawn(colours.n), s: drawn(colours.s) });
           _caps.setShow(_imagery?.show ?? false);
         },
@@ -300,6 +302,8 @@ export function createGibsLayer({
     },
     destroy() {
       drop();
+      _generation += 1; // an edge read still out lands on nothing
+      _caps = null;
       _viewer = null;
       _entry = null;
       _enabled = false;
