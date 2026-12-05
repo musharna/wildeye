@@ -1844,7 +1844,7 @@ if (CHECKS.has('card-a11y')) {
     }).catch((caught) => { error = `${error ?? ''} restoring: ${caught}`; });
     await sleep(500);
   }
-  const ok = error === null && tree?.role === 'complementary' && tree.name === dom?.title && dom.title !== '' && dom.live === null && dom.announce === `${dom.title}: Click a spot on the globe. Tap × or press Esc to cancel.`;
+  const ok = error === null && tree?.role === 'complementary' && tree.name === dom?.title && dom.title !== '' && dom.live === null && dom.announce === `${dom.title}: Click or tap a spot on the globe. Esc or × cancels.`;
   report('card-a11y', ok, { tree, dom, ...(error ? { error } : {}) });
 }
 
