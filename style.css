@@ -565,11 +565,31 @@ body.ui-clean-view #data-panel {
   transform: none;
 }
 
-/* Material Symbols "layers_clear" and "public" (Apache 2.0) inline, not an icon font fetched for two glyphs */
+/* Material Symbols "layers_clear", "link" and "public" (Apache 2.0) inline, not an icon font fetched for three glyphs; the share
+   icon was the emoji U+1F517, an empty box wherever no emoji font is installed (critic 2026-12-05). */
 #top-center-actions .action-icon {
   width: 18px;
   height: 18px;
   fill: currentColor;
+}
+
+/* A word under each circle, since a hover title never reaches a finger and the icons alone did not say what they do (critic
+   2026-12-05). It hangs below the button without taking layout room. Hidden at 720 px and below, where the panel stack is pinned at
+   70 px, just under the buttons (review #202: from 480 to 720 px it painted over the captions), and on a short landscape viewport, whose
+   columns start under the measured button boxes. */
+#top-center-actions button { position: relative; }
+#top-center-actions .action-label {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 10px/1.2 var(--font-sans);
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+@media (max-width: 720px), (max-height: 600px) and (orientation: landscape) {
+  #top-center-actions .action-label { display: none; }
 }
 
 /* Below 480 px the centred actions would sit over the title, so they move to the top-right corner, inset like the title. */
@@ -584,7 +604,7 @@ body.ui-clean-view #data-panel {
 
 #global-loading-status {
   position: fixed;
-  top: 74px;
+  top: 90px; /* below the top buttons' captions, which end at 83 px (68 + 3 + 12), with a 7 px gap */
   left: 50%;
   z-index: 102;
   display: inline-flex;
@@ -633,11 +653,6 @@ body.ui-clean-view #data-panel {
 #global-loading-status[data-state='cancelled'] #global-loading-detail { color: var(--warn); }
 #global-loading-status[data-state='acquiring'] {
   border-color: rgba(29, 58, 79, 0.42);
-}
-
-.share-icon {
-  font-size: 16px;
-  line-height: 1;
 }
 
 /* ── Toast Notification ──────────────────────── */
