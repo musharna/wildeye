@@ -3,7 +3,7 @@
  * `{id, url, maxCode}`; out: `{id, bitmap}` (transferred) or `{id, error}`. Raw tiles are cached as blobs so a
  * time-bar scrub re-recolours without re-downloading. No OffscreenCanvas → a named error, never a fallback.
  */
-import { recolourPixels } from "./hansenPixels.js";
+import { flipRows, recolourPixels } from "./hansenPixels.js";
 
 const BLOB_LIMIT = 256;
 const blobs = new Map();
@@ -36,6 +36,7 @@ self.onmessage = async ({ data: { id, url, maxCode } }) => {
     bitmap.close();
     const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
     recolourPixels(image.data, maxCode);
+    flipRows(image.data, image.width, image.height); // Cesium expects a bitmap upside down (hansenPixels.js)
     ctx.putImageData(image, 0, 0);
     const out = canvas.transferToImageBitmap();
     self.postMessage({ id, bitmap: out }, [out]);

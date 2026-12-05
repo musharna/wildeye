@@ -17,12 +17,30 @@ const dateOf = (stats) =>
         ? day(stats.time)
         : 'no date';
 
+/**
+ * The pair the pill opens: the drape that is on, against the next drape of its own Layers-panel group (vegetation
+ * against vegetation, sea against sea), or null when no drape is on. It used to open the first two drapes of the list
+ * when none was on, which turned on two coral layers a visitor never asked for (first-visitor review 2026-12-04).
+ */
+export function defaultPair(drapes, isEnabled, groups = []) {
+  const left = drapes.find((d) => isEnabled(d.id))?.id;
+  if (!left) return null;
+  const drapeIds = new Set(drapes.map((d) => d.id));
+  const mates = (groups.find((g) => g.layers.includes(left))?.layers ?? []).filter((id) => drapeIds.has(id));
+  if (mates.length > 1) return { left, right: mates[(mates.indexOf(left) + 1) % mates.length] };
+  return { left, right: drapes.find((d) => d.id !== left).id };
+}
+
+const OFF_TITLE = 'Turn on a map layer to compare it with another';
+
 export function installCompareUi({
   doc = globalThis.document,
   compare,
   dataManager,
   drapes,
   container,
+  // the Layers panel's groups (layerGroups.js): the pill pairs a drape with one of its own group
+  groups = [],
   onRestack = () => () => {},
   // the shared time bar: a scrub reaches a side through setObservedTime, not the manager
   observedTime = null,
@@ -90,9 +108,15 @@ export function installCompareUi({
   container.appendChild(divider);
 
   const statsOf = (id) => dataManager.getAll().find((l) => l.id === id)?.stats;
+  const pairNow = () => defaultPair(drapes, (id) => dataManager.isEnabled(id), groups);
   const render = () => {
     const s = compare.getState();
     toggle.style.display = s ? 'none' : '';
+    const ready = Boolean(pairNow());
+    toggle.disabled = !ready;
+    toggle.style.opacity = ready ? '' : '0.55';
+    toggle.style.cursor = ready ? 'pointer' : 'not-allowed';
+    toggle.title = ready ? 'Swipe between two map layers' : OFF_TITLE;
     panel.style.display = s ? 'flex' : 'none';
     divider.style.display = s ? 'block' : 'none';
     if (!s) return;
@@ -105,10 +129,9 @@ export function installCompareUi({
   const fail = (e) => console.error('[compare]', e);
 
   toggle.addEventListener('click', () => {
-    const left =
-      drapes.find((d) => dataManager.isEnabled(d.id))?.id ?? drapes[0].id;
-    const right = drapes.find((d) => d.id !== left).id;
-    compare.set(left, right).catch(fail);
+    const pair = pairNow();
+    if (!pair) return; // nothing on: the pill is disabled and says why; it never turns layers on by itself
+    compare.set(pair.left, pair.right).catch(fail);
   });
   const pick = (which) => () => {
     const s = compare.getState();

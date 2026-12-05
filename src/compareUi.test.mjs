@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DataLayerManager } from './data/manager.js';
 import { installDrapeExclusivity } from './data/drapeExclusive.js';
 import { createCompare } from './compare.js';
-import { installCompareUi } from './compareUi.js';
+import { defaultPair, installCompareUi } from './compareUi.js';
 import { createObservedTime, attachObservedTime } from './observedTime.js';
 
 // A DOM stub: `style` is a plain object, so a test reads back exactly what the code assigned.
@@ -99,6 +99,7 @@ function setup(extra = {}) {
     compare,
     dataManager: mgr,
     drapes: DRAPES,
+    groups: extra.groups,
     container,
     onRestack: (fn) => {
       restack = fn;
@@ -126,6 +127,37 @@ test('the pill opens compare with the drape already on as the left side; panel a
   assert.equal(ui.divider.style.display, 'block');
   assert.equal(ui.divider.style.left, '50%');
   assert.equal(ui.toggle.style.display, 'none');
+});
+
+test('with no drape on, the pill is disabled and says why, and a click turns nothing on (review 2026-12-04)', async () => {
+  const { mgr, compare, ui } = setup();
+  assert.equal(ui.toggle.disabled, true);
+  assert.match(ui.toggle.title, /Turn on a map layer/);
+  ui.toggle.handlers.click();
+  await tick();
+  assert.equal(compare.getState(), null);
+  assert.deepEqual(DRAPES.filter((d) => mgr.isEnabled(d.id)), [], 'no layer was turned on');
+  // positive control: one drape on, and the same pill opens compare
+  await mgr.setEnabled('ndvi', true, { origin: 'user' });
+  assert.equal(ui.toggle.disabled, false);
+  assert.equal(ui.toggle.title, 'Swipe between two map layers');
+  ui.toggle.handlers.click();
+  await tick();
+  assert.equal(compare.getState()?.left, 'ndvi');
+});
+
+test('the pill pairs the drape that is on with the next drape of its own group', async () => {
+  // the list's own order (oisst, chlor-a, ndvi) would pair chlor-a and ndvi with oisst: the group must win
+  const groups = [{ id: 'green', layers: ['birds', 'ndvi', 'chlor-a'] }, { id: 'sea', layers: ['oisst'] }];
+  const { mgr, compare, ui } = setup({ groups });
+  await mgr.setEnabled('chlor-a', true, { origin: 'user' });
+  ui.toggle.handlers.click();
+  await tick();
+  assert.deepEqual(compare.getState(), { left: 'chlor-a', right: 'ndvi', position: 0.5 }, 'wraps round its group; a non-drape member is skipped');
+  const on = (id) => (x) => x === id;
+  assert.deepEqual(defaultPair(DRAPES, on('ndvi'), groups), { left: 'ndvi', right: 'chlor-a' });
+  assert.deepEqual(defaultPair(DRAPES, on('oisst'), groups), { left: 'oisst', right: 'chlor-a' }, 'alone in its group: the first other drape');
+  assert.equal(defaultPair(DRAPES, () => false, groups), null);
 });
 
 test('each side is labelled with its own date; a side with no date or in error says so', async () => {
