@@ -23,6 +23,7 @@ import { createBioClient } from './bio/gbif.js';
 import { createWhatLivesHere } from './bio/whatLivesHere.js';
 import { createShortViewportRegions, SHORT_VIEWPORT_QUERY } from './bio/shortViewport.js';
 import { createSpeciesPanel } from './bio/speciesPanel.js';
+import { createPhoneFold } from './bio/phoneFold.js';
 import { createModeledRangeControl } from './bio/modeledRangeControl.js';
 import { createModeledRangeLayer, loadModeledList } from './data/modeledRange.js';
 import { createEffortControl } from './bio/effortControl.js';
@@ -380,6 +381,13 @@ async function init() {
       ...(modeledRangeLayer.isEnabled() ? [modeledRangeLayer] : []),
     ].map((l) => ({ icon: l.icon, name: l.name, result: l.readoutAt(lat, lon) }));
     let groundPickInFlight = false;
+    // A portrait phone folds SPECIES when the globe is next (phoneFold.js); a short landscape viewport has its own turn-taking (above).
+    const phoneFold = createPhoneFold({
+      isPhone: () => window.matchMedia('(max-width: 720px)').matches && !window.matchMedia(SHORT_VIEWPORT_QUERY).matches,
+      panel: document.getElementById('species-panel'),
+      setPanelCollapsed: (collapsed) => styleManager.setPanelCollapsed('species-panel', collapsed, { persist: false, syncShare: false }),
+      cardClose: () => bioCard.element.querySelector('.bio-card-close'),
+    });
     whatLivesHere = createWhatLivesHere({
       viewer,
       client: bioClient,
@@ -389,6 +397,7 @@ async function init() {
         speciesPanel?.chooseTaxon({ taxonKey, name }).catch((error) => console.error('[species] could not map the picked species', { taxonKey, error }));
       },
       onArmedChange: (armed, reason) => {
+        phoneFold.onArmedChange(armed, reason);
         speciesPanel?.render();
         // The pick disarms inside the same click the radar drape also hears; block that click for the rest of its task.
         if (reason === 'pick') { groundPickInFlight = true; setTimeout(() => { groundPickInFlight = false; }, 0); }
@@ -397,7 +406,7 @@ async function init() {
     });
     // A ground click while "what lives here" is armed is its search, not a click on a radar's drape.
     birdsLayer.setGroundClickGuard(() => Boolean(whatLivesHere?.armed) || groundPickInFlight);
-    speciesPanel = createSpeciesPanel({ dataManager, speciesLayer, client: bioClient, whatLivesHere });
+    speciesPanel = createSpeciesPanel({ dataManager, speciesLayer, client: bioClient, whatLivesHere, onShowGlobe: (kind) => phoneFold.fold(kind) });
     createModeledRangeControl({ dataManager, client: bioClient, layer: modeledRangeLayer, loadList: loadModeledList() });
     // Recording effort for the chosen species' class (docs/superpowers/specs/2026-09-30-effort-layer-design.md).
     const effortLayer = createEffortLayer();
