@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Cesium from 'cesium';
-import { GLOBE_VIEW, flyToGlobeView } from './camera.js';
+import { GLOBE_VIEW, START_VIEW, flyToGlobeView, showWholeGlobe } from './camera.js';
 
 function stubViewer() {
   const flights = [];
@@ -65,4 +65,18 @@ test('a globe flight without callbacks still flies (both hooks are optional) in 
   assert.equal(viewer.flights[0].complete, undefined);
   assert.equal(viewer.flights[0].cancel, undefined);
   assert.equal(viewer.flights[0].endTransform, Cesium.Matrix4.IDENTITY);
+});
+
+// A fresh session opens over the contiguous United States, where radar migration and avian flu draw, not the open
+// Atlantic (first-visitor review 2026-12-04); the view is the whole globe, straight down.
+test('the start view is the whole globe centered over the contiguous United States', () => {
+  const views = [];
+  showWholeGlobe({ camera: { setView: (v) => views.push(v) } });
+  assert.equal(views.length, 1);
+  const c = Cesium.Cartographic.fromCartesian(views[0].destination);
+  const lon = Cesium.Math.toDegrees(c.longitude), lat = Cesium.Math.toDegrees(c.latitude);
+  assert.ok(lon > -125 && lon < -66 && lat > 24 && lat < 50, `start view centre ${lat.toFixed(1)}, ${lon.toFixed(1)} is not over the US`);
+  assert.deepEqual([lat, lon].map((d) => Math.round(d)), [START_VIEW.latitude, START_VIEW.longitude]);
+  assert.ok(Math.abs(c.height - GLOBE_VIEW.heightM) < 1, 'the whole globe, from the reset button\'s height');
+  assert.equal(views[0].orientation.pitch, Cesium.Math.toRadians(-90));
 });
