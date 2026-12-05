@@ -105,25 +105,36 @@ try {
   report("toggle-on-screen", !!box && box.width > 0, { box });
   if (!box) throw new Error("no #compare-toggle: compare is not on this site");
 
-  // 1b. With no drape on, the pill is disabled and a click turns nothing on (it opened two coral layers, review 2026-12-04).
+  // 1b. With no drape on, the pill is marked unavailable and a real click turns nothing on (it opened two coral layers,
+  // review 2026-12-04) but shows why on screen, clear of the pill (a hover title never reaches a phone, critic 2026-12-05).
   const before = await sides(page);
-  await page.evaluate(() => document.getElementById("compare-toggle").click());
+  await toggle.click();
+  await page.waitForFunction(() => getComputedStyle(document.getElementById("compare-hint")).display !== "none", { timeout: 5000 }).catch(() => {});
   const afterIdle = await sides(page);
   const idle = await page.evaluate(() => {
     const t = document.getElementById("compare-toggle");
-    return { disabled: t.disabled, title: t.title };
+    const h = document.getElementById("compare-hint");
+    if (!h) return { ariaDisabled: t.getAttribute("aria-disabled"), disabled: t.disabled, hint: null, hintMissing: true };
+    const hb = h.getBoundingClientRect(), tb = t.getBoundingClientRect();
+    return {
+      ariaDisabled: t.getAttribute("aria-disabled"),
+      hint: getComputedStyle(h).display !== "none" ? h.textContent : null,
+      hintOnScreen: hb.width > 0 && hb.left >= 0 && hb.top >= 0 && hb.right <= innerWidth && hb.bottom <= innerHeight,
+      hintClearOfPill: hb.bottom <= tb.top || hb.top >= tb.bottom,
+    };
   });
   report(
     "pill-off-without-a-drape",
     // the same ids, not only as many: a click that swapped one drape for another would keep the count (review #194)
-    idle.disabled && afterIdle.state === null &&
+    idle.ariaDisabled === "true" && /Turn on a map layer/.test(idle.hint ?? "") && idle.hintOnScreen && idle.hintClearOfPill &&
+      afterIdle.state === null &&
       JSON.stringify([...afterIdle.enabled].sort()) === JSON.stringify([...before.enabled].sort()),
     { ...idle, enabledBefore: before.enabled, enabledAfter: afterIdle.enabled },
   );
 
   // 2. Drive the real UI: turn a drape on (the pill needs one), open, then choose both sides through the selects.
   await page.evaluate((id) => window.__godsEyeView.dataManager.setEnabled(id, true, { origin: "user" }), LEFT);
-  await page.waitForFunction(() => !document.getElementById("compare-toggle").disabled, { timeout: 120000 });
+  await page.waitForFunction(() => document.getElementById("compare-toggle").getAttribute("aria-disabled") === "false", { timeout: 120000 });
   await toggle.click();
   await page.waitForSelector("#compare-panel .cmp-left", {
     visible: true,

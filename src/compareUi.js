@@ -32,6 +32,8 @@ export function defaultPair(drapes, isEnabled, groups = []) {
 }
 
 const OFF_TITLE = 'Turn on a map layer to compare it with another';
+const OFF_HINT = 'Turn on a map layer first (Layers), then Compare swipes between it and another.';
+const HINT_MS = 6000;
 
 export function installCompareUi({
   doc = globalThis.document,
@@ -103,7 +105,24 @@ export function installCompareUi({
       'box-shadow:0 0 0 1px rgba(29,58,79,.6);cursor:ew-resize;touch-action:none;z-index:25',
   );
   divider.id = 'compare-divider';
+  // Why the pill does nothing yet, shown on a click or tap: a hover title never reaches a phone (critic 2026-12-05).
+  const hint = el(
+    'div',
+    'position:fixed;left:50%;bottom:104px;transform:translateX(-50%);z-index:31;width:max-content;max-width:min(420px, calc(100vw - 32px));' +
+      'padding:6px 10px;border-radius:6px;background:var(--paper);color:var(--text-primary);text-align:center;' +
+      'font:12px/1.3 var(--font-sans);border:1px solid var(--glass-border);box-shadow:0 2px 8px rgba(20,34,45,.18)',
+    OFF_HINT,
+  );
+  hint.id = 'compare-hint';
+  hint.style.display = 'none';
+  hint.setAttribute('role', 'status');
+  let hintTimer = null;
+  const hideHint = () => {
+    clearTimeout(hintTimer);
+    hint.style.display = 'none';
+  };
   doc.body.appendChild(toggle);
+  doc.body.appendChild(hint);
   doc.body.appendChild(panel);
   container.appendChild(divider);
 
@@ -113,7 +132,9 @@ export function installCompareUi({
     const s = compare.getState();
     toggle.style.display = s ? 'none' : '';
     const ready = Boolean(pairNow());
-    toggle.disabled = !ready;
+    // aria-disabled, not disabled: a disabled button swallows the click that should explain itself
+    toggle.setAttribute('aria-disabled', String(!ready));
+    if (ready || s) hideHint();
     toggle.style.opacity = ready ? '' : '0.55';
     toggle.style.cursor = ready ? 'pointer' : 'not-allowed';
     toggle.title = ready ? 'Swipe between two map layers' : OFF_TITLE;
@@ -130,7 +151,17 @@ export function installCompareUi({
 
   toggle.addEventListener('click', () => {
     const pair = pairNow();
-    if (!pair) return; // nothing on: the pill is disabled and says why; it never turns layers on by itself
+    if (!pair) {
+      // nothing on: say why, and never turn layers on by itself
+      // just above the pill wherever the layout has put it (the map stack moves it), 8 px clear
+      const r = toggle.getBoundingClientRect?.();
+      const vh = doc.defaultView?.innerHeight;
+      if (r && vh) hint.style.bottom = `${Math.round(vh - r.top + 8)}px`;
+      hint.style.display = 'block';
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(hideHint, HINT_MS);
+      return;
+    }
     compare.set(pair.left, pair.right).catch(fail);
   });
   const pick = (which) => () => {
@@ -181,9 +212,10 @@ export function installCompareUi({
   render();
   const destroy = () => {
     stop();
+    clearTimeout(hintTimer);
     for (const u of unsubs) if (typeof u === 'function') u();
     doc.defaultView?.removeEventListener?.('resize', render);
-    for (const n of [toggle, panel, divider]) n.parentNode?.removeChild(n);
+    for (const n of [toggle, hint, panel, divider]) n.parentNode?.removeChild(n);
   };
-  return { toggle, panel, divider, render, destroy };
+  return { toggle, hint, panel, divider, render, destroy };
 }
