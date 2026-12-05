@@ -115,7 +115,9 @@ try {
   });
   report(
     "pill-off-without-a-drape",
-    idle.disabled && afterIdle.state === null && afterIdle.enabled.length === before.enabled.length,
+    // the same ids, not only as many: a click that swapped one drape for another would keep the count (review #194)
+    idle.disabled && afterIdle.state === null &&
+      JSON.stringify([...afterIdle.enabled].sort()) === JSON.stringify([...before.enabled].sort()),
     { ...idle, enabledBefore: before.enabled, enabledAfter: afterIdle.enabled },
   );
 
