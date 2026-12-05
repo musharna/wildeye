@@ -19,8 +19,11 @@ const ENTRY = {
   legend: "Night lights, true colour (no values)",
 };
 
-function harness({ entry = ENTRY, timeless = false, tilePixels } = {}) {
+function harness({ entry = ENTRY, timeless = false, tilePixels, edge = () => [0, 0, 0, 0] } = {}) {
   const providers = [];
+  const capSets = [];
+  const capShows = [];
+  const edgeReads = [];
   const stacked = [];
   const list = [];
   const viewer = {
@@ -62,9 +65,12 @@ function harness({ entry = ENTRY, timeless = false, tilePixels } = {}) {
       show: true,
     }),
     stack: (_layers, id, il, zrank) => stacked.push({ id, il, zrank }),
+    // the level-0 tile's edge rows, by (url, x, y); and caps that record what they were told
+    readEdgePixel: async (url, x, y) => { edgeReads.push(url); return { rgba: edge(x, y), timeActual: null }; },
+    capsFor: () => ({ set: (c) => capSets.push(c), setShow: (v) => capShows.push(v), drop: () => capSets.push("drop") }),
   });
   layer.init(viewer);
-  return { layer, providers, stacked, list };
+  return { layer, providers, stacked, list, capSets, capShows, edgeReads };
 }
 
 test("live shows the latest served date, in the URL and in the stats", async () => {
@@ -410,4 +416,51 @@ test("a failed manifest fetch names its reason, not only 'load error'", async ()
   const { layer } = harness(); // positive control
   assert.equal(await layer.update(), true);
   assert.equal(layer.getStats().error, null);
+});
+
+// MODIS land cover is opaque to 85.05° (Web Mercator) and the basemap's smeared pole showed through above it as a dark disk
+// (critic 2026-12-05): a class map gets caps in its own edge colour; a continuous overlay, or a transparent or hidden-class edge, none.
+const WATER = [70, 107, 159, 255];
+const ICE = [234, 241, 245, 255];
+const flush = () => new Promise((r) => setImmediate(r));
+
+test("an opaque class map gets polar caps in the colour of its level-0 tile's top and bottom rows, shown with the drape", async () => {
+  const lc = { ...ENTRY, classes: [{ rgb: [70, 107, 159], label: "Water" }, { rgb: [234, 241, 245], label: "Snow and ice" }] };
+  const h = harness({ entry: lc, edge: (x, y) => (y === 0 ? WATER : ICE) });
+  h.layer.enable();
+  await h.layer.update();
+  await flush();
+  assert.ok(h.edgeReads.every((u) => /\/2016-01-01\/GoogleMapsCompatible_Level8\/0\/0\/0\.png$/.test(u)), "reads the level-0 tile of the shown date");
+  assert.deepEqual(h.capSets.at(-1), { n: WATER, s: ICE });
+  assert.equal(h.capShows.at(-1), true);
+  h.layer.disable();
+  assert.equal(h.capShows.at(-1), false, "hidden with the drape");
+  h.layer.enable();
+  assert.equal(h.capShows.at(-1), true);
+});
+
+test("no caps for a continuous overlay, and none at an edge the drape does not draw (transparent or a hidden class)", async () => {
+  const night = harness({ edge: () => WATER }); // ENTRY has no classes: a continuous overlay lets the basemap through
+  night.layer.enable();
+  await night.layer.update();
+  await flush();
+  assert.deepEqual(night.capSets, []);
+  assert.deepEqual(night.edgeReads, []);
+  const opera = { ...ENTRY, classes: [{ rgb: [70, 107, 159], label: "No disturbance", hidden: true }, { rgb: [1, 2, 3], label: "x" }] };
+  const keyed = harness({ entry: opera, edge: (x, y) => (y === 0 ? WATER : [0, 0, 0, 0]) });
+  keyed.layer.enable();
+  await keyed.layer.update();
+  await flush();
+  assert.deepEqual(keyed.capSets.at(-1), { n: null, s: null });
+});
+
+// The cap filter must key out what the drape keys out, from the same rule (keyColour): a class map whose colour map marks black as
+// no data draws a black edge transparent, so it gets no black cap (review #203).
+test("no cap where the edge is the colour the drape keys out as no data (black), not only a hidden class", async () => {
+  const blackNoData = { ...ENTRY, noData: [[0, 0, 0]], classes: [{ rgb: [70, 107, 159], label: "Water" }, { rgb: [234, 241, 245], label: "Ice" }] };
+  const h = harness({ entry: blackNoData, edge: (x, y) => (y === 0 ? [0, 0, 0, 255] : ICE) });
+  h.layer.enable();
+  await h.layer.update();
+  await flush();
+  assert.deepEqual(h.capSets.at(-1), { n: null, s: ICE }, "the black edge is keyed out; the ice edge still gets its cap");
 });

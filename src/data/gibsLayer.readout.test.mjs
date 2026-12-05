@@ -14,6 +14,7 @@ const lstRgb = (lo) => LST.decode.find((e) => e[3] === lo).slice(0, 3);
 async function harness(id, entry, { pixel = [0, 0, 0, 0], timeActual = null, fail = null } = {}) {
   const reads = [];
   const layer = createGibsLayer({
+    readEdgePixel: async () => ({ rgba: [0, 0, 0, 0] }), // no polar caps: this file is about the readout
     id, name: id, icon: '·', source: 'NASA GIBS',
     fetchJson: async () => ({ layers: { [id]: entry } }),
     providerFor: (url) => ({ url, errorEvent: { addEventListener() {} } }),
@@ -119,6 +120,7 @@ test("a disturbance click on a corrupt tile says so and the next click fetches a
   const served = [corrupt, ocean];
   const make = (entry) => {
     const layer = createGibsLayer({
+      readEdgePixel: async () => ({ rgba: [0, 0, 0, 0] }), // no polar caps: this file is about the readout
       id: 'gibs-disturbance', name: 'd', icon: '·', source: 'NASA GIBS',
       fetchJson: async () => ({ layers: { 'gibs-disturbance': entry } }),
       providerFor: (url) => ({ url, errorEvent: { addEventListener() {} } }),

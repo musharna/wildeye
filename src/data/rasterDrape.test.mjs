@@ -121,6 +121,22 @@ test('a drape split survives the drape rebuilding its ImageryLayer; other drapes
   setStackedImagery(il, 'split-b', null);
 });
 
+// A polar cap (polarCaps.js) is its drape's own entry: in Compare it draws on its drape's side only, or the swipe showed one drape's
+// cap over the other half (critic 2026-12-05). Another drape's cap stays whole-globe.
+test('a drape\'s polar cap takes its drape\'s side of the split; another drape\'s cap does not', () => {
+  const il = fakeImagery();
+  const drape = { id: 'd' }, cap = { id: 'c' }, otherCap = { id: 'o' };
+  setStackedImagery(il, 'cap-x', drape, 10);
+  setStackedImagery(il, 'cap-x#cap-n', cap, 10);
+  setStackedImagery(il, 'cap-y#cap-n', otherCap, 12);
+  setDrapeSplit(il, 'cap-x', 1);
+  assert.equal(cap.splitDirection, 1);
+  assert.equal(otherCap.splitDirection, 0);
+  setDrapeSplit(il, 'cap-x', 0);
+  assert.equal(cap.splitDirection, 0);
+  for (const id of ['cap-x', 'cap-x#cap-n', 'cap-y#cap-n']) setStackedImagery(il, id, null);
+});
+
 test("restack listeners run after the caller's synchronous bookkeeping", async () => {
   const il = fakeImagery();
   let shown = 'old';

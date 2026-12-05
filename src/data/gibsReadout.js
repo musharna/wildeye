@@ -8,7 +8,7 @@ import { decodePng } from "./pngDecode.js";
 import { TILE_RETRIES, TILE_RETRY_MS, worthRetrying } from "./tileRetry.js";
 
 // atan(sinh(π)), not a truncated decimal: 85.0511287798 called a sliver of the map "outside"
-const MERCATOR_LIMIT = (Math.atan(Math.sinh(Math.PI)) * 180) / Math.PI;
+export const MERCATOR_LIMIT = (Math.atan(Math.sinh(Math.PI)) * 180) / Math.PI;
 const WIDE = 10; // a bin wider than 10× the median is shown as a bound or a range, not a midpoint
 
 /** Web-mercator tile and pixel under a point (`TILE`-px tiles: 256 for GIBS, 512 for GFW); null beyond the mercator limit. */
