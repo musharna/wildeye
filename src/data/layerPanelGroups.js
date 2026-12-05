@@ -12,6 +12,8 @@ import { SHORT_VIEWPORT_QUERY } from '../bio/shortViewport.js';
 const STRIP_MAX = 4;
 // A short window (the short-landscape rules' query) gives the whole panel ~280 px: two, then "+k more".
 const STRIP_MAX_SHORT = 2;
+// Long enough to read a sentence after the click that caused it.
+const NOTICE_MS = 9000;
 
 function el(doc, tag, className, text) {
   const node = doc.createElement(tag);
@@ -54,6 +56,11 @@ export function createGroupedLayersPanel({ container, groups = LAYER_GROUPS, onT
   more.type = 'button';
   more.hidden = true;
   strip.append(chips, more);
+  // A line under the strip saying what the visitor's last click turned off, and why (drapeExclusive.js).
+  const note = el(doc, 'p', 'layers-notice');
+  note.setAttribute('role', 'status');
+  note.hidden = true;
+  let noteTimer = null;
 
   const search = el(doc, 'input', 'layers-search');
   search.type = 'search';
@@ -63,7 +70,7 @@ export function createGroupedLayersPanel({ container, groups = LAYER_GROUPS, onT
   search.spellcheck = false;
   const empty = el(doc, 'p', 'layers-search-empty', 'No layer matches.');
   empty.hidden = true;
-  tools.append(strip);
+  tools.append(strip, note);
   container.before(tools);
   // Search sits in the header row, in the divider's place, so it costs the list no height.
   (header?.querySelector('.panel-divider') || headerCount).before(search);
@@ -151,6 +158,17 @@ export function createGroupedLayersPanel({ container, groups = LAYER_GROUPS, onT
   }
 
   return {
+    /**
+     * Say something under the strip for `ms`; a later notice replaces it. Shown only while the strip is (a layer is on).
+     * @param {string} text
+     */
+    notice(text, ms = NOTICE_MS) {
+      note.textContent = text;
+      note.hidden = false;
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(() => { note.hidden = true; }, ms);
+    },
+
     /**
      * Rebuild the group sections and say where each row goes, in order.
      * @param {Array<object>} layers `getAll()` projection.

@@ -1137,6 +1137,22 @@ body.ui-clean-view #data-panel {
   display: none;
 }
 
+/* What the last click turned off, and why (layerPanelGroups.js notice). */
+.layers-notice {
+  margin: 6px 0 0;
+  padding: 5px 8px;
+  border-left: 3px solid var(--accent);
+  background: var(--paper);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.layers-notice[hidden] {
+  display: none;
+}
+
 /* In the header row, in the divider's place (layerPanelGroups.js). */
 #data-panel .panel-header .layers-search {
   flex: 1 1 auto;

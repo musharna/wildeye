@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DataLayerManager } from './manager.js';
-import { installDrapeExclusivity } from './drapeExclusive.js';
+import { installDrapeExclusivity, replacedNotice } from './drapeExclusive.js';
 import { LAYER_STATE_REGISTRY, LAYER_STATE_STORAGE_KEY, LayerStateCoordinator, REGISTERED_LAYER_IDS,
   decodeLayerStateParams, encodeLayerStateParams } from './layerState.js';
 
@@ -34,6 +34,37 @@ test('enabling a drape disables the other enabled drapes; non-drapes untouched',
   // turning one off does not cascade
   await mgr.setEnabled('ndvi', false, { origin: 'user' });
   assert.deepEqual(['oisst', 'chlor-a', 'ndvi', 'birds'].map((id) => mgr.isEnabled(id)), [false, false, false, true]);
+});
+
+test('a visitor\'s request that turned drapes off is reported; a restore, or a request that turned nothing off, is not (critic 2026-12-05)', async () => {
+  const mgr = new DataLayerManager({});
+  for (const id of ['oisst', 'chlor-a', 'ndvi', 'birds']) mgr.register(fakeLayer(id));
+  let pair = null;
+  const seen = [];
+  installDrapeExclusivity(mgr, ['oisst', 'chlor-a', 'ndvi'], { exempt: () => pair, onReplaced: (r) => seen.push(r) });
+  await mgr.setEnabled('oisst', true, { origin: 'user' }); // nothing else on: nothing to say
+  await mgr.setEnabled('birds', true, { origin: 'user' }); // not a drape
+  assert.deepEqual(seen, []);
+  await mgr.setEnabled('chlor-a', true, { origin: 'user' });
+  assert.deepEqual(seen, [{ on: 'chlor-a', off: ['oisst'] }]);
+  await mgr.setEnabled('ndvi', true, { origin: 'voice' });
+  assert.deepEqual(seen.at(-1), { on: 'ndvi', off: ['chlor-a'] });
+  await mgr.setEnabled('oisst', true, { origin: 'programmatic' }); // a restore: the rule still applies, silently
+  assert.deepEqual(['oisst', 'ndvi'].map((id) => mgr.isEnabled(id)), [true, false]);
+  assert.equal(seen.length, 2);
+  // a compare pair on, then a third drape: both sides are named
+  pair = ['oisst', 'chlor-a'];
+  await mgr.setEnabled('chlor-a', true, { origin: 'user' });
+  assert.equal(seen.length, 2, 'the pair turning on together is not a replacement');
+  await mgr.setEnabled('ndvi', true, { origin: 'user' });
+  assert.deepEqual(seen.at(-1), { on: 'ndvi', off: ['oisst', 'chlor-a'] });
+});
+
+test('replacedNotice names what went off, says why, and points at Compare', () => {
+  assert.equal(replacedNotice(['Land cover (MODIS)']), 'Land cover (MODIS) is off now: map layers show one at a time. Compare puts two side by side.');
+  assert.match(replacedNotice(['A', 'B']), /^A and B are off now:/);
+  assert.match(replacedNotice(['A', 'B', 'C']), /^A, B and C are off now:/);
+  assert.throws(() => replacedNotice([]), /no layer names/);
 });
 
 test('rejects a manager without the request hook', () => {
