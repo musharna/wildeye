@@ -105,7 +105,23 @@ try {
   report("toggle-on-screen", !!box && box.width > 0, { box });
   if (!box) throw new Error("no #compare-toggle: compare is not on this site");
 
-  // 2. Drive the real UI: open, then choose both sides through the selects.
+  // 1b. With no drape on, the pill is disabled and a click turns nothing on (it opened two coral layers, review 2026-12-04).
+  const before = await sides(page);
+  await page.evaluate(() => document.getElementById("compare-toggle").click());
+  const afterIdle = await sides(page);
+  const idle = await page.evaluate(() => {
+    const t = document.getElementById("compare-toggle");
+    return { disabled: t.disabled, title: t.title };
+  });
+  report(
+    "pill-off-without-a-drape",
+    idle.disabled && afterIdle.state === null && afterIdle.enabled.length === before.enabled.length,
+    { ...idle, enabledBefore: before.enabled, enabledAfter: afterIdle.enabled },
+  );
+
+  // 2. Drive the real UI: turn a drape on (the pill needs one), open, then choose both sides through the selects.
+  await page.evaluate((id) => window.__godsEyeView.dataManager.setEnabled(id, true, { origin: "user" }), LEFT);
+  await page.waitForFunction(() => !document.getElementById("compare-toggle").disabled, { timeout: 120000 });
   await toggle.click();
   await page.waitForSelector("#compare-panel .cmp-left", {
     visible: true,
