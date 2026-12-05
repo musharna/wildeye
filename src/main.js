@@ -310,8 +310,8 @@ async function init() {
     const observedLayers = [birdsLayer, crwBleachingLayer, oisstLayer, chlorALayer, cmemsPftLayer, crwDhwLayer, crwHotspotLayer, crwSeaIceLayer, mhwLayer, ndviLayer, soilMoistureLayer, cmemsO2Layer, cmemsPhLayer, cmemsZoocLayer, occurrencesLayer, tracksLayer, wastewaterLayer, otnLayer, hpaiLayer, neonLayer, gfwLayer, whispersLayer, arbonetLayer, biotimeLayer, phenologyLayer, neonVectorsLayer, cetaceansLayer, droughtLayer, h5n1Layer, firesLayer, riversLayer, ...gibsLayers.filter((l) => l !== gibsBiomassLayer), esriLulcLayer, hansenLossLayer, humanFootprintLayer, malariaLayer, biiLayer, seagrassLayer, mangrovesLayer, haedatLayer];
     attachObservedTime(observedTime, dataManager, observedLayers);
     installObservedTimeUi(observedTime, dataManager, observedLayers);
-    // After the time bar's store exists: a scrub relabels each compare side (a gap has no restack).
     installAbout({ doc: document });
+    // After the time bar's store exists: a scrub relabels each compare side (a gap has no restack).
     const compareUi = installCompareUi({
       doc: document,
       compare,
