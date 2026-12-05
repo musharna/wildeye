@@ -47,10 +47,11 @@ function finitePositive(value) {
 }
 
 /**
- * Where a fresh session (no share link) opens: the whole globe, straight down,
- * centred on the Atlantic so the Americas, Europe and Africa are all in view.
+ * Where a fresh session (no share link) opens: the whole globe, straight down, centered on the United States, where the
+ * site's richest live layers are (radar bird migration, avian flu, sightings). It opened on the Atlantic until
+ * 2026-12-04, which left those layers small at the globe's edge (first-visitor review).
  */
-export const START_VIEW = Object.freeze({ longitude: -30, latitude: 20 });
+export const START_VIEW = Object.freeze({ longitude: -90, latitude: 30 });
 
 /**
  * Put the camera on the whole-globe start view, without a flight.
