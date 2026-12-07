@@ -475,8 +475,7 @@ test('a click where the circle cannot be a polygon lists species via geoDistance
     assert.match(sent.searchParams.get('geoDistance') ?? '', new RegExp(`,${radiusKm}km$`), where);
     const list = r.calls.list.at(-1);
     assert.ok(list, `${where}: the list shows`);
-    // the fixture's one dataset holds every record, so the lean note follows the circle note
-    assert.equal(list.footerNote.split(' · ')[0], "gbif.org can't show this area as a circle", where);
+    assert.equal(list.footerNote, "gbif.org can't show this area as a circle", where);
     assert.equal(list.footer, 'Occurrence data: GBIF.org, CC0 and CC BY records, all locations', where);
     const link = new URL(list.footerHref);
     assert.equal(link.origin + link.pathname, 'https://www.gbif.org/occurrence/search', where);
@@ -1003,18 +1002,21 @@ test('a yearly layer\'s row names its year (dateLabel); a day stays a day', () =
 });
 
 // critic 2026-12-05: a list 98% from eBird gave no hint that it ranks what birders log. One dataset holding half or more of the
-// records is named with its share; a mixed list says nothing.
-test('datasetLean names a dataset holding at least half the records, and says nothing of a mixed list', async () => {
+// records gets its share in the datasets heading; a mixed list keeps the plain heading. Live QA 2026-12-07: as a foot note
+// joined to the circle note it took three lines and starved the species rows, so it lives in the heading's one line.
+test('datasetLean puts the share of a dataset holding at least half the records in the datasets heading', async () => {
   const { datasetLean, LEAN_SHARE } = await import('./whatLivesHere.js');
   assert.equal(LEAN_SHARE, 0.5);
   const ebird = { total: 1000, datasets: [{ key: 'a', count: 30 }, { key: 'b', count: 970 }] };
-  assert.equal(datasetLean(ebird, [{ title: 'iNat' }, { title: 'EOD – eBird Observation Dataset' }]), '97% of these records are from EOD – eBird Observation Dataset, so the list leans toward what it records');
-  assert.equal(datasetLean({ total: 10, datasets: [{ key: 'a', count: 5 }] }, [{ title: null }]), '50% of these records are from one dataset, so the list leans toward what it records', 'at the bound, untitled');
+  assert.equal(datasetLean({ total: 1000, datasets: [{ key: 'b', count: 970 }, { key: 'a', count: 30 }] }, []), 'Top datasets · 97% of records from the first');
+  assert.equal(datasetLean(ebird, [{ title: 'iNat' }, { title: 'eBird' }]), 'Top datasets · 97% of records from eBird', 'not listed first: named');
+  assert.equal(datasetLean({ total: 10, datasets: [{ key: 'a', count: 5 }] }, [{ title: null }]), 'Top datasets · 50% of records from the first', 'at the bound');
   assert.equal(datasetLean({ total: 10, datasets: [{ key: 'a', count: 4 }, { key: 'b', count: 4 }] }, []), null, 'positive control: mixed');
   assert.equal(datasetLean({ total: 0, datasets: [] }, []), null);
   // through the card: the default rig's one dataset holds all 5 records
   const r = rig();
   r.controller.arm();
   await r.controller.handleClick(CLICK);
-  assert.match(r.calls.list[0].footerNote, /^100% of these records are from iNaturalist/);
+  assert.equal(r.calls.list[0].datasetsHeading, 'Top datasets · 100% of records from the first');
+  assert.equal(r.calls.list[0].footerNote, null, 'the foot note is the circle note alone, and this circle is one');
 });

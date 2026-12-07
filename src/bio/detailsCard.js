@@ -317,13 +317,13 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
       }, `${heading}: ${message}`);
     },
     /** `datasets` ({ key, count, title, doi, error }, facet order) are named above the foot's gbif.org link (R-7u). */
-    showList({ heading, filterLine, entries, datasets = [], footer, footerHref, footerNote = null, onRow, layers = [] }) {
+    showList({ heading, filterLine, entries, datasets = [], datasetsHeading = null, footer, footerHref, footerNote = null, onRow, layers = [] }) {
       showListContent(heading, () => {
         renderLayers(layers);
         filter.textContent = filterLine;
         renderListInto(body, listRows(entries), doc, onRow);
         if (datasets.length) {
-          const block = foot.appendChild(createDatasetList(doc, datasets, { heading: 'Top datasets in this area' }));
+          const block = foot.appendChild(createDatasetList(doc, datasets, { heading: datasetsHeading || 'Top datasets in this area' }));
           // [heading, rows, cue] (createDatasetList): the panel's cue, shown while more rows are below the rows' view.
           stopDatasetsCue = watchMoreBelow(block.children[1], block.children[2], observeEnd);
           showTallLinkStart(block.children[1]);

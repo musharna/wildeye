@@ -2024,8 +2024,10 @@ if (CHECKS.has('here')) {
   const orderOk = result.footOrder.indexOf('dataset-list') === 0 && result.footOrder.at(-1) === 'a';
   // M3: the gbif.org link in the same foot opens with no opener and no referrer, like the dataset rows.
   const footRelOk = /\bnoopener\b/.test(result.footRel || '') && /\bnoreferrer\b/.test(result.footRel || '');
-  // S3: the heading says whose datasets these are, and a species list taller than the card shows the scroll fade.
-  const headingOk = result.cardHeading === 'Top datasets in this area';
+  // S3: the heading says whose datasets these are, and a species list taller than the card shows the scroll fade. A list that leans
+  // on one dataset says its share there instead (critic 2026-12-05; the heading's one line, live QA 2026-12-07), at 50% or more.
+  const lean = /^Top datasets · (\d+)% of records from .+$/.exec(result.cardHeading || '');
+  const headingOk = result.cardHeading === 'Top datasets in this area' || Boolean(lean && Number(lean[1]) >= 50);
   const cueOk = Boolean(result.body) && (result.body.scrollHeight <= result.body.clientHeight ? result.body.fade === '0px' : result.body.fade !== '0px');
   report('card-datasets', datasetRowsOk(cardDatasets, 5) && facetsOk && orderOk && footRelOk && headingOk && cueOk, { rows: cardDatasets, facetsOk, footOrder: result.footOrder, orderOk, footRel: result.footRel, footRelOk, cardHeading: result.cardHeading, headingOk, body: result.body, cueOk });
 }

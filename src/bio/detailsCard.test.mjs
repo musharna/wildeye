@@ -334,6 +334,10 @@ test('a list foot names the top datasets above the gbif.org link; with none it i
   assert.deepEqual(list.children.map((li) => [li.children[0].target, li.children[0].rel]), [['_blank', 'noopener noreferrer'], ['_blank', 'noopener noreferrer']]);
   // #174: the card's rows scroll, so they show the start of a focused link taller than their view (showTallLinkStart; the heading does not listen)
   assert.deepEqual([typeof list.listeners.focusin, heading.listeners.focusin], ['function', undefined]);
+  // a list that leans on one dataset says so in the same one-line heading (live QA 2026-12-07); after the checks above, which
+  // read the first render's nodes (each showList builds new ones, review #220)
+  card.showList({ ...base, datasetsHeading: 'Top datasets · 97% of records from the first', datasets: [{ key: INAT_RG, count: 1179, title: 'iNat', doi: null }] });
+  assert.equal(foot.children[0].children[0].textContent, 'Top datasets · 97% of records from the first');
   card.showList({ ...base, footerNote: "gbif.org can't show this area as a circle", datasets: [{ key: INAT_RG, count: 1, title: 'iNaturalist Research-grade Observations', doi: null }] });
   assert.deepEqual(foot.children.map((c) => c.className), ['dataset-list', 'bio-card-foot-note', ''], 'the datasets, then the note about the link, then the link');
   card.showList(base);

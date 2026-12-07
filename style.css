@@ -2297,8 +2297,13 @@ body.recording-mode #bio-card { display: none !important; }
 .species-chosen-name { flex: 1; min-width: 0; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* M1: "shown as GBIF's <name>" on a line of its own under the name and the switch, in the notes' amber, when a match was not EXACT. */
 .species-chosen-note { flex: 1 0 100%; color: var(--warn); font-size: 12px; }
-/* The scientific name on its own line under a common name (critic 2026-12-05: a species shown without its Latin name). */
-.species-chosen-latin { flex: 1 0 100%; color: var(--text-secondary); font-size: 12px; }
+/* The scientific name beside a common name (critic 2026-12-05: a species shown without its Latin name), on the name's own line:
+   on a line of its own it pushed the radius control out of a phone's panel (live QA 2026-12-07). The common name keeps its width;
+   the Latin name takes what is left before the switch and is cut first. */
+.species-chosen-name:has(+ .species-chosen-latin:not([hidden])) { flex: 0 1 auto; }
+/* the switch keeps its own width, as in .species-modeled, so the Latin name gets the rest (.scene-btn's flex: 1 split it, review #220) */
+.species-chosen > .species-switch { flex: 0 0 auto; }
+.species-chosen-latin { flex: 1 1 0; min-width: 0; color: var(--text-secondary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .species-chosen-latin[hidden] { display: none; }
 /* The record-count classes in the folded panel's header while a species is mapped: a phone folds the panel when it maps one, and the
    legend inside went with it (critic 2026-12-05: a beige blob with no legend). Small circles, no caption; the list is labelled. */
