@@ -148,10 +148,13 @@ export function createArbonetLayer() {
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    const ctx = { visible: _visible, diseases: _diseases, source: _source };
-    for (const f of _features)
-      for (const e of stateEntities(f, _observed, _today, ctx)) es.add(e);
-    es.resumeEvents();
+    try {
+      const ctx = { visible: _visible, diseases: _diseases, source: _source };
+      for (const f of _features)
+        for (const e of stateEntities(f, _observed, _today, ctx)) es.add(e);
+    } finally {
+      es.resumeEvents();
+    }
   };
   const classCounts = () => {
     const c = {};
@@ -226,7 +229,6 @@ export function createArbonetLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:ArboNET] Load error:", e);
         _lastError = `arbonet.geojson load error: ${e?.message || e}`;
         return false;

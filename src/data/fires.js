@@ -172,8 +172,11 @@ export function createFiresLayer() {
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    _features.forEach((f, i) => es.add(cellEntity(f, i, _observed, ctx())));
-    es.resumeEvents();
+    try {
+      _features.forEach((f, i) => es.add(cellEntity(f, i, _observed, ctx())));
+    } finally {
+      es.resumeEvents();
+    }
   };
   const classCounts = () => {
     const c = {};
@@ -240,7 +243,6 @@ export function createFiresLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:Fires] Load error:", e);
         _lastError = `fires.geojson load error: ${e?.message || e}`;
         return false;

@@ -165,11 +165,14 @@ export function createHotspotsLayer({ fetchImpl = (u) => fetch(u), dataSourceFor
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    const index = new Map(_areas.map((f, i) => [f.properties.name, i]));
-    for (const f of [..._areas, ..._outers]) {
-      for (const e of hotspotEntities(f, index.get(f.properties.name), _source)) es.add(e);
+    try {
+      const index = new Map(_areas.map((f, i) => [f.properties.name, i]));
+      for (const f of [..._areas, ..._outers]) {
+        for (const e of hotspotEntities(f, index.get(f.properties.name), _source)) es.add(e);
+      }
+    } finally {
+      es.resumeEvents();
     }
-    es.resumeEvents();
   };
 
   return {
@@ -219,7 +222,6 @@ export function createHotspotsLayer({ fetchImpl = (u) => fetch(u), dataSourceFor
         rebuild();
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         _lastError = `hotspots.geojson load error: ${e?.message || e}`;
         console.error(`[Data:${id}] ${_lastError}`, e);
         return false;

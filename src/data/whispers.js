@@ -149,9 +149,12 @@ export function createWhispersLayer() {
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    for (const f of _features)
-      for (const e of countyEntities(f, _observed, _today, _source)) es.add(e);
-    es.resumeEvents();
+    try {
+      for (const f of _features)
+        for (const e of countyEntities(f, _observed, _today, _source)) es.add(e);
+    } finally {
+      es.resumeEvents();
+    }
   };
   const classCounts = () => {
     const c = {};
@@ -213,7 +216,6 @@ export function createWhispersLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:WHISPers] Load error:", e);
         _lastError = `whispers.geojson load error: ${e?.message || e}`;
         return false;

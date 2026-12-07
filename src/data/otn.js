@@ -170,8 +170,11 @@ export function createOtnLayer() {
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    _features.forEach((f, i) => es.add(stationEntity(f, i, _observed, ctx())));
-    es.resumeEvents();
+    try {
+      _features.forEach((f, i) => es.add(stationEntity(f, i, _observed, ctx())));
+    } finally {
+      es.resumeEvents();
+    }
   };
   /** Stations with ≥1 detection in scope, per dominant species (legend counts). */
   const activeCounts = () => {
@@ -241,7 +244,6 @@ export function createOtnLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:OTN] Load error:", e);
         _lastError = `otn.geojson load error: ${e?.message || e}`;
         return false;

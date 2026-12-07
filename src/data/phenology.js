@@ -151,8 +151,11 @@ export function createPhenologyLayer() {
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    _features.forEach((f, i) => es.add(siteEntity(f, i, _observed, ctx())));
-    es.resumeEvents();
+    try {
+      _features.forEach((f, i) => es.add(siteEntity(f, i, _observed, ctx())));
+    } finally {
+      es.resumeEvents();
+    }
   };
   /** Sites with ≥1 "yes" in scope per class (a site counts in every class it reported), plus the active total. */
   const activeCounts = () => {
@@ -217,7 +220,6 @@ export function createPhenologyLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:Phenology] Load error:", e);
         _lastError = `phenology.geojson load error: ${e?.message || e}`;
         return false;

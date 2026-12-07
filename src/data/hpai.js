@@ -174,9 +174,12 @@ export function createHpaiLayer() {
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    for (const f of _features)
-      for (const e of countyEntities(f, _observed, _today, _source)) es.add(e);
-    es.resumeEvents();
+    try {
+      for (const f of _features)
+        for (const e of countyEntities(f, _observed, _today, _source)) es.add(e);
+    } finally {
+      es.resumeEvents();
+    }
   };
   const classCounts = () => {
     const c = {};
@@ -238,7 +241,6 @@ export function createHpaiLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:HPAI] Load error:", e);
         _lastError = `hpai.geojson load error: ${e?.message || e}`;
         return false;

@@ -129,8 +129,11 @@ export function createPlantsWcvpLayer({ fetchImpl = (u) => fetch(u), dataSourceF
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    for (const f of _features) for (const e of unitEntities(f, _source)) es.add(e);
-    es.resumeEvents();
+    try {
+      for (const f of _features) for (const e of unitEntities(f, _source)) es.add(e);
+    } finally {
+      es.resumeEvents();
+    }
   };
 
   return {
@@ -181,7 +184,6 @@ export function createPlantsWcvpLayer({ fetchImpl = (u) => fetch(u), dataSourceF
         _rowControlsListener?.();
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         _lastError = `plants_wcvp.geojson load error: ${e?.message || e}`;
         console.error(`[Data:${id}] ${_lastError}`, e);
         return false;

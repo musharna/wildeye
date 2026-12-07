@@ -130,12 +130,15 @@ export function createFreshwaterFishLayer({ fetchImpl = (u) => fetch(u), dataSou
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    for (const f of _features) {
-      if (!(f.properties.realm in _realms)) _realms[f.properties.realm] = true;
-      for (const e of basinEntities(f, _source)) es.add(e);
+    try {
+      for (const f of _features) {
+        if (!(f.properties.realm in _realms)) _realms[f.properties.realm] = true;
+        for (const e of basinEntities(f, _source)) es.add(e);
+      }
+      applyVisibility();
+    } finally {
+      es.resumeEvents();
     }
-    applyVisibility();
-    es.resumeEvents();
   };
   const realmCounts = () => {
     const c = {};
@@ -190,7 +193,6 @@ export function createFreshwaterFishLayer({ fetchImpl = (u) => fetch(u), dataSou
         _rowControlsListener?.();
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         _lastError = `freshwater_fish.geojson load error: ${e?.message || e}`;
         console.error(`[Data:${id}] ${_lastError}`, e);
         return false;

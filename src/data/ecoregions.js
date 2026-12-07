@@ -164,13 +164,16 @@ export function createEcoregionsLayer() {
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    for (const f of _features) {
-      const b = Number(f.properties?.biome);
-      if (!(b in _biomes)) _biomes[b] = true;
-      for (const e of ecoregionEntities(f, _source)) es.add(e);
+    try {
+      for (const f of _features) {
+        const b = Number(f.properties?.biome);
+        if (!(b in _biomes)) _biomes[b] = true;
+        for (const e of ecoregionEntities(f, _source)) es.add(e);
+      }
+      applyVisibility();
+    } finally {
+      es.resumeEvents();
     }
-    applyVisibility();
-    es.resumeEvents();
   };
   const biomeCounts = () => {
     const c = {};
@@ -228,7 +231,6 @@ export function createEcoregionsLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:Ecoregions] Load error:", e);
         _lastError = `ecoregions.geojson load error: ${e?.message || e}`;
         return false;

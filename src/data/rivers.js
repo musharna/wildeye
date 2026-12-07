@@ -214,8 +214,11 @@ export function createRiversLayer() {
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    for (const f of _features) es.add(gageEntity(f, _observed, ctx()));
-    es.resumeEvents();
+    try {
+      for (const f of _features) es.add(gageEntity(f, _observed, ctx()));
+    } finally {
+      es.resumeEvents();
+    }
   };
   /** Gages with data in scope, per temperature class (legend counts). */
   const classCounts = () => {
@@ -279,7 +282,6 @@ export function createRiversLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:Rivers] Load error:", e);
         _lastError = `rivers.geojson load error: ${e?.message || e}`;
         return false;
