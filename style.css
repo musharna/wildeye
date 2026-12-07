@@ -578,6 +578,8 @@ body.ui-clean-view #data-panel {
    70 px, just under the buttons (review #202: from 480 to 720 px it painted over the captions), and on a short landscape viewport, whose
    columns start under the measured button boxes. */
 #top-center-actions button { position: relative; }
+/* Each word sits on a paper chip and the buttons spread to fit them: bare grey text was unreadable over dark imagery, and
+   "Share" ran into "Reset view" (critic 2026-12-05). */
 #top-center-actions .action-label {
   position: absolute;
   top: calc(100% + 3px);
@@ -585,11 +587,17 @@ body.ui-clean-view #data-panel {
   transform: translateX(-50%);
   white-space: nowrap;
   font: 10px/1.2 var(--font-sans);
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  background: var(--paper);
+  border-radius: 6px;
+  padding: 1px 5px;
+  box-shadow: 0 1px 2px rgba(29, 58, 79, 0.18);
   pointer-events: none;
 }
+#top-center-actions { gap: 14px; }
 @media (max-width: 720px), (max-height: 600px) and (orientation: landscape) {
   #top-center-actions .action-label { display: none; }
+  #top-center-actions { gap: 8px; }
 }
 
 /* Below 480 px the centred actions would sit over the title, so they move to the top-right corner, inset like the title. */
