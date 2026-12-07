@@ -149,8 +149,9 @@ export function createNeonVectorsLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
+    es.suspendEvents();
     _features.forEach((f, i) => {
       for (const kind of Object.keys(KINDS))
         if ((f.properties?.[kind] || []).length)

@@ -120,8 +120,9 @@ export function createMarineRealmsLayer({ fetchImpl = (u) => fetch(u), dataSourc
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
+    es.suspendEvents();
     for (const f of _features) {
       const g = Number(f.properties.group);
       if (!(g in _groups)) _groups[g] = true;

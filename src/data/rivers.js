@@ -211,8 +211,9 @@ export function createRiversLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
+    es.suspendEvents();
     for (const f of _features) es.add(gageEntity(f, _observed, ctx()));
     es.resumeEvents();
   };

@@ -162,8 +162,9 @@ export function createHotspotsLayer({ fetchImpl = (u) => fetch(u), dataSourceFor
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
+    es.suspendEvents();
     const index = new Map(_areas.map((f, i) => [f.properties.name, i]));
     for (const f of [..._areas, ..._outers]) {
       for (const e of hotspotEntities(f, index.get(f.properties.name), _source)) es.add(e);

@@ -127,8 +127,9 @@ export function createFreshwaterFishLayer({ fetchImpl = (u) => fetch(u), dataSou
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
+    es.suspendEvents();
     for (const f of _features) {
       if (!(f.properties.realm in _realms)) _realms[f.properties.realm] = true;
       for (const e of basinEntities(f, _source)) es.add(e);
