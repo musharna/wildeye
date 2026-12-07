@@ -409,6 +409,7 @@ async function init() {
         if (reason === 'pick') { groundPickInFlight = true; setTimeout(() => { groundPickInFlight = false; }, 0); }
       },
       readLayers: readGibsLayers,
+      groundClaimed: (position) => birdsLayer.claimsGroundClick(position),
     });
     // A ground click while "what lives here" is armed is its search, not a click on a radar's drape.
     birdsLayer.setGroundClickGuard(() => Boolean(whatLivesHere?.armed) || groundPickInFlight);

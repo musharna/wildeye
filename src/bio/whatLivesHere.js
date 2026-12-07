@@ -130,6 +130,9 @@ export function createWhatLivesHere({
   // Stage 3 "What's here" (grill A14): ({ lat, lon }) → [{ icon, name, result: Promise<readout row> }] for every enabled
   // GIBS layer. Null leaves the card calls exactly as they were.
   readLayers = null,
+  // (windowPosition) → true when another layer opens its own popup for a bare-globe click there (a bird radar's drape):
+  // not armed, the click is that layer's and no spot is read (review #211).
+  groundClaimed = () => false,
 }) {
   let armed = false;
   let controller = null;
@@ -292,7 +295,7 @@ export function createWhatLivesHere({
     const kind = classifyClick({ picked, position });
     if (kind === 'entity') return null;
     if (!armed) {
-      if (kind !== 'ground') return null;
+      if (kind !== 'ground' || groundClaimed(event.position)) return null;
       const spot = Cesium.Cartographic.fromCartesian(position);
       return readSpot(Cesium.Math.toDegrees(spot.latitude), Cesium.Math.toDegrees(spot.longitude));
     }

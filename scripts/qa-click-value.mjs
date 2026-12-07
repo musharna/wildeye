@@ -6,6 +6,8 @@
  * 1. positive control: no value layer on, a click opens no card;
  * 2. sea surface temperature on, a click opens "Map values here" with a temperature row, and that row's value is the
  *    layer's own readout at the clicked point (window.__godsEyeView.readoutAt).
+ * 3. (desktop, review #211) bird radar and sea surface temperature on: a click inside radar KAKQ's drape opens the radar's
+ *    popup, not "Map values here"; positive control, the same layers, a mid-Atlantic click outside every drape reads the values.
  * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -81,6 +83,44 @@ try {
       const sst = truth?.find?.((r) => r?.name === 'Sea surface temperature');
       const ok = Boolean(after && /Map values here/.test(after.text) && row && sst?.status === 'value' && row[1].trim() === sst.text);
       report({ check: `click-reads-sst-${vp.name}`, heading: after?.heading, row: row?.[0] ?? null, truth: sst ? `${sst.text} · ${sst.date}` : null, where, ok });
+      if (!vp.hasTouch) {
+        const flyTo = (lat, lon) => page.evaluate(({ lat, lon }) => new Promise((res) => {
+          const v = window.__godsEyeView.viewer;
+          v.camera.setView({ destination: v.scene.globe.ellipsoid.cartographicToCartesian({ longitude: (lon * Math.PI) / 180, latitude: (lat * Math.PI) / 180, height: 1500000 }) });
+          v.scene.requestRender(); requestAnimationFrame(() => requestAnimationFrame(res));
+        }), { lat, lon });
+        const center = await page.evaluate(() => { const r = window.__godsEyeView.viewer.scene.canvas.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; });
+        const hashBefore = await page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get('l'));
+        await page.evaluate(() => window.__godsEyeView.dataManager.setEnabled('birds', true, { origin: 'user' }));
+        // the share hash is written after a debounce: reload only once it carries birds
+        await page.waitForFunction((before) => new URLSearchParams(location.hash.slice(1)).get('l') !== before, { timeout: 30000 }, hashBefore);
+        // Reload with both on (the saved layer state restores them): birds then hooks its click before What lives here does,
+        // the order in which the radar popup was replaced (review #211). Turned on after boot, the popup won by coming second.
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });
+        await page.waitForFunction(() => window.__godsEyeView?.dataManager, { timeout: 180000 });
+        await bootSettled(page);
+        await page.waitForFunction(() => {
+          const m = window.__godsEyeView.dataManager;
+          return m.isEnabled('birds') && m.isEnabled('oisst') && m.layers.get('birds').module.getStats().count > 0;
+        }, { timeout: 120000 }).catch(async (e) => {
+          const m = await page.evaluate(() => { const d = window.__godsEyeView.dataManager; return { birds: d.isEnabled('birds'), oisst: d.isEnabled('oisst'), count: d.layers.get('birds').module.getStats().count, error: d.layers.get('birds').module.getStats().error }; });
+          throw new Error(`after reload: ${JSON.stringify(m)} (${e.message})`);
+        });
+        // the animated particles are entities wherever they drift; off, the click is on the bare drape, the path under test
+        await page.evaluate(() => { window.__godsEyeView.dataManager.layers.get('birds').module.setParams({ particles: false }); });
+        const cardAfterClick = async () => {
+          await page.evaluate(() => { document.getElementById('bio-card').hidden = true; });
+          await page.mouse.click(center.x, center.y);
+          await page.waitForFunction(() => !document.getElementById('bio-card').hidden, { timeout: 30000 }).catch(() => {});
+          return card(page);
+        };
+        await flyTo(36.984, -77.0073); // radar KAKQ, inside its drape
+        const onRadar = await cardAfterClick();
+        report({ check: 'radar-drape-click-opens-radar', text: onRadar?.text.slice(0, 80) ?? null, ok: Boolean(onRadar && /Wakefield VA \(KAKQ\)/.test(onRadar.text) && !/Map values here|Ensemble contact/.test(onRadar.text)) });
+        await flyTo(30, -45); // outside every radar's range
+        const offRadar = await cardAfterClick();
+        report({ check: 'radar-on-atlantic-click-reads-values', text: offRadar?.text.slice(0, 80) ?? null, ok: Boolean(offRadar && /Map values here/.test(offRadar.text) && /Sea surface temperature/.test(offRadar.text)) });
+      }
     } catch (e) {
       report({ check: `run-${vp.name}`, error: String(e?.message || e).slice(0, 200), ok: false });
     } finally {

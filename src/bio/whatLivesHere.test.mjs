@@ -43,7 +43,7 @@ function fakeCardDoc() {
 }
 
 // realCard: the real details card, wired to the controller as src/main.js wires them (onDismiss → cancel, onListEnd → listEnded).
-function rig({ picked = undefined, ground = YELLOWSTONE, near = { total: 5, species: [{ key: 5232437, count: 5 }], datasets: [{ key: INAT_RG, count: 5 }] }, nearError = null, speciesNear = null, speciesName = null, dataset = null, client: clientOverride = null, defaultArea = false, realCard = false, drawArea = null, depthTexture = true, readLayers = null } = {}) {
+function rig({ groundClaimed = null, picked = undefined, ground = YELLOWSTONE, near = { total: 5, species: [{ key: 5232437, count: 5 }], datasets: [{ key: INAT_RG, count: 5 }] }, nearError = null, speciesNear = null, speciesName = null, dataset = null, client: clientOverride = null, defaultArea = false, realCard = false, drawArea = null, depthTexture = true, readLayers = null } = {}) {
   const calls = { near: [], names: [], datasets: [], status: [], list: [], card: [], picked: [], armed: [], armedReasons: [], setLayers: [] };
   const params = { years: 'recent', radiusKm: 10 };
   // groundPrimitives stands in for Cesium's collection, for the default outline; `areas` records the injected outline seam.
@@ -111,6 +111,7 @@ function rig({ picked = undefined, ground = YELLOWSTONE, near = { total: 5, spec
     handlerFor: () => ({ setInputAction() {}, destroy() {} }),
     doc,
     ...(readLayers ? { readLayers } : {}),
+    ...(groundClaimed ? { groundClaimed } : {}),
     ...areaSeam,
   });
   return { controller, calls, viewer, doc, params, areas, groundPrimitives, card, cardDoc };
@@ -923,4 +924,17 @@ test('spotMark: a north–south and an east–west arm through the spot, each en
   // the default primitive draws the cross alone for a spot, circle and cross for a search
   assert.equal(areaOutlinePrimitive({ lat: 10, lon: 20, markKm: 5 }).geometryInstances.length, 2);
   assert.equal(areaOutlinePrimitive({ lat: 10, lon: 20, radiusKm: 10 }).geometryInstances.length, 3);
+});
+
+test('review #211: not armed, a click another layer claims (a bird radar\'s drape) is left to it; armed, it is still a search', async () => {
+  const claimed = rig({ readLayers: SST, groundClaimed: () => true });
+  assert.equal(claimed.controller.handleClick(CLICK), null);
+  assert.equal(claimed.calls.status.length + claimed.areas.drawn.length, 0, 'no card, no cross over the radar popup');
+  claimed.controller.arm();
+  await claimed.controller.handleClick(CLICK);
+  assert.equal(claimed.calls.near.length, 1, 'armed, the search is the click\'s (birds stands aside by its own guard)');
+  // positive control: unclaimed, the same click reads the spot
+  const free = rig({ readLayers: SST, groundClaimed: () => false });
+  await free.controller.handleClick(CLICK);
+  assert.equal(free.calls.status[0].heading, SPOT_HEADING);
 });
