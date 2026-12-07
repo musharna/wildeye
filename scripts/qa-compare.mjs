@@ -168,7 +168,8 @@ try {
   report(
     "each-side-dated",
     s.labels.length === 2 &&
-      s.labels.every((t) => /^\d{4}-\d{2}-\d{2}$/.test(t)),
+      // night lights and land cover are yearly, so each side is dated by its year (#212: one date format, "2016" not "2016-01-01")
+      s.labels.every((t) => /^\d{4}$/.test(t)),
     { labels: s.labels },
   );
 

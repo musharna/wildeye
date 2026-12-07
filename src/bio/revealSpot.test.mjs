@@ -1,7 +1,7 @@
 // src/bio/revealSpot.test.mjs — keep a tapped spot in view beside its card (critic 2026-12-05: a phone's card covered it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { panBy, spotShift } from './revealSpot.js';
+import { panBy, spotShift, whenAtRest } from './revealSpot.js';
 
 // a 390x844 phone: the card spans 24..366 across, 480..700 down; the panels end at 158
 const CARD = { left: 24, right: 366, top: 480, bottom: 700 };
@@ -20,4 +20,32 @@ test('panBy: the camera moves by spot − ground-at-target, wrapping longitude a
   const wrapped = panBy({ camera: { lon: 178, lat: 0 }, spot: { lon: 179, lat: 0 }, groundAtTarget: { lon: -179, lat: 0 } });
   assert.ok(Math.abs(wrapped.lon - 176) < 1e-9, `across the antimeridian: ${wrapped.lon}`);
   assert.equal(panBy({ camera: { lon: 0, lat: 89 }, spot: { lon: 0, lat: 89 }, groundAtTarget: { lon: 0, lat: 80 } }).lat, 89.9);
+});
+
+// Live 2026-12-07: the card is placed over its first frames (top 635 → 511 → 494 on a 390×844 phone, as the bottom stack moves
+// it). A reveal that read the box on the first frame saw the card below the spot and did nothing (2 of 4 live runs); the card
+// then rose over it. The box is read once it has held still.
+test('whenAtRest reads the box once it has held still for some frames, and gives up waiting after a cap', () => {
+  const frames = [];
+  const nextFrame = (fn) => frames.push(fn);
+  const run = () => { while (frames.length) frames.shift()(); };
+  const tops = [635, 511, 511, 494, 494, 494, 494];
+  let i = 0;
+  const got = [];
+  whenAtRest({ read: () => ({ left: 16, right: 374, top: tops[Math.min(i++, tops.length - 1)], bottom: 616 }), nextFrame, frames: 3 }, (box) => got.push(box.top));
+  run();
+  assert.deepEqual(got, [494], 'read at rest, not the entry box (635) nor the passing one (511)');
+  assert.equal(i, 6, 'three equal reads in a row');
+  // positive control: a box already at rest is read after three frames, not held back
+  let j = 0;
+  const still = [];
+  whenAtRest({ read: () => { j++; return { left: 0, right: 1, top: 494, bottom: 1 }; }, nextFrame }, (box) => still.push(box.top));
+  run();
+  assert.deepEqual(still, [494]); assert.equal(j, 3);
+  // a box that never settles is read at the cap, so a reveal is never lost to a moving card
+  let n = 0;
+  const capped = [];
+  whenAtRest({ read: () => ({ left: 0, right: 1, top: n++, bottom: 1 }), nextFrame, maxFrames: 30 }, (box) => capped.push(box.top));
+  run();
+  assert.deepEqual(capped, [29]);
 });
