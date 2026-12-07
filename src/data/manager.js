@@ -2112,8 +2112,8 @@ export class DataLayerManager {
   }
 
   /**
-   * (layerId) → the label of the instant the time bar shows when it is scrubbed and the layer follows it, else null. A row
-   * then says "showing 2005" where it said "just now": its data was fetched just now, but for that past time (critic 2026-12-05).
+   * (layerId) → the row's time text when the time bar is scrubbed and the layer follows it ("showing 2005", "newest is 2025";
+   * observedTime.js rowTimeText), else null. It replaces "just now": the data was fetched just now, but for a past time (critic 2026-12-05).
    */
   setObservedLabel(fn) {
     this._observedLabel = fn;
@@ -2142,7 +2142,7 @@ export class DataLayerManager {
       return `${stateLabel} · ${source} · ${presentedError}`;
     }
     const shown = (layer.id && this._observedLabel?.(layer.id)) ?? null; // rows are built from getAll() views: an id, no module
-    const ago = shown ? `showing ${shown}` : stats.lastUpdate ? this._timeAgo(stats.lastUpdate) : 'never';
+    const ago = shown ? shown : stats.lastUpdate ? this._timeAgo(stats.lastUpdate) : 'never';
     if (stats.loading) {
       const loadingLabel = typeof stats.loadingLabel === 'string' && stats.loadingLabel.trim()
         ? stats.loadingLabel.trim()

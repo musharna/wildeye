@@ -71,7 +71,7 @@ import { createCompare, encodeCompareParam, decodeCompareParam } from './compare
 import { installCompareUi } from './compareUi.js';
 import { installAbout } from './about.js';
 import { stackAboveChrome } from './bottomStack.js';
-import { createObservedTime, attachObservedTime, installObservedTimeUi, describeObservedTime, labelUnit } from './observedTime.js';
+import { createObservedTime, attachObservedTime, installObservedTimeUi, rowTimeText, labelUnit } from './observedTime.js';
 import { LAYER_STATE_REGISTRY } from './data/layerState.js';
 import { LAYER_GROUPS } from './data/layerGroups.js';
 import { registerDataCredits } from './data/dataCredits.js';
@@ -317,10 +317,11 @@ async function init() {
     const observedLayers = [birdsLayer, crwBleachingLayer, oisstLayer, chlorALayer, cmemsPftLayer, crwDhwLayer, crwHotspotLayer, crwSeaIceLayer, mhwLayer, ndviLayer, soilMoistureLayer, cmemsO2Layer, cmemsPhLayer, cmemsZoocLayer, occurrencesLayer, tracksLayer, wastewaterLayer, otnLayer, hpaiLayer, neonLayer, gfwLayer, whispersLayer, arbonetLayer, biotimeLayer, phenologyLayer, neonVectorsLayer, cetaceansLayer, droughtLayer, h5n1Layer, firesLayer, riversLayer, ...gibsLayers.filter((l) => l !== gibsBiomassLayer), esriLulcLayer, hansenLossLayer, humanFootprintLayer, malariaLayer, biiLayer, seagrassLayer, mangrovesLayer, haedatLayer];
     attachObservedTime(observedTime, dataManager, observedLayers);
     installObservedTimeUi(observedTime, dataManager, observedLayers);
-    // A layer that follows the time bar says which time its row shows once the bar is scrubbed, not when it was fetched.
+    // A layer that follows the time bar says which time its row shows once the bar is scrubbed, not when it was fetched,
+    // and where the bar is past that layer's own data, the edge it stops at (review #218).
     const shownAt = (id) => {
       const module = observedLayers.find((l) => l.id === id);
-      return observedTime.isLive() || !module ? null : describeObservedTime(observedTime.get(), labelUnit([module], () => true));
+      return module ? rowTimeText(observedTime.getMs(), observedTime.layerSpan(id), labelUnit([module], () => true)) : null;
     };
     dataManager.setObservedLabel(shownAt);
     observedTime.subscribe(() => dataManager.setObservedLabel(shownAt));

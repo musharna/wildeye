@@ -155,6 +155,12 @@ export function createObservedTime(opts = {}) {
         notify();
       };
     },
+    /** One layer's declared span resolved to `{start, end}` (hour ms), or null when it declared none. */
+    layerSpan(id) {
+      if (!extents.has(id)) return null;
+      const r = resolve(extents.get(id));
+      return Number.isFinite(r.start) && Number.isFinite(r.end) ? r : null;
+    },
     /** What each active layer declared, for the bar's coverage read and for tests. */
     extents() {
       return new Map(extents);
@@ -317,6 +323,17 @@ export function describeObservedTime(iso, unit = "hour") {
   if (unit === "year") return iso.slice(0, 4);
   if (unit === "day") return iso.slice(0, 10);
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+}
+
+/**
+ * A layer row's time once the bar is scrubbed: "showing <time>" inside the layer's own span, else the edge it stops at. The bar
+ * spans every layer on, so its instant can be past one layer's data (review #218: forest loss read "showing 2026"). Null at Live.
+ */
+export function rowTimeText(ms, span, unit) {
+  if (ms === null || ms === undefined) return null;
+  if (span && ms > span.end) return `newest is ${describeObservedTime(isoHour(span.end), unit)}`;
+  if (span && ms < span.start) return `none before ${describeObservedTime(isoHour(span.start), unit)}`;
+  return `showing ${describeObservedTime(isoHour(ms), unit)}`;
 }
 
 const UNITS = ["hour", "day", "year"];
