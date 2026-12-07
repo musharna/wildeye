@@ -528,7 +528,7 @@ body.ui-clean-view #data-panel {
   left: 50%;
   z-index: 100;
   display: flex;
-  gap: 8px;
+  gap: 14px; /* room for the caption chips; 8px where captions hide, below */
   transform: translateX(-50%);
 }
 
@@ -578,6 +578,8 @@ body.ui-clean-view #data-panel {
    70 px, just under the buttons (review #202: from 480 to 720 px it painted over the captions), and on a short landscape viewport, whose
    columns start under the measured button boxes. */
 #top-center-actions button { position: relative; }
+/* Each word sits on a paper chip and the buttons spread to fit them: bare grey text was unreadable over dark imagery, and
+   "Share" ran into "Reset view" (critic 2026-12-05). */
 #top-center-actions .action-label {
   position: absolute;
   top: calc(100% + 3px);
@@ -585,11 +587,16 @@ body.ui-clean-view #data-panel {
   transform: translateX(-50%);
   white-space: nowrap;
   font: 10px/1.2 var(--font-sans);
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  background: var(--paper);
+  border-radius: 6px;
+  padding: 1px 5px;
+  box-shadow: 0 1px 2px rgba(29, 58, 79, 0.18);
   pointer-events: none;
 }
 @media (max-width: 720px), (max-height: 600px) and (orientation: landscape) {
   #top-center-actions .action-label { display: none; }
+  #top-center-actions { gap: 8px; }
 }
 
 /* Below 480 px the centred actions would sit over the title, so they move to the top-right corner, inset like the title. */
@@ -2290,6 +2297,16 @@ body.recording-mode #bio-card { display: none !important; }
 .species-chosen-name { flex: 1; min-width: 0; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* M1: "shown as GBIF's <name>" on a line of its own under the name and the switch, in the notes' amber, when a match was not EXACT. */
 .species-chosen-note { flex: 1 0 100%; color: var(--warn); font-size: 12px; }
+/* The scientific name on its own line under a common name (critic 2026-12-05: a species shown without its Latin name). */
+.species-chosen-latin { flex: 1 0 100%; color: var(--text-secondary); font-size: 12px; }
+.species-chosen-latin[hidden] { display: none; }
+/* The record-count classes in the folded panel's header while a species is mapped: a phone folds the panel when it maps one, and the
+   legend inside went with it (critic 2026-12-05: a beige blob with no legend). Small circles, no caption; the list is labelled. */
+.species-header-legend { display: flex; align-items: center; min-width: 0; margin-left: 8px; }
+.species-header-legend[hidden], #species-panel:not(.collapsed) .species-header-legend { display: none; }
+.species-header-legend .species-legend-classes { display: flex; gap: 6px; max-width: none; }
+.species-header-legend .species-legend-class { flex-direction: row; align-items: center; gap: 2px; }
+.species-header-legend .species-legend-label { font-size: 10px; color: var(--text-primary); }
 /* Modeled range (spec 2026-09-30-modeled-range-design.md): the switch when the geomodel range may be shown, and always one line saying
    what it is or why there is none. Its own row under the species name. */
 /* Under WHAT LIVES HERE, not in the chosen row: there it pushed the action below the fold on a phone held landscape (qa-species panel-fold). */
