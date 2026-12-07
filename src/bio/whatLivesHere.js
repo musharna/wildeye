@@ -255,6 +255,7 @@ export function createWhatLivesHere({
       const near = await client.speciesNear({ lat, lon, radiusKm, years }, { signal });
       if (near.species.length === 0) {
         card.showStatus(withLayers({ heading: HEADING, message: `No CC0/CC BY records within ${radiusKm} km for ${yearLabel(years)}. Try a larger radius or all years.` }));
+        revealSpot({ lat, lon }); // longer than the status it replaced (review #215)
         return near;
       }
       // Names and datasets are looked up together under the search's signal, so a newer search or a cancel aborts both. A failed lookup
@@ -287,6 +288,7 @@ export function createWhatLivesHere({
       if (error?.name === 'AbortError') return null;
       console.error('[what-lives-here] GBIF search failed', { lat, lon, radiusKm, years, error });
       card.showStatus(withLayers({ heading: HEADING, message: `GBIF search failed (${error.message})`, retry: () => run(lat, lon) }));
+      revealSpot({ lat, lon }); // longer, and a Retry below it (review #215)
       return null;
     }
   }

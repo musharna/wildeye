@@ -972,3 +972,20 @@ test('the spot is revealed after a spot reading, after the search status and aga
   rig({ readLayers: () => [], revealSpot: (p) => none.push(p) }).controller.handleClick(CLICK);
   assert.equal(none.length, 0);
 });
+
+// review #215: the empty and failed searches end on a card of their own, longer than "Searching…" (and the failure adds Retry),
+// so each is revealed too.
+test('the spot is revealed again when a search finds nothing or fails', async () => {
+  const empty = [];
+  const e = rig({ near: { total: 0, species: [], datasets: [] }, revealSpot: (p) => empty.push(p) });
+  e.controller.arm();
+  await e.controller.handleClick(CLICK);
+  assert.match(e.calls.status.at(-1).message, /^No CC0\/CC BY records/);
+  assert.equal(empty.length, 2, 'status, then the no-records card');
+  const failed = [];
+  const f = rig({ nearError: new Error('HTTP 503'), revealSpot: (p) => failed.push(p) });
+  f.controller.arm();
+  await f.controller.handleClick(CLICK);
+  assert.match(f.calls.status.at(-1).message, /^GBIF search failed/);
+  assert.equal(failed.length, 2, 'status, then the failure card');
+});
