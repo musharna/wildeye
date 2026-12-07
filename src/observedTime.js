@@ -308,9 +308,24 @@ export function stepName(stepMs) {
   return stepMs >= 7 * 86_400_000 ? "week" : stepMs >= 86_400_000 ? "day" : "hour";
 }
 
-/** Human label for the bar. */
-export function describeObservedTime(iso) {
-  return iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : "Live";
+/**
+ * Human label for the bar, as fine as `unit`: "year" names the year, "day" the date, "hour" (the default) the hour.
+ * Forest loss alone read "2005-10-03 00:00 UTC" for a product that changes once a year (critic 2026-12-05).
+ */
+export function describeObservedTime(iso, unit = "hour") {
+  if (!iso) return "Live";
+  if (unit === "year") return iso.slice(0, 4);
+  if (unit === "day") return iso.slice(0, 10);
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+}
+
+const UNITS = ["hour", "day", "year"];
+/** The finest time unit of the layers on (a layer's `timeUnit`, a string or a function; none = "hour"). */
+export function labelUnit(layers, isEnabled) {
+  const on = layers.filter((l) => isEnabled(l.id));
+  if (!on.length) return "hour";
+  const unitOf = (l) => (typeof l.timeUnit === "function" ? l.timeUnit() : l.timeUnit) || "hour";
+  return UNITS[Math.min(...on.map((l) => Math.max(0, UNITS.indexOf(unitOf(l)))))];
 }
 
 /**
@@ -325,11 +340,8 @@ export function installObservedTimeUi(
   doc = globalThis.document,
 ) {
   if (!doc || doc.getElementById("observed-time")) return null;
-  const ids = new Set(
-    layers
-      .filter((l) => l && typeof l.setObservedTime === "function")
-      .map((l) => l.id),
-  );
+  const samplers = layers.filter((l) => l && typeof l.setObservedTime === "function");
+  const ids = new Set(samplers.map((l) => l.id));
   const root = doc.createElement("div");
   root.id = "observed-time";
   // Layout lives in style.css (#observed-time), not inline: an inline width cannot answer a media query,
@@ -366,7 +378,7 @@ export function installObservedTimeUi(
     // Live is said once, by the pressed Live button; the label names only a past instant (it read "Live Live",
     // critic 2026-12-05).
     const atLive = store.get() === null;
-    label.textContent = atLive ? "" : describeObservedTime(store.get());
+    label.textContent = atLive ? "" : describeObservedTime(store.get(), labelUnit(samplers, (id) => dataManager.isEnabled(id)));
     live.setAttribute("aria-pressed", String(atLive));
     live.title = atLive ? "Showing live data" : "Return to live data";
     play.textContent = store.isPlaying() ? "❚❚" : "▶";

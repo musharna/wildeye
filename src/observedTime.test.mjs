@@ -1,7 +1,7 @@
 // src/observedTime.test.mjs — shared observed-time store, bridge and bar.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createObservedTime, attachObservedTime, describeObservedTime, isoHour, installObservedTimeUi, stepName } from './observedTime.js';
+import { createObservedTime, attachObservedTime, describeObservedTime, isoHour, installObservedTimeUi, labelUnit, stepName } from './observedTime.js';
 import { DataLayerManager } from './data/manager.js';
 import { installDrapeExclusivity } from './data/drapeExclusive.js';
 
@@ -415,4 +415,33 @@ test('stepName names the step the bar takes', () => {
   assert.equal(stepName(3_600_000), 'hour');
   assert.equal(stepName(86_400_000), 'day');
   assert.equal(stepName(7 * 86_400_000), 'week');
+});
+
+// critic 2026-12-05: with forest loss alone the bar read "2005-10-03 00:00 UTC" for a yearly product. The label is as fine
+// as the finest layer on: yearly alone names the year; an hourly layer beside it brings the hour back.
+test('bar: the label names a year when only yearly layers are on, and the hour when an hourly one joins', () => {
+  assert.equal(describeObservedTime('2005-10-03T00:00:00Z', 'year'), '2005');
+  assert.equal(describeObservedTime('2005-10-03T00:00:00Z', 'day'), '2005-10-03');
+  assert.equal(describeObservedTime('2005-10-03T00:00:00Z'), '2005-10-03 00:00 UTC');
+  const on = new Set(['hansen-loss']);
+  const loss = { id: 'hansen-loss', timeUnit: 'year', setObservedTime() {} };
+  const birds = { id: 'birds', setObservedTime() {} };
+  const evi = { id: 'gibs-evi', timeUnit: () => 'day', setObservedTime() {} };
+  assert.equal(labelUnit([loss, birds, evi], (id) => on.has(id)), 'year');
+  on.add('gibs-evi');
+  assert.equal(labelUnit([loss, birds, evi], (id) => on.has(id)), 'day');
+  on.add('birds');
+  assert.equal(labelUnit([loss, birds, evi], (id) => on.has(id)), 'hour');
+  assert.equal(labelUnit([loss], () => false), 'hour', 'nothing on');
+  // through the bar itself
+  const s = createObservedTime({ now: () => NOW });
+  const enabled = new Set(['hansen-loss']); const listeners = new Set();
+  const dm = { isEnabled: (id) => enabled.has(id), subscribe: (fn) => { listeners.add(fn); return () => {}; } };
+  const root = installObservedTimeUi(s, dm, [loss, birds], stubDoc());
+  s.setLayerExtent('hansen-loss', { startMs: Date.UTC(2001, 0, 1), endMs: Date.UTC(2025, 11, 31, 23) });
+  s.set(Date.UTC(2005, 9, 3));
+  assert.equal(root.querySelector('.ot-label').textContent, '2005');
+  enabled.add('birds');
+  for (const fn of listeners) fn({ type: 'visibility', layerId: 'birds', enabled: true });
+  assert.equal(root.querySelector('.ot-label').textContent, '2005-10-03 00:00 UTC');
 });
