@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Cesium from 'cesium';
-import { AREA_OUTLINE_ROLE, areaOutlinePrimitive, CENTRE_MARK_FRACTION, centreMark, circleOutline, classifyClick, createWhatLivesHere, HEADING, layerRowText } from './whatLivesHere.js';
+import { AREA_OUTLINE_ROLE, areaOutlinePrimitive, CENTRE_MARK_FRACTION, centreMark, circleOutline, classifyClick, createWhatLivesHere, HEADING, layerRowText, SPOT_HEADING, spotMark } from './whatLivesHere.js';
 import { createBioClient, circlePolygonWkt, SEARCH_POLYGON_VERTICES } from './gbif.js';
 import { createDetailsCard } from './detailsCard.js';
 
@@ -757,10 +757,10 @@ test('the layer rows show while GBIF is still searching and stay when the list a
   assert.deepEqual(calls.status.at(-1).layers, ['🗺️ Land cover: reading…']);
   lc.resolve(LC_ROW);
   await until(() => calls.setLayers.length === 1, 'the readout row');
-  assert.deepEqual(calls.setLayers[0], ['🗺️ Land cover: Evergreen Broadleaf Forests · 2024-01-01']);
+  assert.deepEqual(calls.setLayers[0], ['🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024-01-01']);
   pending.searches[0].resolve({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [] });
   await done;
-  assert.deepEqual(calls.list.at(-1).layers, ['🗺️ Land cover: Evergreen Broadleaf Forests · 2024-01-01']);
+  assert.deepEqual(calls.list.at(-1).layers, ['🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024-01-01']);
 });
 
 test('a failed readout marks its row, the species list still shows', async () => {
@@ -790,7 +790,7 @@ test('a newer click drops the older click\'s late rows', async () => {
   await until(() => calls.setLayers.length === 1, 'the second click\'s row');
   first.resolve({ ...LC_ROW, text: 'Barren' });
   for (let i = 0; i < 20; i += 1) await tick();
-  assert.deepEqual(calls.setLayers, [['🗺️ Land cover: Evergreen Broadleaf Forests · 2024-01-01']]);
+  assert.deepEqual(calls.setLayers, [['🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024-01-01']]);
 });
 
 test('each readout status reads as a sentence with its own date', async () => {
@@ -808,7 +808,7 @@ test('each readout status reads as a sentence with its own date', async () => {
     '🗺️ Land cover: no data at or before 2000-06-01',
     '🌃 Night lights: view only (no values)',
     '🗺️ Land cover: outside the map',
-    '♨️ Surface temp: 25.6 °C · 2026-08-21',
+    '♨️ Surface temp: 25.6 °C · data of 2026-08-21',
   ]);
 });
 
@@ -849,4 +849,78 @@ test('a layer turned off before its reading lands says so, instead of reading…
 test('a gap with no selected time does not end on an empty date', () => {
   assert.equal(layerRowText({ ...LC_ROW, status: 'gap', observed: null }), '🗺️ Land cover: no date served yet');
   assert.equal(layerRowText({ ...LC_ROW, status: 'gap', observed: '2000-06-01T00' }), '🗺️ Land cover: no data at or before 2000-06-01');
+});
+
+// critic 2026-12-05: a click on sea surface temperature gave coordinates and no temperature; only an armed WHAT LIVES HERE read layers.
+const SST_ROW = { id: 'oisst', name: 'Sea surface temperature', icon: '🌡️', status: 'value', text: '26 °C', date: '2026-12-03' };
+const SST = () => [{ icon: '🌡️', name: 'Sea surface temperature', result: Promise.resolve(SST_ROW) }];
+
+test('not armed, a ground click with a value layer on reads it at the spot, marks the spot, and searches nothing', async () => {
+  const { controller, calls, areas } = rig({ readLayers: SST });
+  const done = controller.handleClick(CLICK);
+  assert.ok(done, 'a reading started');
+  assert.equal(calls.status.length, 1);
+  assert.equal(calls.status[0].heading, SPOT_HEADING);
+  assert.match(calls.status[0].message, /^44\.46\W+N, 110\.83\W+W$/, 'the spot, as the pointer readout writes it');
+  assert.deepEqual(calls.status[0].layers, ['🌡️ Sea surface temperature: reading…']);
+  await done;
+  assert.deepEqual(calls.setLayers.at(-1), ['🌡️ Sea surface temperature: 26 °C · data of 2026-12-03']);
+  assert.equal(calls.near.length, 0, 'no GBIF search');
+  assert.equal(areas.drawn.length, 1);
+  assert.ok(areas.drawn[0].markKm > 0 && areas.drawn[0].radiusKm === undefined, 'a cross, not a search circle');
+  assert.equal(controller.armed, false);
+});
+
+test('not armed: no value layer on, a marker or the sky does nothing; armed, the same click still searches', async () => {
+  const none = rig({ readLayers: () => [] });
+  assert.equal(none.controller.handleClick(CLICK), null);
+  assert.equal(none.calls.status.length + none.areas.drawn.length, 0);
+  const marker = rig({ readLayers: SST, picked: { id: 'occ:1' } });
+  assert.equal(marker.controller.handleClick(CLICK), null);
+  const sky = rig({ readLayers: SST, ground: null });
+  assert.equal(sky.controller.handleClick(CLICK), null);
+  assert.equal(marker.calls.status.length + sky.calls.status.length, 0);
+  // positive control: armed, a ground click is a species search with the rows beside it
+  const armed = rig({ readLayers: SST });
+  armed.controller.arm();
+  await armed.controller.handleClick(CLICK);
+  assert.equal(armed.calls.near.length, 1);
+  assert.equal(armed.calls.list.at(-1).heading, HEADING);
+});
+
+test('a spot reading replaces a search: the search is aborted and its circle goes; arming again removes the cross and drops late rows', async () => {
+  const sst = deferred();
+  const pending = pendingNear();
+  const { controller, calls, areas } = rig({ speciesNear: pending.speciesNear, readLayers: () => [{ icon: '🌡️', name: 'Sea surface temperature', result: sst.promise }] });
+  controller.arm();
+  void controller.handleClick(CLICK);
+  await until(() => pending.searches.length === 1, 'the GBIF search');
+  const reading = controller.handleClick(CLICK); // not armed any more: a spot reading
+  assert.equal(pending.searches[0].signal.aborted, true, 'the search is aborted');
+  assert.deepEqual(areas.cleared, [areas.drawn[0]], 'its circle is gone');
+  assert.ok(areas.drawn[1].markKm > 0);
+  controller.arm();
+  assert.deepEqual(areas.cleared, [areas.drawn[0], areas.drawn[1]], 'arming removes the cross');
+  sst.resolve(SST_ROW);
+  await reading;
+  assert.deepEqual(calls.setLayers.filter((rows) => rows.some((r) => r.includes('26 °C'))), [], 'the late row does not land on the prompt');
+});
+
+test('a spot reading whose layer list throws says so on the card and logs it', async () => {
+  const logged = await captureConsoleError(async () => {
+    const { controller, calls } = rig({ readLayers: () => { throw new Error('boom'); } });
+    await controller.handleClick(CLICK);
+    assert.deepEqual(calls.status.at(-1).layers, ['⚠ map layers could not be read: boom']);
+  });
+  assert.equal(logged.length, 1);
+  assert.match(String(logged[0][0]), /could not list the map layers/);
+});
+
+test('spotMark: a north–south and an east–west arm through the spot, each end markKm away', () => {
+  const [ns, ew] = spotMark({ lat: 10, lon: 20, markKm: 111.2 });
+  assert.ok(Math.abs(ns[0].lat - 11) < 0.01 && Math.abs(ns[1].lat - 9) < 0.01 && Math.abs(ns[0].lon - 20) < 1e-6);
+  assert.ok(Math.abs(ew[0].lon - ew[1].lon) > 1.9 && Math.abs(ew[0].lat - 10) < 0.01);
+  // the default primitive draws the cross alone for a spot, circle and cross for a search
+  assert.equal(areaOutlinePrimitive({ lat: 10, lon: 20, markKm: 5 }).geometryInstances.length, 2);
+  assert.equal(areaOutlinePrimitive({ lat: 10, lon: 20, radiusKm: 10 }).geometryInstances.length, 3);
 });
