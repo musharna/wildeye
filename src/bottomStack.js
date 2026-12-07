@@ -54,11 +54,19 @@ export function stackAboveChrome({
     ro?.observe(e);
   };
 
+  // Each dodger's own inline left and max-width, read before its first move: an undo restores those, not "". The Compare
+  // panel centers itself with inline left:0 and max-width; cleared, it pinned right and ran 786 px wide on a phone (2026-12-06).
+  const home = new WeakMap();
+  const restore = (e) => {
+    if (!home.has(e)) home.set(e, { left: e.style.left ?? "", maxWidth: e.style.maxWidth ?? "" });
+    const o = home.get(e);
+    e.style.left = o.left;
+    e.style.maxWidth = o.maxWidth;
+  };
   // Move e right of any wall it would sit under at this bottom offset; the vertical span comes from the offset, so no
-  // layout read is needed for it. Clears an earlier move first, so a closed panel gives the bar its centre back.
+  // layout read is needed for it. Undoes an earlier move first, so a closed panel gives the bar its centre back.
   const dodgeWalls = (e, bottom, vh) => {
-    e.style.left = "";
-    e.style.maxWidth = "";
+    restore(e);
     const vw = win?.innerWidth;
     const r = e.getBoundingClientRect?.();
     if (!vh || !vw || !r?.width) return;
@@ -76,10 +84,7 @@ export function stackAboveChrome({
     e.style.maxWidth = `${room}px`;
     // the layout after the move decides: wrapped past maxRows of its centred height, it goes back
     const moved = e.getBoundingClientRect?.();
-    if (moved && moved.height > maxRows * r.height + 1) {
-      e.style.left = "";
-      e.style.maxWidth = "";
-    }
+    if (moved && moved.height > maxRows * r.height + 1) restore(e);
   };
 
   const place = () => {

@@ -342,9 +342,14 @@ async function init() {
       beside: () => [document.getElementById('bio-card')],
       // the open Layers / Species panels: the time bar moves right of them instead of sitting under them
       walls: () => [...document.querySelectorAll('#left-panel-stack > *')], // a collapsed one is a header up top: no overlap
-      dodge: () => [document.getElementById('observed-time')],
+      // and so does the Compare panel: the open Layers panel hid its left picker and date (critic 2026-12-05)
+      dodge: () => [document.getElementById('observed-time'), compareUi.panel],
       topAnchored: () => window.matchMedia(SHORT_VIEWPORT_QUERY).matches,
     });
+    // Compare opening or closing re-places the stack (after compareUi's own listener has shown or hidden the panel): its
+    // ResizeObserver did not reliably see the panel's display change, so the panel stayed under the open Layers panel
+    // unless something else resized later (2026-12-06).
+    compare.subscribe(() => bottomStack.place());
     // Restoration starts only after the complete production registry is sealed.
     dataManager.finalizeRegistrations(LAYER_STATE_REGISTRY);
     if (import.meta.env.DEV) {
