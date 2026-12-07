@@ -337,3 +337,28 @@ test('the walls are watched from install, so a panel opening later re-places the
   stackAboveChrome({ doc, below: () => [rect(500, 820, 400, 62)], items: () => [rect(228, 0, 985, 34)], walls: () => [panel], dodge: () => [] });
   assert.ok(ros[0].seen.includes(panel));
 });
+
+// The Compare panel centres itself with inline left:0 and max-width (compareUi.js). An undone or refused move must give
+// those back: blanked, it pinned to the right edge on a desktop and ran 786 px wide off a phone (2026-12-06).
+test("a dodger's own inline left and max-width come back when it does not move, and after a move is undone", () => {
+  const { doc } = env(844, 390);
+  const panelOnPhone = rect(16, 70, 358, 760); // full width: no room, so no move
+  const cmp = wrapBar(8, 786, 40);
+  cmp.style.left = '0px';
+  cmp.style.maxWidth = 'calc(100vw - 16px)';
+  stackAboveChrome({ doc, below: () => [rect(20, 780, 350, 50)], items: () => [cmp], walls: () => [panelOnPhone], dodge: () => [cmp] });
+  assert.equal(cmp.style.left, '0px');
+  assert.equal(cmp.style.maxWidth, 'calc(100vw - 16px)');
+  // desktop: moved beside the open panel, then the panel collapses and the panel's own centring comes back
+  const desk = env(900, 1440);
+  const panel = rect(52, 230, 320, 640);
+  const bar = wrapBar(327, 786, 40);
+  bar.style.left = '0px';
+  bar.style.maxWidth = 'calc(100vw - 16px)';
+  const stack = stackAboveChrome({ doc: desk.doc, below: () => [rect(500, 820, 400, 62)], items: () => [bar], walls: () => [panel], dodge: () => [bar] });
+  assert.equal(bar.style.left, '380px', 'moved: 52 + 320 + 8');
+  panel.getBoundingClientRect = () => ({ left: 52, right: 372, top: 230, bottom: 270, width: 320, height: 40 });
+  stack.place();
+  assert.equal(bar.style.left, '0px');
+  assert.equal(bar.style.maxWidth, 'calc(100vw - 16px)');
+});

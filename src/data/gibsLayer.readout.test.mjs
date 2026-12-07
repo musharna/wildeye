@@ -46,6 +46,7 @@ test('a class layer reads its NASA label', async () => {
   assert.equal(r.status, 'class');
   assert.equal(r.text, 'Evergreen Broadleaf Forests');
   assert.equal(r.date, '2024-01-01');
+  assert.equal(r.dateLabel, '2024', 'a yearly layer names its year for the card');
 });
 
 test('a transparent pixel is no data on that date, not a value', async () => {

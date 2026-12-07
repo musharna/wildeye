@@ -19,7 +19,7 @@ function fakeElement() {
   };
 }
 
-const PANEL_IDS = ['species-search', 'species-suggestions', 'species-status', 'species-chosen', 'species-chosen-name', 'species-chosen-note', 'species-toggle', 'species-legend', 'species-datasets', 'species-datasets-heading', 'species-datasets-status', 'species-datasets-content', 'species-years', 'species-radius', 'species-what-lives-here', 'species-body', 'species-more'];
+const PANEL_IDS = ['species-search', 'species-suggestions', 'species-status', 'species-chosen', 'species-chosen-name', 'species-chosen-note', 'species-chosen-latin', 'species-header-legend', 'species-toggle', 'species-legend', 'species-datasets', 'species-datasets-heading', 'species-datasets-status', 'species-datasets-content', 'species-years', 'species-radius', 'species-what-lives-here', 'species-body', 'species-more'];
 const INAT_RG = '50c9509d-22c7-4a22-a47d-8c48425ef4a7';
 const OTHER_DATASET = '6ac3f774-d9fb-4796-b3e9-92bf6c81c084';
 const settle = async (turns = 20) => { for (let i = 0; i < turns; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
@@ -902,7 +902,7 @@ test('SPECIES panel markup, CSS, startup wiring and credits are in place', () =>
   // Modeled range (spec 2026-09-30-modeled-range-design.md): its row follows the action, outside the chosen block. Inside it, it cost the
   // chosen row 34 px, and at 667x375 the body's whole view is 121.5 px: What lives here fell below the fold (qa-species panel-fold, 09-30).
   // Recording effort (spec 2026-09-30-effort-layer-design.md) follows the modeled row, for the same reason.
-  assert.match(panelHtml, /<div id="species-chosen"[^>]*>\s*<span id="species-chosen-name"[^>]*><\/span>\s*<button [^>]*id="species-toggle"[^>]*>Map off<\/button>\s*<span id="species-chosen-note" class="species-chosen-note" hidden><\/span>\s*<\/div>\s*<button [^>]*id="species-what-lives-here"[^>]*>What lives here<\/button>\s*<div id="species-modeled"[^>]*>\s*<button [^>]*id="species-modeled-toggle"[^>]*>Modeled range off<\/button>\s*<span id="species-modeled-note"[^>]*><\/span>\s*<\/div>\s*<div id="species-effort"[^>]*>\s*<button [^>]*id="species-effort-toggle"[^>]*>Recording effort off<\/button>\s*<span id="species-effort-note"[^>]*><\/span>\s*<\/div>\s*<div class="species-chip-group">\s*<span id="species-years-label"/);
+  assert.match(panelHtml, /<div id="species-chosen"[^>]*>\s*<span id="species-chosen-name"[^>]*><\/span>\s*<button [^>]*id="species-toggle"[^>]*>Map off<\/button>\s*<i id="species-chosen-latin" class="species-chosen-latin" hidden><\/i>\s*<span id="species-chosen-note" class="species-chosen-note" hidden><\/span>\s*<\/div>\s*<button [^>]*id="species-what-lives-here"[^>]*>What lives here<\/button>\s*<div id="species-modeled"[^>]*>\s*<button [^>]*id="species-modeled-toggle"[^>]*>Modeled range off<\/button>\s*<span id="species-modeled-note"[^>]*><\/span>\s*<\/div>\s*<div id="species-effort"[^>]*>\s*<button [^>]*id="species-effort-toggle"[^>]*>Recording effort off<\/button>\s*<span id="species-effort-note"[^>]*><\/span>\s*<\/div>\s*<div class="species-chip-group">\s*<span id="species-years-label"/);
   // Brief B fix round 1: on a phone-width window an open SPECIES panel is the only panel the left stack shows (an accordion), so its body has
   // the view the collapsed DATA LAYERS and SCENES pills took (116 px at 375x667).
   assert.match(css, /@media \(max-width: 720px\) \{[^@]*#left-panel-stack:has\(> \[data-panel-id\]:not\(\.collapsed\)\) > \[data-panel-id\]\.collapsed \{ display: none !important; \}/);
@@ -1017,4 +1017,42 @@ test('the panel says when the globe is next: a species mapped, or WHAT LIVES HER
   const missing = panelRig({ match: async () => ({ key: null, matchType: 'NONE' }), onShowGlobe: () => none.push(1) });
   assert.equal(await missing.panel.choose({ gbifKey: null, scientificName: 'Nonexistus fakeus', commonName: null, rank: 'species' }), false);
   assert.deepEqual(none, []);
+});
+
+// critic 2026-12-05: a chosen species showed its common name only, and on a phone, where mapping folds the panel, its legend went
+// with the panel. The scientific name shows under a common name; the folded header carries the record-count classes while mapped.
+test('a chosen species shows its scientific name under the common one, from the suggestion, a picked row or a lookup', async () => {
+  const searched = panelRig();
+  await searched.panel.choose({ gbifKey: 5133088, scientificName: 'Danaus plexippus', commonName: 'Monarch', rank: 'species' });
+  assert.equal(searched.els['species-chosen-latin'].textContent, 'Danaus plexippus');
+  assert.equal(searched.els['species-chosen-latin'].hidden, false);
+  assert.equal(searched.calls.speciesName.length, 0, 'the suggestion carried it: no lookup');
+  const picked = panelRig();
+  await picked.panel.chooseTaxon({ taxonKey: 5232437, name: 'Canada Goose', scientificName: 'Branta canadensis' });
+  assert.equal(picked.els['species-chosen-latin'].textContent, 'Branta canadensis');
+  const looked = panelRig({ speciesName: async (key) => ({ key, scientificName: 'Acer rubrum', commonName: 'Red Maple' }) });
+  await looked.panel.chooseTaxon({ taxonKey: 3189846, name: 'Red Maple' });
+  await settle();
+  assert.equal(looked.els['species-chosen-latin'].textContent, 'Acer rubrum', 'looked up when the choice came without one');
+  // positive control: a name that is itself scientific shows no second line
+  const bare = panelRig();
+  await bare.panel.chooseTaxon({ taxonKey: 1, name: 'Danaus plexippus', scientificName: 'Danaus plexippus' });
+  assert.equal(bare.els['species-chosen-latin'].hidden, true);
+});
+
+test('the folded header carries the record-count classes while a species is mapped, small and labelled', async () => {
+  const { panel, els } = panelRig();
+  const head = els['species-header-legend'];
+  assert.equal(head.hidden, true, 'nothing mapped');
+  const list = head.children[0];
+  assert.equal(head.children.length, 1, 'no caption in the header');
+  assert.equal(list.attrs['aria-label'], 'Records per circle');
+  assert.deepEqual(list.children.map((li) => li.children[0].style.width), SPECIES_MAP_LEGEND.classes.map((c) => `${Math.max(4, Math.round(c.widthPx / 2))}px`));
+  await panel.choose({ gbifKey: 5133088, scientificName: 'Danaus plexippus', commonName: 'Monarch', rank: 'species' });
+  assert.equal(head.hidden, false, 'mapped');
+  els['species-toggle'].listeners.click();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(head.hidden, true, 'map off again');
+  const css = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
+  assert.match(css, /#species-panel:not\(\.collapsed\) \.species-header-legend \{ display: none; \}|#species-panel:not\(\.collapsed\) \.species-header-legend[^{]*\{ display: none; \}/, 'shown only while folded');
 });

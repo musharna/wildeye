@@ -64,6 +64,7 @@ const time = {
 };
 const error = { oisst: null, 'chlor-a': null, ndvi: null };
 const loading = { oisst: null, 'chlor-a': null, ndvi: null };
+const label = { oisst: undefined, 'chlor-a': undefined, ndvi: undefined };
 function setup(extra = {}) {
   const mgr = new DataLayerManager({});
   for (const { id } of DRAPES)
@@ -80,7 +81,7 @@ function setup(extra = {}) {
         return true;
       },
       getStats() {
-        return { count: 1, lastUpdate: null, time: time[id], error: error[id], loadingTime: loading[id] };
+        return { count: 1, lastUpdate: null, time: time[id], error: error[id], loadingTime: loading[id], ...(label[id] ? { timeLabel: label[id] } : {}) };
       },
     });
   const ids = DRAPES.map((d) => d.id);
@@ -344,4 +345,19 @@ test('dragging the divider follows the pointer even where pointer capture is una
   doc.handlers.pointerup?.({});
   assert.equal(doc.handlers.pointermove, undefined); // the drag let go of the document
   assert.equal(compare.getState().position, 0.5);
+});
+
+// critic 2026-12-05: a yearly GIBS layer read "2024-01-01" beside Esri land cover's "2025"; a layer that names its date
+// (stats.timeLabel) is shown by that name, also while its next frame loads. Positive control: no name, the day.
+test('a side whose layer names its date (timeLabel) shows that name; others show the day', async () => {
+  const { compare, ui } = setup();
+  label['chlor-a'] = '2026';
+  try {
+    await compare.set('oisst', 'chlor-a');
+    assert.equal(byClass(ui.panel, 'cmp-right-date').textContent, '2026');
+    assert.equal(byClass(ui.panel, 'cmp-left-date').textContent, '2026-09-20');
+    loading['chlor-a'] = '2027-01-01';
+    ui.render();
+    assert.equal(byClass(ui.panel, 'cmp-right-date').textContent, '2026 → loading 2027-01-01');
+  } finally { label['chlor-a'] = undefined; loading['chlor-a'] = null; }
 });

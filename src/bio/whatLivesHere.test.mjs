@@ -186,8 +186,12 @@ test('a ground click sends exactly one GBIF search at the clicked point and list
   assert.equal(list.footer, 'Occurrence data: GBIF.org, CC0 and CC BY records only');
   assert.deepEqual(list.entries, [{ key: 5232437, count: 5, scientificName: 'Branta canadensis', commonName: 'Canada Goose', error: undefined }]);
   assert.deepEqual(list.datasets, [{ key: INAT_RG, count: 5, title: 'iNaturalist Research-grade Observations', doi: '10.15468/ab3s5x', error: undefined }], 'R-7u: the top datasets, looked up');
-  list.onRow({ key: 5232437, primary: 'Canada Goose' });
-  assert.deepEqual(calls.picked, [{ taxonKey: 5232437, name: 'Canada Goose' }]);
+  list.onRow({ key: 5232437, primary: 'Canada Goose', secondary: 'Branta canadensis' });
+  assert.deepEqual(calls.picked, [{ taxonKey: 5232437, name: 'Canada Goose', scientificName: 'Branta canadensis' }]);
+  // review #216: no common name, so the primary name is the scientific one and is passed (no second lookup); a failed lookup's is not
+  list.onRow({ key: 9, primary: 'Ursus arctos', secondary: '' });
+  list.onRow({ key: 10, primary: 'GBIF taxon 10', secondary: '', note: 'name lookup failed: HTTP 503' });
+  assert.deepEqual(calls.picked.slice(1), [{ taxonKey: 9, name: 'Ursus arctos', scientificName: 'Ursus arctos' }, { taxonKey: 10, name: 'GBIF taxon 10', scientificName: null }]);
   assert.equal(controller.handleClick(CLICK), null, 'one query per arming');
   assert.equal(calls.near.length, 1);
 });
@@ -469,7 +473,8 @@ test('a click where the circle cannot be a polygon lists species via geoDistance
     assert.match(sent.searchParams.get('geoDistance') ?? '', new RegExp(`,${radiusKm}km$`), where);
     const list = r.calls.list.at(-1);
     assert.ok(list, `${where}: the list shows`);
-    assert.equal(list.footerNote, "gbif.org can't show this area as a circle", where);
+    // the fixture's one dataset holds every record, so the lean note follows the circle note
+    assert.equal(list.footerNote.split(' · ')[0], "gbif.org can't show this area as a circle", where);
     assert.equal(list.footer, 'Occurrence data: GBIF.org, CC0 and CC BY records, all locations', where);
     const link = new URL(list.footerHref);
     assert.equal(link.origin + link.pathname, 'https://www.gbif.org/occurrence/search', where);
@@ -478,7 +483,7 @@ test('a click where the circle cannot be a polygon lists species via geoDistance
   const ordinary = rig();
   ordinary.controller.arm();
   await ordinary.controller.handleClick(CLICK);
-  assert.equal(ordinary.calls.list[0].footerNote ?? null, null, 'positive control: an ordinary point has no note');
+  assert.doesNotMatch(ordinary.calls.list[0].footerNote ?? '', /circle/, 'positive control: an ordinary point has no circle note');
   assert.match(new URL(ordinary.calls.list[0].footerHref).searchParams.get('geometry') ?? '', /^POLYGON/, 'positive control: and the circle link');
 });
 
@@ -937,4 +942,28 @@ test('review #211: not armed, a click another layer claims (a bird radar\'s drap
   const free = rig({ readLayers: SST, groundClaimed: () => false });
   await free.controller.handleClick(CLICK);
   assert.equal(free.calls.status[0].heading, SPOT_HEADING);
+});
+
+test('a yearly layer\'s row names its year (dateLabel); a day stays a day', () => {
+  assert.equal(layerRowText({ ...LC_ROW, dateLabel: '2024' }), '🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024');
+  assert.equal(layerRowText({ ...LC_ROW, status: 'nodata', dateLabel: '2024' }), '🗺️ Land cover: no data here in 2024');
+  assert.equal(layerRowText({ ...LC_ROW, status: 'nodata' }), '🗺️ Land cover: no data here on 2024-01-01');
+  assert.equal(layerRowText(LC_ROW), '🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024-01-01');
+});
+
+// critic 2026-12-05: a list 98% from eBird gave no hint that it ranks what birders log. One dataset holding half or more of the
+// records is named with its share; a mixed list says nothing.
+test('datasetLean names a dataset holding at least half the records, and says nothing of a mixed list', async () => {
+  const { datasetLean, LEAN_SHARE } = await import('./whatLivesHere.js');
+  assert.equal(LEAN_SHARE, 0.5);
+  const ebird = { total: 1000, datasets: [{ key: 'a', count: 30 }, { key: 'b', count: 970 }] };
+  assert.equal(datasetLean(ebird, [{ title: 'iNat' }, { title: 'EOD – eBird Observation Dataset' }]), '97% of these records are from EOD – eBird Observation Dataset, so the list leans toward what it records');
+  assert.equal(datasetLean({ total: 10, datasets: [{ key: 'a', count: 5 }] }, [{ title: null }]), '50% of these records are from one dataset, so the list leans toward what it records', 'at the bound, untitled');
+  assert.equal(datasetLean({ total: 10, datasets: [{ key: 'a', count: 4 }, { key: 'b', count: 4 }] }, []), null, 'positive control: mixed');
+  assert.equal(datasetLean({ total: 0, datasets: [] }, []), null);
+  // through the card: the default rig's one dataset holds all 5 records
+  const r = rig();
+  r.controller.arm();
+  await r.controller.handleClick(CLICK);
+  assert.match(r.calls.list[0].footerNote, /^100% of these records are from iNaturalist/);
 });
