@@ -198,6 +198,8 @@ export function createMalariaLayer({
       if (_viewer) apply();
       return true;
     },
+    /** Yearly: the time bar names a year, not an hour (observedTime.js labelUnit). */
+    timeUnit: "year",
     /** Shared observed-time hook: 2000-01-01 to 2025-12-31, the years the release estimates. */
     getObservedExtent() {
       return { startMs: Date.UTC(YEARS[0], 0, 1), endMs: Date.UTC(YEARS[YEARS.length - 1], 11, 31, 23, 59, 59, 999) };
