@@ -155,6 +155,12 @@ export function createObservedTime(opts = {}) {
         notify();
       };
     },
+    /** One layer's declared span resolved to `{start, end}` (hour ms), or null when it declared none. */
+    layerSpan(id) {
+      if (!extents.has(id)) return null;
+      const r = resolve(extents.get(id));
+      return Number.isFinite(r.start) && Number.isFinite(r.end) ? r : null;
+    },
     /** What each active layer declared, for the bar's coverage read and for tests. */
     extents() {
       return new Map(extents);
@@ -319,6 +325,17 @@ export function describeObservedTime(iso, unit = "hour") {
   return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
 }
 
+/**
+ * A layer row's time once the bar is scrubbed: "showing <time>" inside the layer's own span, else the edge it stops at. The bar
+ * spans every layer on, so its instant can be past one layer's data (review #218: forest loss read "showing 2026"). Null at Live.
+ */
+export function rowTimeText(ms, span, unit) {
+  if (ms === null || ms === undefined) return null;
+  if (span && ms > span.end) return `newest is ${describeObservedTime(isoHour(span.end), unit)}`;
+  if (span && ms < span.start) return `none before ${describeObservedTime(isoHour(span.start), unit)}`;
+  return `showing ${describeObservedTime(isoHour(ms), unit)}`;
+}
+
 const UNITS = ["hour", "day", "year"];
 /** The finest time unit of the layers on (a layer's `timeUnit`, a string or a function; none = "hour"). */
 export function labelUnit(layers, isEnabled) {
@@ -375,10 +392,15 @@ export function installObservedTimeUi(
   };
   const render = () => {
     syncDomain();
-    // Live is said once, by the pressed Live button; the label names only a past instant (it read "Live Live",
-    // critic 2026-12-05).
+    // Live is said once, by the pressed Live button, so the label never says "Live" (it read "Live Live", critic 2026-12-05);
+    // at Live it names the newest instant the bar reaches, since a bar with no time on it at Live left the present unnamed
+    // (critic 2026-12-05).
     const atLive = store.get() === null;
-    label.textContent = atLive ? "" : describeObservedTime(store.get(), labelUnit(samplers, (id) => dataManager.isEnabled(id)));
+    const labelIn = labelUnit(samplers, (id) => dataManager.isEnabled(id));
+    const newest = store.domain()?.end;
+    label.textContent = atLive
+      ? (newest == null ? "" : describeObservedTime(isoHour(newest), labelIn))
+      : describeObservedTime(store.get(), labelIn);
     live.setAttribute("aria-pressed", String(atLive));
     live.title = atLive ? "Showing live data" : "Return to live data";
     play.textContent = store.isPlaying() ? "❚❚" : "▶";
