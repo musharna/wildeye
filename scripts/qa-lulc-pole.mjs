@@ -5,7 +5,8 @@
  * The classes stop at 80° S, beside transparent pixels; filtered, the edge drew a grey ring. Looking straight down on the pole with
  * only the land cover on, the share of points on the 80° S circle with a grey pixel (luminance 90-215, channel spread under 30, so
  * not sea) within 2 px, against the same share on the 78.5° S circle (the control: the measure reads no ring where there is none).
- * --shot <png> saves the screenshot. One JSON line; exits 1 on failure.
+ * --shot <png> saves the screenshot; --slow-lulc <ms> delays each land-cover tile (the cold-cache case). One JSON line; exits 1
+ * on failure.
  */
 import puppeteer from 'puppeteer';
 import { bootSettled } from './bootSettled.mjs';
@@ -21,6 +22,12 @@ const browser = await puppeteer.launch({ headless: 'new', protocolTimeout: 60000
 let ok = false;
 try {
   const page = await browser.newPage();
+  // --slow-lulc MS holds each land-cover tile response back MS ms: the cold-cache case the 60-frame wait below is for
+  const SLOW = process.argv.includes('--slow-lulc') ? Number(process.argv[process.argv.indexOf('--slow-lulc') + 1]) : 0;
+  if (SLOW > 0) {
+    await page.setRequestInterception(true);
+    page.on('request', (r) => (/Sentinel2_10m_LandCover/.test(r.url()) ? setTimeout(() => r.continue(), SLOW) : r.continue()));
+  }
   // canvas px are screenshot px only at scale 1 (review #217)
   await page.setViewport({ width: 1000, height: 800, deviceScaleFactor: 1 });
   const url = new URL(SITE);
@@ -30,7 +37,13 @@ try {
   await bootSettled(page);
   await page.evaluate(() => window.__godsEyeView.dataManager.setEnabled('esri-lulc', true, { origin: 'user' }));
   await page.waitForFunction(() => window.__godsEyeView.drapeStack().some((e) => e.id === 'esri-lulc' && e.onGlobe), { timeout: 120000 });
-  await page.waitForFunction(() => window.__godsEyeView.viewer.scene.globe.tilesLoaded, { timeout: 180000 });
+  // tilesLoaded held over 60 frames, not its first true: on a cold cache it was true while land-cover tiles were still decoding,
+  // and the 78.5° S control read the base imagery's grey ice (0.067 on the first run after each deploy, 0.006 warm)
+  await page.waitForFunction(() => {
+    const g = window.__godsEyeView.viewer.scene.globe;
+    window.__loadedRun = g.tilesLoaded ? (window.__loadedRun || 0) + 1 : 0;
+    return window.__loadedRun >= 60;
+  }, { timeout: 300000, polling: 'raf' });
   // window points round a latitude circle, every 2° of longitude
   const circles = await page.evaluate(() => {
     const v = window.__godsEyeView.viewer;
