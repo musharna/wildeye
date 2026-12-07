@@ -938,3 +938,10 @@ test('review #211: not armed, a click another layer claims (a bird radar\'s drap
   await free.controller.handleClick(CLICK);
   assert.equal(free.calls.status[0].heading, SPOT_HEADING);
 });
+
+test('a yearly layer\'s row names its year (dateLabel); a day stays a day', () => {
+  assert.equal(layerRowText({ ...LC_ROW, dateLabel: '2024' }), '🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024');
+  assert.equal(layerRowText({ ...LC_ROW, status: 'nodata', dateLabel: '2024' }), '🗺️ Land cover: no data here in 2024');
+  assert.equal(layerRowText({ ...LC_ROW, status: 'nodata' }), '🗺️ Land cover: no data here on 2024-01-01');
+  assert.equal(layerRowText(LC_ROW), '🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024-01-01');
+});

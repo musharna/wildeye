@@ -98,10 +98,11 @@ export function areaOutlinePrimitive({ lat, lon, radiusKm, markKm = null }) {
 export function layerRowText(row) {
   if (row.status === 'off') return `${row.icon} ${row.name}: turned off before it was read`;
   const head = `${row.icon} ${row.name}: `;
+  const date = row.dateLabel ?? row.date; // a yearly layer's row is named by its year (gibsLayer dateLabel)
   switch (row.status) {
     case 'value':
-    case 'class': return `${head}${row.text} · data of ${row.date}`;
-    case 'nodata': return `${head}no data here on ${row.date}`;
+    case 'class': return `${head}${row.text} · data of ${date}`;
+    case 'nodata': return `${head}no data here ${/^\d{4}$/.test(String(date)) ? 'in' : 'on'} ${date}`;
     case 'gap': return row.observed ? `${head}no data at or before ${String(row.observed).slice(0, 10)}` : `${head}no date served yet`;
     case 'viewonly': return `${head}view only (no values)`;
     case 'outside': return `${head}outside the map`;

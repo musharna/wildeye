@@ -35,6 +35,12 @@ const hiddenClasses = (entry) => (entry.classes || []).filter((c) => c.hidden);
 // a layer whose legend reads colour as value: classes or a ramp (gibs.json); night lights has neither
 export const valueMap = (entry) => Boolean(entry?.classes?.length || entry?.ramp);
 /**
+ * A yearly product (every GIBS time interval steps by years, e.g. land cover's "2001-01-01/2024-01-01/P1Y") is named by
+ * its year: its GIBS date is the year's January 1, which read as a day beside Esri land cover's "2025" (critic 2026-12-05).
+ */
+export const yearly = (entry) => Boolean(entry?.times?.length) && entry.times.every((t) => /\/P\d+Y$/.test(t));
+export const dateLabel = (entry, date) => (date && yearly(entry) ? String(date).slice(0, 4) : date);
+/**
  * The one colour Cesium keys out (ImageryLayer.colorToAlpha takes one): a class gibs.json marks hidden (LAYERS
  * "hide" in pipeline/gibs.py, e.g. OPERA's "No Disturbance", 90-99% of a tile), else black when it is only ever no
  * data. A hidden class takes the key, so its layer's own no data must be transparent in the tile: OPERA's is (the
@@ -356,9 +362,11 @@ export function createGibsLayer({
         shown = pixel.timeActual;
       }
       const v = decodePixel(_entry, pixel.rgba);
-      if (v.kind === "nodata") return row("nodata", { date: shown });
+      // a yearly layer's row also carries its year (dateLabel), for the card; a dated one stays as it was
+      const label = dateLabel(_entry, shown) !== shown ? { dateLabel: dateLabel(_entry, shown) } : {};
+      if (v.kind === "nodata") return row("nodata", { date: shown, ...label });
       if (v.kind === "unknown") return row("error", { date: shown, error: `unknown colour ${v.rgb.join(",")}` });
-      return row(v.kind, { date: shown, text: v.kind === "class" ? v.label : v.text });
+      return row(v.kind, { date: shown, ...label, text: v.kind === "class" ? v.label : v.text });
     },
     getStats() {
       return {
@@ -366,6 +374,7 @@ export function createGibsLayer({
         lastUpdate: _lastUpdate,
         error: _lastError,
         time: _shownDate,
+        timeLabel: dateLabel(_entry, _shownDate),
         latest: _entry ? latestDate(_entry.times) : null,
         observed: _observed,
       };

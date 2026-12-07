@@ -8,13 +8,16 @@ const BTN =
 const day = (t) => String(t).slice(0, 10);
 // A drape keeps drawing its old frame while the next one downloads, so the label names both.
 // (`loadingTime`, not `loading`: the manager owns stats.loading as its own enable/disable flag.)
+// A layer that names its own date (stats.timeLabel: a yearly GIBS layer's year) is shown by that name, so both sides
+// read alike ("2024" beside Esri's "2025", not "2024-01-01").
+const shownOf = (stats) => stats.timeLabel ?? day(stats.time);
 const dateOf = (stats) =>
   stats?.error
     ? `⚠ ${stats.error}`
     : stats?.loadingTime && stats.loadingTime !== stats.time
-      ? `${stats.time ? day(stats.time) : 'no date'} → loading ${day(stats.loadingTime)}`
+      ? `${stats.time ? shownOf(stats) : 'no date'} → loading ${day(stats.loadingTime)}`
       : stats?.time
-        ? day(stats.time)
+        ? shownOf(stats)
         : 'no date';
 
 /**
