@@ -46,11 +46,12 @@ export function setDrapeSplit(imageryLayers, id, direction) {
   else _split.delete(id);
   return restackDrapes(imageryLayers);
 }
-/** What the globe is drawing, per stacked drape: the split read off the live ImageryLayer. */
+/** What the globe is drawing, per stacked drape: the split and opacity read off the live ImageryLayer. */
 export function drapeStackState(imageryLayers) {
   return [..._stack.entries()].map(([id, e]) => ({
     id,
     splitDirection: e.layer.splitDirection ?? 0,
+    alpha: e.layer.alpha ?? 1,
     onGlobe: Boolean(imageryLayers.contains?.(e.layer)),
   }));
 }
@@ -179,7 +180,10 @@ export function pickProduct(manifest, id) {
   return list.find((p) => p && p.id === id) || null;
 }
 
-export function createRasterDrapeLayer({ id, name, icon, source, alpha = 0.6, updateInterval = 3600000, zrank = 50,
+// Every product here is a ramp or a class map: the colour is the datum, so it is drawn opaque where it has data (each PNG is
+// alpha 0 where it has none). Drawn at 0.5 over the dark-blue ocean, sea surface temperature's 26 °C orange read as olive
+// and matched nothing in its legend (critic 2026-12-05). No alpha option, so a translucent value layer cannot come back.
+export function createRasterDrapeLayer({ id, name, icon, source, updateInterval = 3600000, zrank = 50,
   // test seams: node has no WebGL, so tests substitute the provider/layer constructors
   providerFor = (url, rectangle) => Cesium.SingleTileImageryProvider.fromUrl(url, { rectangle }),
   imageryLayerFor = (provider, opts) => new Cesium.ImageryLayer(provider, opts),
@@ -223,7 +227,7 @@ export function createRasterDrapeLayer({ id, name, icon, source, alpha = 0.6, up
         if (gen === _gen) _loading = null; // a newer fetch owns the field once it has started
       }
       if (gen !== _gen || !_viewer) return false;
-      const il = imageryLayerFor(provider, { alpha });
+      const il = imageryLayerFor(provider, { alpha: 1 });
       il.show = _enabled;
       if (_layer) { _viewer.imageryLayers.remove(_layer, true); _stack.delete(id); }
       _stack.set(id, { layer: il, zrank: Number.isFinite(entry.zrank) ? entry.zrank : zrank });
@@ -355,47 +359,47 @@ export function createRasterDrapeLayer({ id, name, icon, source, alpha = 0.6, up
 }
 
 export const crwBleachingLayer = createRasterDrapeLayer({
-  id: 'crw-bleaching', name: 'Coral bleaching alert (legacy 0–4 scale)', icon: '🪸', source: 'NOAA Coral Reef Watch', alpha: 0.7, zrank: 90,
+  id: 'crw-bleaching', name: 'Coral bleaching alert (legacy 0–4 scale)', icon: '🪸', source: 'NOAA Coral Reef Watch', zrank: 90,
 });
 export const oisstLayer = createRasterDrapeLayer({
-  id: 'oisst', name: 'Sea surface temperature', icon: '🌡️', source: 'NOAA OISST v2.1', alpha: 0.5, zrank: 10,
+  id: 'oisst', name: 'Sea surface temperature', icon: '🌡️', source: 'NOAA OISST v2.1', zrank: 10,
   readout: true,
 });
 export const chlorALayer = createRasterDrapeLayer({
-  id: 'chlor-a', name: 'Chlorophyll-a / algal blooms', icon: '🦠', source: 'Copernicus-GlobColour', alpha: 0.6, zrank: 20,
+  id: 'chlor-a', name: 'Chlorophyll-a / algal blooms', icon: '🦠', source: 'Copernicus-GlobColour', zrank: 20,
   readout: true,
 });
 export const crwDhwLayer = createRasterDrapeLayer({
-  id: 'crw-dhw', name: 'Coral heat stress: degree heating weeks', icon: '🪸', source: 'NOAA Coral Reef Watch', alpha: 0.65, zrank: 30,
+  id: 'crw-dhw', name: 'Coral heat stress: degree heating weeks', icon: '🪸', source: 'NOAA Coral Reef Watch', zrank: 30,
   readout: true,
 });
 export const crwHotspotLayer = createRasterDrapeLayer({
-  id: 'crw-hotspot', name: 'Coral heat stress: HotSpot', icon: '🔥', source: 'NOAA Coral Reef Watch', alpha: 0.65, zrank: 40,
+  id: 'crw-hotspot', name: 'Coral heat stress: HotSpot', icon: '🔥', source: 'NOAA Coral Reef Watch', zrank: 40,
   readout: true,
 });
 export const crwSeaIceLayer = createRasterDrapeLayer({
-  id: 'crw-seaice', name: 'Sea ice fraction', icon: '🧊', source: 'NOAA Coral Reef Watch', alpha: 0.7, zrank: 25,
+  id: 'crw-seaice', name: 'Sea ice fraction', icon: '🧊', source: 'NOAA Coral Reef Watch', zrank: 25,
   readout: true,
 });
 export const ndviLayer = createRasterDrapeLayer({
-  id: 'ndvi', name: 'Vegetation greenness (NDVI)', icon: '🌿', source: 'NOAA NDVI CDR via NCEI', alpha: 0.7, zrank: 15,
+  id: 'ndvi', name: 'Vegetation greenness (NDVI)', icon: '🌿', source: 'NOAA NDVI CDR via NCEI', zrank: 15,
   readout: true,
 });
 export const soilMoistureLayer = createRasterDrapeLayer({
-  id: 'soil-moisture', name: 'Soil moisture anomaly', icon: '💧', source: 'Copernicus GDO (JRC)', alpha: 0.7, zrank: 17,
+  id: 'soil-moisture', name: 'Soil moisture anomaly', icon: '💧', source: 'Copernicus GDO (JRC)', zrank: 17,
   readout: true,
 });
 export const mhwLayer = createRasterDrapeLayer({
-  id: 'mhw', name: 'Marine heatwaves', icon: '🌊', source: 'NOAA Coral Reef Watch', alpha: 0.7, zrank: 35,
+  id: 'mhw', name: 'Marine heatwaves', icon: '🌊', source: 'NOAA Coral Reef Watch', zrank: 35,
   readout: true,
 });
 export const cmemsO2Layer = createRasterDrapeLayer({
-  id: 'cmems-o2', name: 'Surface dissolved oxygen', icon: '🫧', source: 'E.U. Copernicus Marine Service', alpha: 0.6, zrank: 12,
+  id: 'cmems-o2', name: 'Surface dissolved oxygen', icon: '🫧', source: 'E.U. Copernicus Marine Service', zrank: 12,
 });
 export const cmemsPhLayer = createRasterDrapeLayer({
-  id: 'cmems-ph', name: 'Surface ocean pH', icon: '🧪', source: 'E.U. Copernicus Marine Service', alpha: 0.6, zrank: 13,
+  id: 'cmems-ph', name: 'Surface ocean pH', icon: '🧪', source: 'E.U. Copernicus Marine Service', zrank: 13,
 });
 export const cmemsZoocLayer = createRasterDrapeLayer({
-  id: 'cmems-zooc', name: 'Surface zooplankton carbon (model)', icon: '🦐', source: 'E.U. Copernicus Marine Service', alpha: 0.6, zrank: 14,
+  id: 'cmems-zooc', name: 'Surface zooplankton carbon (model)', icon: '🦐', source: 'E.U. Copernicus Marine Service', zrank: 14,
   readout: true,
 });

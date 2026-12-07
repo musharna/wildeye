@@ -102,7 +102,8 @@ export function createMalariaLayer({
   icon = "🦟",
   fetchImpl = (u) => fetch(u),
   providerFor = (options) => new Cesium.WebMapServiceImageryProvider(options),
-  imageryLayerFor = (provider) => new Cesium.ImageryLayer(provider, { alpha: 0.75 }),
+  // the colour is the rate, read against the legend: opaque where MAP estimates (its masked style is clear elsewhere)
+  imageryLayerFor = (provider) => new Cesium.ImageryLayer(provider, { alpha: 1 }),
   stack = setStackedImagery,
   zrank = 27,
 } = {}) {

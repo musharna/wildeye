@@ -32,6 +32,8 @@ function blackIsNoData(entry) {
 }
 
 const hiddenClasses = (entry) => (entry.classes || []).filter((c) => c.hidden);
+// a layer whose legend reads colour as value: classes or a ramp (gibs.json); night lights has neither
+export const valueMap = (entry) => Boolean(entry?.classes?.length || entry?.ramp);
 /**
  * The one colour Cesium keys out (ImageryLayer.colorToAlpha takes one): a class gibs.json marks hidden (LAYERS
  * "hide" in pipeline/gibs.py, e.g. OPERA's "No Disturbance", 90-99% of a tile), else black when it is only ever no
@@ -199,11 +201,12 @@ export function createGibsLayer({
         console.error(`[Data:${id}] GIBS tiles failing`, { date, error });
       }
     });
-    // In a class map the colour is the datum, so it is drawn opaque to match its legend swatch; only a
-    // continuous overlay may let the basemap through.
+    // In a class map or a ramp the colour is the datum, so it is drawn opaque to match its legend (GIBS draws no data
+    // clear); only a picture with no legend (night lights) may let the basemap through (critic 2026-12-05: a translucent
+    // ramp over the ocean read as colours its legend does not have).
     const key = keyColour(_entry);
     _imagery = imageryLayerFor(provider, {
-      alpha: _entry.classes?.length ? 1 : alpha,
+      alpha: valueMap(_entry) ? 1 : alpha,
       ...(key ? { colorToAlpha: key, colorToAlphaThreshold: BLACK_THRESHOLD } : {}),
       // A hidden class borders every drawn pixel; a filtered blend of the two is neither colour, so it escapes the
       // key and draws dark halos and specks (OPERA, local build 2026-10-24). Nearest-pixel keeps each class whole.
