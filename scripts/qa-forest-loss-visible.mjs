@@ -5,7 +5,11 @@
  * Run: heavy-run node scripts/qa-forest-loss-visible.mjs [--url https://musharna.github.io/wildeye/]
  * 1. At the opening view, the share of globe pixels that change when forest loss turns on is at least MIN_CHANGED.
  *    Positive control: two screenshots with it off differ by under a tenth of that (the scene is still).
- * 2. A real click on the bar's back button with forest loss alone on: the label is a bare year.
+ * 2. At Live the bar's label is the newest year (it was empty) and the row gives its age (positive control for 4).
+ * 3. A real click on the bar's back button with forest loss alone on: the bar leaves Live and its label is a bare year.
+ * 4. The row then says "showing <that year>", not "just now" (it had just been fetched, for a past year).
+ * 5. With fires on too the bar runs past 2025; one step back from Live, the forest-loss row says "newest is 2025", not
+ *    "showing 2026" (the bar's time is past its data). Check 4 is its positive control.
  * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -75,10 +79,31 @@ try {
   // the bar: forest loss alone, one real click back from Live
   const onIds = await page.evaluate(() => [...window.__godsEyeView.dataManager.layers.keys()].filter((id) => window.__godsEyeView.dataManager.isEnabled(id)));
   await page.waitForFunction(() => document.getElementById('observed-time')?.style.display === 'flex', { timeout: 60000 });
+  const rowMeta = () => page.$eval('[data-layer-id="hansen-loss"] .data-toggle-meta', (e) => e.textContent).catch(() => null);
+  // at Live the bar names the newest year it reaches, and the row its age (critic 2026-12-05: no timestamp at Live)
+  const liveLabel = await page.$eval('#observed-time .ot-label', (e) => e.textContent);
+  const liveMeta = await rowMeta();
+  report({ check: 'live-names-its-time', liveLabel, liveMeta, ok: /^\d{4}$/.test(liveLabel) && Boolean(liveMeta) && !/showing/.test(liveMeta) });
   await page.click('#observed-time .ot-back');
-  await page.waitForFunction(() => document.querySelector('#observed-time .ot-label')?.textContent, { timeout: 15000 });
+  // a step back is a week, so the year may not change: wait for the bar to leave Live
+  await page.waitForFunction(() => document.querySelector('#observed-time .ot-live')?.getAttribute('aria-pressed') === 'false', { timeout: 15000 });
   const label = await page.$eval('#observed-time .ot-label', (e) => e.textContent);
   report({ check: 'bar-names-the-year', onIds, label, ok: onIds.length === 1 && /^\d{4}$/.test(label) });
+  // scrubbed, the row says the time it shows, not "just now" (critic 2026-12-05)
+  await page.waitForFunction((l) => document.querySelector('[data-layer-id="hansen-loss"] .data-toggle-meta')?.textContent.includes(`showing ${l}`), { timeout: 15000 }, label).catch(() => {});
+  const meta = await rowMeta();
+  report({ check: 'row-names-the-time-shown', label, meta, ok: Boolean(meta?.includes(`showing ${label}`)) && !/just now|ago/.test(meta) });
+  // with fires on, the bar reaches past forest loss's 2025; one step back from Live is then a time forest loss has no data for,
+  // and its row names the edge it stops at, not "showing 2026" (review #218)
+  await page.click('#observed-time .ot-live');
+  await page.evaluate(() => window.__godsEyeView.dataManager.setEnabled('fires', true, { origin: 'user' }));
+  await page.waitForFunction(() => { const t = document.querySelector('#observed-time .ot-label')?.textContent || ''; return /^20\d\d-/.test(t) && t.slice(0, 4) > '2025'; }, { timeout: 120000 });
+  await page.click('#observed-time .ot-back');
+  await page.waitForFunction(() => document.querySelector('#observed-time .ot-live')?.getAttribute('aria-pressed') === 'false', { timeout: 15000 });
+  const past = await page.$eval('#observed-time .ot-label', (e) => e.textContent);
+  await page.waitForFunction(() => /newest is|showing/.test(document.querySelector('[data-layer-id="hansen-loss"] .data-toggle-meta')?.textContent || ''), { timeout: 15000 }).catch(() => {});
+  const pastMeta = await rowMeta();
+  report({ check: 'row-past-its-data-names-its-edge', label: past, meta: pastMeta, ok: past.slice(0, 4) > '2025' && Boolean(pastMeta?.includes('newest is 2025')) && !/showing/.test(pastMeta) });
 } catch (e) {
   report({ check: 'run', error: String(e?.message || e).slice(0, 300), ok: false });
 } finally {

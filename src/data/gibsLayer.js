@@ -300,6 +300,8 @@ export function createGibsLayer({
         return false;
       }
     },
+    // a yearly product is labelled by its year on the time bar and in its row; the others by day
+    timeUnit: () => (yearly(_entry) ? "year" : "day"),
     async setObservedTime(iso) {
       _observed = iso || null;
       if (!_entry || !_viewer || timeless) return true;

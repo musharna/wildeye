@@ -1,7 +1,7 @@
 // src/observedTime.test.mjs — shared observed-time store, bridge and bar.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createObservedTime, attachObservedTime, describeObservedTime, isoHour, installObservedTimeUi, labelUnit, stepName } from './observedTime.js';
+import { createObservedTime, attachObservedTime, describeObservedTime, isoHour, installObservedTimeUi, labelUnit, stepName, rowTimeText } from './observedTime.js';
 import { DataLayerManager } from './data/manager.js';
 import { installDrapeExclusivity } from './data/drapeExclusive.js';
 
@@ -229,8 +229,12 @@ test('bar: hidden until a sampling layer is enabled, slider maps to the domain, 
   assert.equal(root.hidden, false);
   const range = root.querySelector('.ot-range'), label = root.querySelector('.ot-label');
   const liveBtn = root.querySelector('.ot-live');
-  // live is said once, by the pressed button, not again by the label ("Live Live", critic 2026-12-05)
-  assert.equal(range.max, '24'); assert.equal(range.value, '24'); assert.equal(label.textContent, '');
+  // live is said once, by the pressed button, not again by the label ("Live Live", critic 2026-12-05); the label names the newest
+  // hour the bar reaches, so the present has a time on it (critic 2026-12-05: no timestamp at Live)
+  const newest = s.domain().end;
+  assert.equal(range.max, '24'); assert.equal(range.value, '24'); assert.equal(label.textContent, '2026-09-11 15:00 UTC');
+  assert.equal(new Date(newest).toISOString(), '2026-09-11T15:00:00.000Z');
+  assert.doesNotMatch(label.textContent, /Live/);
   assert.equal(liveBtn.attrs['aria-pressed'], 'true');
   range.value = '3'; range.handlers.input();
   assert.equal(s.get(), '2026-09-10T18:00:00Z');
@@ -238,7 +242,7 @@ test('bar: hidden until a sampling layer is enabled, slider maps to the domain, 
   assert.equal(liveBtn.attrs['aria-pressed'], 'false');
   liveBtn.handlers.click();
   assert.equal(s.get(), null); assert.equal(range.value, '24');
-  assert.equal(label.textContent, ''); assert.equal(liveBtn.attrs['aria-pressed'], 'true');
+  assert.equal(label.textContent, '2026-09-11 15:00 UTC'); assert.equal(liveBtn.attrs['aria-pressed'], 'true');
   // a one-day span steps an hour, and the buttons say so
   assert.equal(root.querySelector('.ot-back').title, 'Back one hour');
   assert.equal(root.querySelector('.ot-play').title, 'Play / pause (1 hour per second)');
@@ -444,4 +448,22 @@ test('bar: the label names a year when only yearly layers are on, and the hour w
   enabled.add('birds');
   for (const fn of listeners) fn({ type: 'visibility', layerId: 'birds', enabled: true });
   assert.equal(root.querySelector('.ot-label').textContent, '2005-10-03 00:00 UTC');
+});
+
+// review #218: the bar spans the union of the layers on, so its instant can lie outside one layer's own data. Forest loss ends
+// 2025; with a layer that runs to 2026 on, the bar reached 2026 and the forest-loss row said "showing 2026". A row names the
+// time the bar shows only inside that layer's span, and otherwise the edge it stops at.
+test('a row names the bar\'s time inside its layer\'s span, and the edge it stops at outside it', () => {
+  const s = createObservedTime({ now: () => NOW });
+  s.setLayerExtent('loss', { startMs: Date.UTC(2001, 0, 1), endMs: Date.UTC(2025, 11, 31, 23) });
+  s.setLayerExtent('fires', { rollingDays: 7 });
+  assert.deepEqual(s.layerSpan('loss'), { start: Date.UTC(2001, 0, 1), end: Date.UTC(2025, 11, 31, 23) });
+  assert.deepEqual(s.layerSpan('fires'), { start: Date.parse('2026-09-04T15:00:00Z'), end: Date.parse('2026-09-11T15:00:00Z') });
+  assert.equal(s.layerSpan('birds'), null, 'a layer that declared nothing has no span');
+  const loss = s.layerSpan('loss');
+  assert.equal(rowTimeText(Date.UTC(2005, 5, 1), loss, 'year'), 'showing 2005', 'positive control: inside the span');
+  assert.equal(rowTimeText(Date.UTC(2026, 3, 1), loss, 'year'), 'newest is 2025');
+  assert.equal(rowTimeText(Date.UTC(1999, 3, 1), loss, 'year'), 'none before 2001');
+  assert.equal(rowTimeText(Date.UTC(2026, 3, 1), null, 'day'), 'showing 2026-04-01', 'no span: the bar\'s time');
+  assert.equal(rowTimeText(null, loss, 'year'), null, 'live: no label, the row keeps its age');
 });

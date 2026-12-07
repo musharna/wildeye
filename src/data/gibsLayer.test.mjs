@@ -487,4 +487,7 @@ test("a yearly product is named by its year in the stats; a 16-day one keeps its
   await layer.update();
   assert.equal(layer.getStats().time, "2016-01-01", "the time itself is unchanged");
   assert.equal(layer.getStats().timeLabel, "2016");
+  // the time bar labels it by year too (S6 deferred this until yearly() existed); a 16-day product by day
+  assert.equal(layer.timeUnit(), "year");
+  assert.equal(harness({ entry: seed["gibs-evi"] }).layer.timeUnit(), "day");
 });
