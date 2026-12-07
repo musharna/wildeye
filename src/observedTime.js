@@ -159,7 +159,7 @@ export function createObservedTime(opts = {}) {
     layerSpan(id) {
       if (!extents.has(id)) return null;
       const r = resolve(extents.get(id));
-      return Number.isFinite(r.start) && Number.isFinite(r.end) ? r : null;
+      return Number.isFinite(r.start) && Number.isFinite(r.end) && r.end >= r.start ? r : null; // as domain() drops it
     },
     /** What each active layer declared, for the bar's coverage read and for tests. */
     extents() {

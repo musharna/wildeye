@@ -43,7 +43,7 @@ function fakeCardDoc() {
 }
 
 // realCard: the real details card, wired to the controller as src/main.js wires them (onDismiss → cancel, onListEnd → listEnded).
-function rig({ groundClaimed = null, picked = undefined, ground = YELLOWSTONE, near = { total: 5, species: [{ key: 5232437, count: 5 }], datasets: [{ key: INAT_RG, count: 5 }] }, nearError = null, speciesNear = null, speciesName = null, dataset = null, client: clientOverride = null, defaultArea = false, realCard = false, drawArea = null, depthTexture = true, readLayers = null } = {}) {
+function rig({ revealSpot = null, touch = null, groundClaimed = null, picked = undefined, ground = YELLOWSTONE, near = { total: 5, species: [{ key: 5232437, count: 5 }], datasets: [{ key: INAT_RG, count: 5 }] }, nearError = null, speciesNear = null, speciesName = null, dataset = null, client: clientOverride = null, defaultArea = false, realCard = false, drawArea = null, depthTexture = true, readLayers = null } = {}) {
   const calls = { near: [], names: [], datasets: [], status: [], list: [], card: [], picked: [], armed: [], armedReasons: [], setLayers: [] };
   const params = { years: 'recent', radiusKm: 10 };
   // groundPrimitives stands in for Cesium's collection, for the default outline; `areas` records the injected outline seam.
@@ -112,6 +112,8 @@ function rig({ groundClaimed = null, picked = undefined, ground = YELLOWSTONE, n
     doc,
     ...(readLayers ? { readLayers } : {}),
     ...(groundClaimed ? { groundClaimed } : {}),
+    ...(revealSpot ? { revealSpot } : {}),
+    ...(touch ? { touch } : {}),
     ...areaSeam,
   });
   return { controller, calls, viewer, doc, params, areas, groundPrimitives, card, cardDoc };
@@ -338,7 +340,7 @@ test('arming again cancels a search still in flight, so the prompt stays on the 
   await first;
   const last = r.calls.card.at(-1);
   // Fix round 5 (critic r3 N3, r4 N4): the prompt names a cancel that works on touch (the card's ×) as well as Escape.
-  assert.deepEqual({ kind: last.kind, message: last.message }, { kind: 'status', message: 'Click or tap a spot on the globe. Esc or × cancels.' }, 'the prompt is still the last card call');
+  assert.deepEqual({ kind: last.kind, message: last.message }, { kind: 'status', message: 'Click a spot on the globe. Esc or × cancels.' }, 'the prompt is still the last card call');
   assert.equal(r.calls.list.length, 0, 'the old search listed nothing');
   assert.equal(old.signal.aborted, true, 'arming aborted the old search');
   assert.equal(r.controller.armed, true);
@@ -942,6 +944,55 @@ test('review #211: not armed, a click another layer claims (a bird radar\'s drap
   const free = rig({ readLayers: SST, groundClaimed: () => false });
   await free.controller.handleClick(CLICK);
   assert.equal(free.calls.status[0].heading, SPOT_HEADING);
+});
+
+// critic 2026-12-05: on a phone the prompt said "Click" and "Esc" (no Escape key there), and the result card covered the
+// tapped spot. A touch screen is told to tap and that × cancels; each card about a spot asks revealSpot to keep it in view.
+test('a touch screen is told to tap and that × cancels; a mouse to click, with Esc', () => {
+  const phone = rig({ touch: () => true, ground: null });
+  phone.controller.arm();
+  assert.equal(phone.calls.status.at(-1).message, 'Tap a spot on the globe. × cancels.');
+  phone.controller.handleClick(CLICK);
+  assert.equal(phone.calls.status.at(-1).message, 'Tap on the globe, not the sky.');
+  const desk = rig({ touch: () => false, ground: null });
+  desk.controller.arm();
+  assert.equal(desk.calls.status.at(-1).message, 'Click a spot on the globe. Esc or × cancels.');
+  desk.controller.handleClick(CLICK);
+  assert.equal(desk.calls.status.at(-1).message, 'Click on the globe, not the sky.');
+});
+
+test('the spot is revealed after a spot reading, after the search status and again after the taller list', async () => {
+  const shown = [];
+  const spot = rig({ readLayers: SST, revealSpot: (p) => shown.push({ ...p, after: 'spot' }) });
+  await spot.controller.handleClick(CLICK);
+  assert.equal(shown.length, 1);
+  assert.ok(Math.abs(shown[0].lat - 44.46) < 1e-6 && Math.abs(shown[0].lon + 110.83) < 1e-6);
+  const searched = [];
+  const search = rig({ revealSpot: (p) => searched.push(p) });
+  search.controller.arm();
+  await search.controller.handleClick(CLICK);
+  assert.equal(searched.length, 2, 'status, then list');
+  // positive control: a marker click or no value layer reveals nothing
+  const none = [];
+  rig({ readLayers: () => [], revealSpot: (p) => none.push(p) }).controller.handleClick(CLICK);
+  assert.equal(none.length, 0);
+});
+
+// review #215: the empty and failed searches end on a card of their own, longer than "Searching…" (and the failure adds Retry),
+// so each is revealed too.
+test('the spot is revealed again when a search finds nothing or fails', async () => {
+  const empty = [];
+  const e = rig({ near: { total: 0, species: [], datasets: [] }, revealSpot: (p) => empty.push(p) });
+  e.controller.arm();
+  await e.controller.handleClick(CLICK);
+  assert.match(e.calls.status.at(-1).message, /^No CC0\/CC BY records/);
+  assert.equal(empty.length, 2, 'status, then the no-records card');
+  const failed = [];
+  const f = rig({ nearError: new Error('HTTP 503'), revealSpot: (p) => failed.push(p) });
+  f.controller.arm();
+  await f.controller.handleClick(CLICK);
+  assert.match(f.calls.status.at(-1).message, /^GBIF search failed/);
+  assert.equal(failed.length, 2, 'status, then the failure card');
 });
 
 test('a yearly layer\'s row names its year (dateLabel); a day stays a day', () => {

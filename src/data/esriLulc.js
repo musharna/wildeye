@@ -1,6 +1,7 @@
 import * as Cesium from "cesium";
 import { setStackedImagery } from "./rasterDrape.js";
 import { createTilePixelReader, tilePixel } from "./gibsReadout.js";
+import { decodePng } from "./pngDecode.js";
 
 /**
  * Land cover at 10 m, one map a year 2017–2025 (Impact Observatory, Microsoft and Esri; Karra et al. 2021, IGARSS
@@ -69,6 +70,45 @@ export function decodeLulcPixel(rgba) {
   return c ? { kind: "class", ...c } : { kind: "unknown", rgba };
 }
 
+/**
+ * Nearest-pixel drawing: the classes are categories, and a filtered blend of a class and the transparent pixels around it is
+ * neither. Blended, the snow edge at 80° S (the data's UTM grid ends there) drew a dark ring round the South Pole and every coast
+ * a dark outline (critic 2026-12-05; the same halo gibsLayer.js avoids for OPERA, 2026-10-24). Nearest alone left a fainter ring:
+ * Cesium reprojects imagery for the globe tiles that reach past 85.05° with its own linear sampler, so the tiles are also bled
+ * (bleedEdges) before they are drawn.
+ */
+export const LULC_LAYER_OPTIONS = Object.freeze({
+  minificationFilter: Cesium.TextureMinificationFilter.NEAREST,
+  magnificationFilter: Cesium.TextureMagnificationFilter.NEAREST,
+});
+
+/**
+ * Each transparent pixel beside a class takes that class's colour, keeping alpha 0, so any filtered blend at the edge mixes the class
+ * with a clear copy of itself, never with black. Alpha is untouched: what is drawn, and what the readout reads, stay the same. In place.
+ */
+export function bleedEdges(data, width, height) {
+  const opaque = (x, y) => x >= 0 && y >= 0 && x < width && y < height && data[(y * width + x) * 4 + 3] !== 0;
+  const fill = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (opaque(x, y)) continue;
+      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        if (!opaque(x + dx, y + dy)) continue;
+        fill.push([(y * width + x) * 4, ((y + dy) * width + x + dx) * 4]);
+        break;
+      }
+    }
+  }
+  for (const [to, from] of fill) { data[to] = data[from]; data[to + 1] = data[from + 1]; data[to + 2] = data[from + 2]; }
+  return data;
+}
+
+/** A tile as Cesium's raw-texture image ({ internalFormat, width, height, bufferView }): decoded here, so its colours are not premultiplied, and bled. */
+export async function loadLulcTile(url, fetchBytes = (u) => Cesium.Resource.createIfNeeded(u).fetchArrayBuffer()) {
+  const { width, height, data } = await decodePng(new Uint8Array(await fetchBytes(url)));
+  return { internalFormat: Cesium.PixelFormat.RGBA, width, height, bufferView: bleedEdges(data, width, height) };
+}
+
 export function createEsriLulcLayer({
   id = "esri-lulc",
   name = "Land cover 10 m (Esri/Impact Observatory, yearly)",
@@ -84,8 +124,8 @@ export function createEsriLulcLayer({
     provider.requestImage = requestImage;
     return provider;
   },
-  loadImage = (provider, url) => Cesium.ImageryProvider.loadImage(provider, url),
-  imageryLayerFor = (provider) => new Cesium.ImageryLayer(provider),
+  loadImage = (provider, url) => loadLulcTile(url),
+  imageryLayerFor = (provider, options) => new Cesium.ImageryLayer(provider, options),
   stack = setStackedImagery,
   readTilePixel = createTilePixelReader(),
   zrank = 14,
@@ -127,7 +167,7 @@ export function createEsriLulcLayer({
         console.error(`[Data:${id}] Esri land cover tiles failing`, { year, error: tileError?.error ?? tileError });
       }
     });
-    _imagery = imageryLayerFor(provider);
+    _imagery = imageryLayerFor(provider, LULC_LAYER_OPTIONS);
     _imagery.show = _enabled;
     _viewer.imageryLayers.add(_imagery);
     stack(_viewer.imageryLayers, id, _imagery, zrank);
@@ -189,7 +229,7 @@ export function createEsriLulcLayer({
     getRowControls() {
       const legend = CLASSES.map((c) => ({ label: c.label, color: `rgb(${c.rgb.join(",")})`, count: null }));
       legend.push({
-        label: `One map a year ${FIRST_YEAR}–${LAST_YEAR} from Sentinel-2 at 10 m, the year on the time bar (the newest when live); zoomed out, each pixel is one 10 m sample, not the most common class · Impact Observatory, Microsoft, Esri; data CC BY 4.0`,
+        label: `One map a year ${FIRST_YEAR}–${LAST_YEAR} from Sentinel-2 at 10 m, the year on the time bar (the newest when live), none south of 80° S; zoomed out, each pixel is one 10 m sample, not the most common class · Impact Observatory, Microsoft, Esri; data CC BY 4.0`,
         color: "transparent",
         count: null,
       });

@@ -8,9 +8,9 @@
     "index.html"
   ],
   "vendorBytes": {
-    "chunk:vendor-cesium": 4180894,
+    "chunk:vendor-cesium": 4180906,
+    "/vendor/count.v5.js": 8996,
     "/cesium/Assets/approximateTerrainHeights.json": 299471,
-    "/cesium/Assets/IAU2006_XYS/IAU2006_XYS_18.json": 65310,
-    "/vendor/count.v5.js": 8996
+    "/cesium/Assets/IAU2006_XYS/IAU2006_XYS_18.json": 65310
   }
 }
