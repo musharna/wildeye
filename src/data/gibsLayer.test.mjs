@@ -292,7 +292,10 @@ test("the live canopy and anthromes entries key black out; GPP, whose classes ar
   assert.equal(anthromes.list.at(-1).alpha, 1); // a class map draws opaque
   const gpp = await drawn(layers["gibs-gpp"]);
   assert.equal(gpp.list.at(-1).colorToAlpha, undefined);
-  assert.equal(gpp.list.at(-1).alpha, 0.7);
+  assert.equal(gpp.list.at(-1).alpha, 1, 'a ramp is a value map: opaque, or its colours are not its legend (critic 2026-12-05)');
+  // positive control: an entry with no classes and no ramp (night lights, a picture) keeps the layer's alpha
+  const { ramp: _ramp, ...picture } = layers["gibs-gpp"];
+  assert.equal((await drawn(picture)).list.at(-1).alpha, 0.7);
 });
 
 test("a hidden class is the one colour keyed out, not black; two hidden classes are an error, not a guess", async () => {
