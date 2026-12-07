@@ -3,6 +3,9 @@
  * qa-species-phone.mjs — real-browser check: on a portrait phone, mapping a species folds the SPECIES panel off the globe; on a desktop it stays.
  *   node scripts/qa-species-phone.mjs [--url https://musharna.github.io/wildeye/]
  * The open panel covered the top half of a 390x844 globe, red maple's eastern US records included (critic 2026-12-05, src/bio/phoneFold.js).
+ * Folded, the header pill carries the record-count legend (5 classes, on screen, clear of its + button) while mapped: the legend inside
+ * went with the panel and the map read as a beige blob (critic 2026-12-05). Open on the desktop, the chosen species shows its scientific
+ * name and the header legend is hidden.
  * Drives the real search (iNaturalist suggest, GBIF match). One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -44,12 +47,25 @@ try {
       const a = document.activeElement;
       return { collapsed: panel.classList.contains('collapsed'), panelBottom: Math.round(r.bottom), vh: innerHeight,
         chosen: document.getElementById('species-chosen-name').textContent,
+        latin: (() => { const e = document.getElementById('species-chosen-latin'); return e && e.getBoundingClientRect().width > 0 ? e.textContent : null; })(),
+        headLegend: (() => {
+          const e = document.getElementById('species-header-legend');
+          if (!e) return { shown: false, missing: true };
+          const b = e.getBoundingClientRect();
+          const btn = panel.querySelector('.panel-collapse-btn').getBoundingClientRect();
+          const items = [...e.querySelectorAll('.species-legend-class')].filter((li) => li.getBoundingClientRect().width > 0);
+          return { shown: b.width > 0 && b.height > 0, classes: items.length, onScreen: b.left >= 0 && b.right <= innerWidth,
+            inPill: b.top >= r.top && b.bottom <= r.bottom, clearOfButton: b.right <= btn.left, label: e.querySelector('ol')?.getAttribute('aria-label') ?? null };
+        })(),
         // the tapped suggestion is removed when the choice lands, so focus must be put somewhere, not left on the page body (review #201)
         focus: a === document.body ? 'body' : a?.matches?.('#species-panel .panel-collapse-btn') ? 'panel-pill' : (a?.id || a?.className || a?.tagName || null) };
     });
     // folded, the panel is its header pill: it ends in the top fifth, clear of the globe, with focus on the pill's open button
-    const ok = phone ? m.collapsed && m.panelBottom < m.vh * 0.2 && m.focus === 'panel-pill' : !m.collapsed;
-    report(`${w}x${h}: ${phone ? 'species mapped folds the panel' : 'species mapped leaves the panel open'}`, ok, m);
+    const legendOk = m.headLegend.shown && m.headLegend.classes === 5 && m.headLegend.onScreen && m.headLegend.inPill && m.headLegend.clearOfButton && m.headLegend.label === 'Records per circle';
+    const ok = phone
+      ? m.collapsed && m.panelBottom < m.vh * 0.2 && m.focus === 'panel-pill' && legendOk
+      : !m.collapsed && !m.headLegend.shown && m.latin === 'Acer rubrum';
+    report(`${w}x${h}: ${phone ? 'species mapped folds the panel, its legend in the pill' : 'species mapped leaves the panel open, scientific name shown'}`, ok, m);
     await page.close();
   }
 } finally {
