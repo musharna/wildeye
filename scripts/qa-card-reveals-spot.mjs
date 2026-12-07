@@ -58,14 +58,15 @@ const spotState = (page) => page.evaluate(() => {
   const hit = document.elementFromPoint(x, y);
   return { lat, lon, x: Math.round(x), y: Math.round(y), onScreen: x >= 0 && y >= 0 && x <= innerWidth && y <= innerHeight, underCard: Boolean(hit && card.contains(hit)) };
 });
-// The camera has come to rest: the same position over 20 frames (a reveal is a 0.6 s flight that starts a frame after the card).
+// The camera has come to rest: the same position over 40 frames. A reveal waits for the card to hold still (whenAtRest, at most
+// 30 frames) and then flies 0.6 s, so a still run shorter than that cap could end before the pan began (review #219).
 const settled = (page) => page.evaluate(() => new Promise((res) => {
   const cam = window.__godsEyeView.viewer.camera;
   let last = null, still = 0, n = 0;
   const tick = () => {
     const c = cam.positionCartographic, now = `${c.longitude.toFixed(9)},${c.latitude.toFixed(9)}`;
     still = now === last ? still + 1 : 0; last = now;
-    if (still >= 20 || ++n > 600) res(still >= 20); else requestAnimationFrame(tick);
+    if (still >= 40 || ++n > 600) res(still >= 40); else requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 }));
@@ -79,7 +80,7 @@ async function phoneTap(page, rep) {
     const target = await page.evaluate(() => { const r = window.__godsEyeView.viewer.scene.canvas.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height * 0.69) }; });
     await page.touchscreen.tap(target.x, target.y);
     await page.waitForFunction(() => /Map values here/.test(document.getElementById('bio-card')?.textContent || ''), { timeout: 60000 });
-    // the card has shown; the reveal, if any, starts a frame later and flies 0.6 s
+    // the card has shown; the reveal, if any, starts once the card holds still (settled() outlasts that wait)
     await page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res))));
     const rest = await settled(page);
     const s = await spotState(page);
