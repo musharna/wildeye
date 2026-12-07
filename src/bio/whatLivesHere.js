@@ -133,6 +133,10 @@ export function createWhatLivesHere({
   // (windowPosition) → true when another layer opens its own popup for a bare-globe click there (a bird radar's drape):
   // not armed, the click is that layer's and no spot is read (review #211).
   groundClaimed = () => false,
+  // ({ lat, lon }) after the card shows a spot: pans the globe when the card covers it (revealSpot.js; critic 2026-12-05).
+  revealSpot = () => {},
+  // A touch screen (no hover, coarse pointer) is told to tap, and that × cancels: it has no Escape key (critic 2026-12-05).
+  touch = () => Boolean(doc.defaultView?.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches),
 }) {
   let armed = false;
   let controller = null;
@@ -210,6 +214,7 @@ export function createWhatLivesHere({
     let done = Promise.resolve();
     if (items.length) ({ rows, done } = readRows(items, { lat, lon, signal, onRows: (next) => card.setLayers(next) }));
     card.showStatus({ heading: SPOT_HEADING, message: formatLatLon(lat, lon), layers: rows });
+    revealSpot({ lat, lon });
     return done;
   }
 
@@ -245,6 +250,7 @@ export function createWhatLivesHere({
       layerRows = readRows(items, { lat, lon, signal, onRows: (rows) => { layerRows = rows; card.setLayers(rows); } }).rows;
     }
     card.showStatus(withLayers({ heading: HEADING, message: `Searching GBIF within ${radiusKm} km…` }));
+    revealSpot({ lat, lon });
     try {
       const near = await client.speciesNear({ lat, lon, radiusKm, years }, { signal });
       if (near.species.length === 0) {
@@ -275,6 +281,7 @@ export function createWhatLivesHere({
         footerNote: circleOnGbif ? null : "gbif.org can't show this area as a circle",
         onRow: (row) => onPickSpecies({ taxonKey: row.key, name: row.primary }),
       }));
+      revealSpot({ lat, lon }); // the list is taller than the status it replaced
       return near;
     } catch (error) {
       if (error?.name === 'AbortError') return null;
@@ -300,7 +307,7 @@ export function createWhatLivesHere({
       return readSpot(Cesium.Math.toDegrees(spot.latitude), Cesium.Math.toDegrees(spot.longitude));
     }
     if (kind === 'sky') {
-      card.showStatus({ heading: HEADING, message: 'Click on the globe, not the sky.' });
+      card.showStatus({ heading: HEADING, message: `${touch() ? 'Tap' : 'Click'} on the globe, not the sky.` });
       return null;
     }
     const cartographic = Cesium.Cartographic.fromCartesian(position);
@@ -321,9 +328,9 @@ export function createWhatLivesHere({
       controller?.abort(); // a search still in flight must not replace the prompt or leave a Retry for the old spot
       removeArea(); // the prompt no longer describes the old circle
       setArmed(true);
-      // Fix round 5: the × on the card is the cancel a touch user has, so the prompt names it with Escape; it names a tap
-      // beside the click (critic 2026-12-05: a phone read "Click").
-      card.showStatus({ heading: HEADING, message: 'Click or tap a spot on the globe. Esc or × cancels.' });
+      // A touch screen taps and cancels with ×; a mouse clicks and has Escape too (critic 2026-12-05: a phone read "Click"
+      // and "Esc").
+      card.showStatus({ heading: HEADING, message: touch() ? 'Tap a spot on the globe. × cancels.' : 'Click a spot on the globe. Esc or × cancels.' });
     },
     disarm() { setArmed(false); },
     /** The card was dismissed: abort the search it was waiting for (aborted searches are silent), disarm, remove the outline. */

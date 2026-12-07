@@ -21,6 +21,7 @@ import { hotspotsLayer } from './data/hotspots.js';
 import speciesLayer, { DEFAULT_SPECIES_PARAMS } from './data/species.js';
 import { createBioClient } from './bio/gbif.js';
 import { createWhatLivesHere } from './bio/whatLivesHere.js';
+import { createRevealSpot } from './bio/revealSpot.js';
 import { createShortViewportRegions, SHORT_VIEWPORT_QUERY } from './bio/shortViewport.js';
 import { createSpeciesPanel } from './bio/speciesPanel.js';
 import { createPhoneFold } from './bio/phoneFold.js';
@@ -410,6 +411,16 @@ async function init() {
       },
       readLayers: readGibsLayers,
       groundClaimed: (position) => birdsLayer.claimsGroundClick(position),
+      // A card over its own spot (a phone's wide card, a tap low on the screen) pans the globe to show the spot above it.
+      revealSpot: createRevealSpot({
+        viewer,
+        cardElement: bioCard.element,
+        // the lowest edge of the chrome in the spot's column: the panels and the title and actions at the top
+        topOf: (spot) => Math.max(0, ...[...document.querySelectorAll('#left-panel-stack > *, #title-bar, #top-center-actions')]
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.height > 0 && r.left <= spot.x && spot.x <= r.right && r.top < spot.y)
+          .map((r) => r.bottom)),
+      }),
     });
     // A ground click while "what lives here" is armed is its search, not a click on a radar's drape.
     birdsLayer.setGroundClickGuard(() => Boolean(whatLivesHere?.armed) || groundPickInFlight);
