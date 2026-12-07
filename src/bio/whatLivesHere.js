@@ -1,4 +1,5 @@
 import * as Cesium from 'cesium';
+import { formatLatLon } from '../pointerReadout.js';
 import { EARTH_RADIUS_KM, SEARCH_POLYGON_VERTICES, gbifPortalAnyLocationUrl, gbifPortalUrl, polygonRefusal, yearLabel } from './gbif.js';
 
 /**
@@ -11,6 +12,12 @@ import { EARTH_RADIUS_KM, SEARCH_POLYGON_VERTICES, gbifPortalAnyLocationUrl, gbi
  * when another search replaces it.
  */
 export const HEADING = 'What lives here';
+/**
+ * Not armed, a ground click with a value layer on (any layer readLayers lists) reads those layers at the spot, with no species search,
+ * and marks it with a small cross; with none on, a ground click does what it always did: nothing. A click on sea surface temperature
+ * gave coordinates and no temperature (critic 2026-12-05): only an armed WHAT LIVES HERE read the layers.
+ */
+export const SPOT_HEADING = 'Map values here';
 
 /**
  * An entity click is a pick carrying an id, on the pick or on its primitive, as Cesium's own pickEntity reads it (picked.id ?? picked.primitive.id):
@@ -57,17 +64,26 @@ export function centreMark({ lat, lon, radiusKm }) {
   return [[north, south], [east, west]];
 }
 
+/** A read spot's cross: a north–south and an east–west arm through it, each end `markKm` away. */
+export function spotMark({ lat, lon, markKm }) {
+  const [north, east, south, west] = circleOutline({ lat, lon, radiusKm: markKm, vertices: 4 });
+  return [[north, south], [east, west]];
+}
+
 /**
  * The searched circle as a thin ground outline in the accent colour, with the centre mark. One primitive, so both share a lifecycle, and
  * allowPicking: false, so clicks on them reach the globe and markers.
  */
-export function areaOutlinePrimitive({ lat, lon, radiusKm }) {
+export function areaOutlinePrimitive({ lat, lon, radiusKm, markKm = null }) {
   const line = (points, loop) => new Cesium.GeometryInstance({
     geometry: new Cesium.GroundPolylineGeometry({ positions: Cesium.Cartesian3.fromDegreesArray(points.flatMap((p) => [p.lon, p.lat])), loop, width: 2 }),
     attributes: { color: Cesium.ColorGeometryInstanceAttribute.fromColor(Cesium.Color.fromCssColorString(OUTLINE_COLOR)) },
   });
   const primitive = new Cesium.GroundPolylinePrimitive({
-    geometryInstances: [line(circleOutline({ lat, lon, radiusKm }), true), ...centreMark({ lat, lon, radiusKm }).map((arm) => line(arm, false))],
+    // markKm: a spot read without a search (SPOT_HEADING) is the cross alone, arms of markKm
+    geometryInstances: markKm
+      ? spotMark({ lat, lon, markKm }).map((arm) => line(arm, false))
+      : [line(circleOutline({ lat, lon, radiusKm }), true), ...centreMark({ lat, lon, radiusKm }).map((arm) => line(arm, false))],
     appearance: new Cesium.PolylineColorAppearance(),
     allowPicking: false,
   });
@@ -75,13 +91,16 @@ export function areaOutlinePrimitive({ lat, lon, radiusKm }) {
   return primitive;
 }
 
-/** One readout row (gibsLayer.readoutAt) as a card line, each value with its own date (grill A7). */
+/**
+ * One readout row (gibsLayer.readoutAt) as a card line, each value with its own date (grill A7), named as the data's date
+ * (critic 2026-12-06: a bare date after the value read as anything). A date may be a day or a month, so "data of", not "on".
+ */
 export function layerRowText(row) {
   if (row.status === 'off') return `${row.icon} ${row.name}: turned off before it was read`;
   const head = `${row.icon} ${row.name}: `;
   switch (row.status) {
     case 'value':
-    case 'class': return `${head}${row.text} · ${row.date}`;
+    case 'class': return `${head}${row.text} · data of ${row.date}`;
     case 'nodata': return `${head}no data here on ${row.date}`;
     case 'gap': return row.observed ? `${head}no data at or before ${String(row.observed).slice(0, 10)}` : `${head}no date served yet`;
     case 'viewonly': return `${head}view only (no values)`;
@@ -111,6 +130,9 @@ export function createWhatLivesHere({
   // Stage 3 "What's here" (grill A14): ({ lat, lon }) → [{ icon, name, result: Promise<readout row> }] for every enabled
   // GIBS layer. Null leaves the card calls exactly as they were.
   readLayers = null,
+  // (windowPosition) → true when another layer opens its own popup for a bare-globe click there (a bird radar's drape):
+  // not armed, the click is that layer's and no spot is read (review #211).
+  groundClaimed = () => false,
 }) {
   let armed = false;
   let controller = null;
@@ -136,6 +158,60 @@ export function createWhatLivesHere({
     if (!cartesian) cartesian = viewer.camera.pickEllipsoid(windowPosition, scene.globe.ellipsoid);
     return cartesian || null;
   };
+
+  // Each layer's row lands on its own (onRows gets the whole list each time); a newer click or a cancel (the aborted signal) drops
+  // the late ones. `done` settles when every row has landed.
+  const readRows = (items, { lat, lon, signal, onRows }) => {
+    let rows = items.map((item) => `${item.icon} ${item.name}: reading…`);
+    const done = Promise.all(items.map((item, i) => Promise.resolve(item.result)
+      .catch((error) => {
+        console.error('[what-lives-here] layer readout failed', { lat, lon, layer: item.name, error });
+        return { icon: item.icon, name: item.name, status: 'error', error: error?.message || String(error) };
+      })
+      // readoutAt answers null for a layer turned off after it was listed
+      .then((row) => row ?? { icon: item.icon, name: item.name, status: 'off' })
+      .then((row) => {
+        if (signal.aborted) return;
+        rows = rows.map((text, j) => (j === i ? layerRowText(row) : text));
+        onRows(rows);
+      })));
+    return { rows, done };
+  };
+
+  // the cross's arm: a fiftieth of the camera's height, so it reads at any zoom
+  const markKmNow = () => {
+    const h = viewer.camera.positionCartographic?.height;
+    return Number.isFinite(h) && h > 0 ? Math.max(0.05, h / 1000 / 50) : 50;
+  };
+
+  /** The value layers at a spot, not armed (SPOT_HEADING). Null, and nothing shown, when no value layer is on. */
+  function readSpot(lat, lon) {
+    if (!readLayers) return null;
+    let items = [];
+    let rows = null;
+    try {
+      items = readLayers({ lat, lon });
+    } catch (error) {
+      console.error('[what-lives-here] could not list the map layers to read', { lat, lon, error });
+      rows = [`⚠ map layers could not be read: ${error?.message || String(error)}`];
+    }
+    if (!items.length && !rows) return null;
+    controller?.abort(); // a search or reading still in flight must not land on this card
+    controller = new AbortController();
+    const { signal } = controller;
+    removeArea();
+    const markKm = markKmNow();
+    try {
+      area = drawArea({ lat, lon, markKm });
+    } catch (error) {
+      console.error('[what-lives-here] could not mark the read spot', { lat, lon, markKm, error });
+      area = null;
+    }
+    let done = Promise.resolve();
+    if (items.length) ({ rows, done } = readRows(items, { lat, lon, signal, onRows: (next) => card.setLayers(next) }));
+    card.showStatus({ heading: SPOT_HEADING, message: formatLatLon(lat, lon), layers: rows });
+    return done;
+  }
 
   async function run(lat, lon) {
     controller?.abort();
@@ -166,21 +242,7 @@ export function createWhatLivesHere({
       }
     }
     if (items.length) {
-      layerRows = items.map((item) => `${item.icon} ${item.name}: reading…`);
-      items.forEach((item, i) => {
-        Promise.resolve(item.result)
-          .catch((error) => {
-            console.error('[what-lives-here] layer readout failed', { lat, lon, layer: item.name, error });
-            return { icon: item.icon, name: item.name, status: 'error', error: error?.message || String(error) };
-          })
-          // readoutAt answers null for a layer turned off after it was listed
-          .then((row) => row ?? { icon: item.icon, name: item.name, status: 'off' })
-          .then((row) => {
-            if (signal.aborted) return;
-            layerRows = layerRows.map((text, j) => (j === i ? layerRowText(row) : text));
-            card.setLayers(layerRows);
-          });
-      });
+      layerRows = readRows(items, { lat, lon, signal, onRows: (rows) => { layerRows = rows; card.setLayers(rows); } }).rows;
     }
     card.showStatus(withLayers({ heading: HEADING, message: `Searching GBIF within ${radiusKm} km…` }));
     try {
@@ -222,13 +284,21 @@ export function createWhatLivesHere({
     }
   }
 
-  /** One canvas click. Returns the query promise for a ground click while armed, else null. */
+  /**
+   * One canvas click. Armed: a ground click searches (the query promise). Not armed: a ground click with a value layer on reads the
+   * layers there (readSpot's promise). Otherwise null.
+   */
   function handleClick(event) {
-    if (!armed) return null;
+    if (!armed && !readLayers) return null;
     const picked = viewer.scene.pick(event.position);
     const position = groundAt(event.position);
     const kind = classifyClick({ picked, position });
     if (kind === 'entity') return null;
+    if (!armed) {
+      if (kind !== 'ground' || groundClaimed(event.position)) return null;
+      const spot = Cesium.Cartographic.fromCartesian(position);
+      return readSpot(Cesium.Math.toDegrees(spot.latitude), Cesium.Math.toDegrees(spot.longitude));
+    }
     if (kind === 'sky') {
       card.showStatus({ heading: HEADING, message: 'Click on the globe, not the sky.' });
       return null;
