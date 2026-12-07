@@ -21,7 +21,8 @@ const browser = await puppeteer.launch({ headless: 'new', protocolTimeout: 60000
 let ok = false;
 try {
   const page = await browser.newPage();
-  await page.setViewport({ width: 1000, height: 800 });
+  // canvas px are screenshot px only at scale 1 (review #217)
+  await page.setViewport({ width: 1000, height: 800, deviceScaleFactor: 1 });
   const url = new URL(SITE);
   url.hash = 'v=2&lat=-89.9&lon=0&alt=9000000&heading=360&pitch=-90&roll=0&map=esri-imagery';
   await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 180000 });
@@ -39,7 +40,7 @@ try {
       const p = v.scene.cartesianToCanvasCoordinates(world);
       return p ? [Math.round(box.left + p.x), Math.round(box.top + p.y)] : null;
     }).filter(Boolean);
-    return { edge: ring(-80.03), inside: ring(-78.5), dpr: devicePixelRatio };
+    return { edge: ring(-80.03), inside: ring(-78.5) };
   });
   const png = await page.screenshot({ type: 'png', ...(SHOT ? { path: SHOT } : {}) });
   const img = await decodePng(new Uint8Array(png));
