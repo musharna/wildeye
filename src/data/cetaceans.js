@@ -193,8 +193,11 @@ export function createCetaceansLayer() {
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    _features.forEach((f, i) => es.add(stationEntity(f, i, _observed, ctx())));
-    es.resumeEvents();
+    try {
+      _features.forEach((f, i) => es.add(stationEntity(f, i, _observed, ctx())));
+    } finally {
+      es.resumeEvents();
+    }
   };
   /** Stations with ≥1 detection day in scope, per dominant species (legend counts). */
   const activeCounts = () => {
@@ -264,7 +267,6 @@ export function createCetaceansLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:Cetaceans] Load error:", e);
         _lastError = `cetaceans.geojson load error: ${e?.message || e}`;
         return false;

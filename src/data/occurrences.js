@@ -146,8 +146,11 @@ export function createOccurrencesLayer() {
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     _dataSource.entities.removeAll();
     _dataSource.entities.suspendEvents();
-    _features.forEach((f, i) => _dataSource.entities.add(pointEntity(f, now, _windowDays, i, _datasets)));
-    _dataSource.entities.resumeEvents();
+    try {
+      _features.forEach((f, i) => _dataSource.entities.add(pointEntity(f, now, _windowDays, i, _datasets)));
+    } finally {
+      _dataSource.entities.resumeEvents();
+    }
     applyVisibility();
   };
 
@@ -215,7 +218,6 @@ export function createOccurrencesLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:Occurrences] Load error:", e);
         _lastError = `occurrences.geojson load error: ${e?.message || e}`;
         return false;

@@ -79,3 +79,25 @@ test('the guard finds the layers this fixed, read from main before the fix', { s
   console.log(`${hits.length} at ${rev}: ${hits.join(' ')}`);
   assert.ok(hits.length >= 25, `${hits.length}`);
 });
+
+/** `file:line` of each entity suspendEvents() not followed by `try {`, and each resumeEvents() not alone in a `finally {`. */
+function unbalanced(text, file) {
+  const lines = text.split('\n');
+  const out = [];
+  lines.forEach((l, i) => {
+    if (/\.suspendEvents\(\);\s*$/.test(l) && lines[i + 1]?.trim() !== 'try {') out.push(`${file}:${i + 1} suspend without try`);
+    if (/\.resumeEvents\(\);\s*$/.test(l) && lines[i - 1]?.trim() !== '} finally {') out.push(`${file}:${i + 1} resume outside finally`);
+  });
+  return out;
+}
+
+// review #222: 24 layers rebalanced in update()'s catch with an unconditional resumeEvents(); a fetch that failed before rebuild()
+// had suspended anything threw Cesium's DeveloperError out of the catch (the check ships: the app bundles Cesium's sources).
+test('every suspension is closed by its own finally, and nothing else resumes', () => {
+  const hits = sources(SRC).flatMap((f) => unbalanced(readFileSync(f, 'utf8'), path.relative(SRC, f)));
+  assert.deepEqual(hits, []);
+  // positive control: the old shapes are read as such, the new one as clean
+  assert.deepEqual(unbalanced('es.suspendEvents();\nes.add(e);\nes.resumeEvents();', 'x'), ['x:1 suspend without try', 'x:3 resume outside finally']);
+  assert.deepEqual(unbalanced('} catch (e) {\n  _dataSource?.entities.resumeEvents();', 'x'), ['x:2 resume outside finally']);
+  assert.deepEqual(unbalanced('es.suspendEvents();\ntry {\n  es.add(e);\n} finally {\n  es.resumeEvents();\n}', 'x'), []);
+});

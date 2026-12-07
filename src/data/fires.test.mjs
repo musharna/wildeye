@@ -89,6 +89,15 @@ test('layer: contract, observed-time recolour, faded cells, legend counts, recor
     globalThis.fetch = async () => ({ ok: false, status: 404 });
     assert.equal(await l.update(), false);
     assert.match(l.getStats().error, /HTTP 404/);
+    // a network failure reaches the catch with no suspension open: it is reported, not turned into Cesium's
+    // "resumeEvents can not be called before suspendEvents" thrown from the catch (review #222)
+    globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+    assert.equal(await l.update(), false);
+    assert.match(l.getStats().error, /load error: Failed to fetch/);
+    // positive control: the layer still loads and rebuilds after it
+    globalThis.fetch = async () => ({ ok: true, json: async () => gj });
+    assert.equal(await l.update(), true);
+    assert.equal(ds.entities.values.length, 2);
     l.destroy({ dataSources: { remove() {} } });
   } finally { globalThis.fetch = saved; }
 });

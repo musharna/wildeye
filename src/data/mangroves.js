@@ -144,9 +144,12 @@ export function createMangrovesLayer() {
     // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
     es.suspendEvents();
-    const s = shown();
-    for (const f of _features) for (const e of countryEntities(f, s, _years, _source)) es.add(e);
-    es.resumeEvents();
+    try {
+      const s = shown();
+      for (const f of _features) for (const e of countryEntities(f, s, _years, _source)) es.add(e);
+    } finally {
+      es.resumeEvents();
+    }
   };
   const classCounts = () => {
     const c = {};
@@ -204,7 +207,6 @@ export function createMangrovesLayer() {
         console.log(`[Data:GMW] Updated: ${_features.length} countries, ${_years[0]}–${_years[1]}, v${_source.version}`);
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:GMW] Load error:", e);
         _lastError = `gmw.geojson load error: ${e?.message || e}`;
         return false;
