@@ -3114,3 +3114,19 @@ test('a layer that surrenders its row controls hides the block entirely', async 
     else globalThis.document = originalDocument;
   }
 });
+
+// critic 2026-12-05: after a scrub a row said "just now" (it had just been fetched) though it showed a past time. A layer that
+// follows the bar names the time it shows; others, and every layer at Live, keep their age.
+test('a row names the time it shows once the bar is scrubbed, and keeps its age otherwise', () => {
+  const mgr = new DataLayerManager({});
+  // rows reach _buildMetaText as getAll() views: an id, no module (the first wiring keyed on the module and never fired)
+  const follows = 'loss', other = 'quakes';
+  const row = (id) => ({ id, enabled: true, source: 'GFW', stats: { count: 3, lastUpdate: Date.now() } });
+  assert.equal(mgr._buildMetaText(row(follows)), 'GFW · just now', 'before any label is set');
+  mgr.setObservedLabel((m) => (m === follows ? '2005' : null));
+  assert.equal(mgr._buildMetaText(row(follows)), 'GFW · showing 2005');
+  assert.equal(mgr._buildMetaText(row(other)), 'GFW · just now', 'positive control: a layer that does not follow keeps its age');
+  assert.match(mgr._buildMetaText({ ...row(follows), stats: { stale: true, count: 3, lastUpdate: Date.now() } }), /^Stale · GFW · showing 2005$/);
+  mgr.setObservedLabel(() => null);
+  assert.equal(mgr._buildMetaText(row(follows)), 'GFW · just now', 'back at Live');
+});

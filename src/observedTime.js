@@ -375,10 +375,15 @@ export function installObservedTimeUi(
   };
   const render = () => {
     syncDomain();
-    // Live is said once, by the pressed Live button; the label names only a past instant (it read "Live Live",
-    // critic 2026-12-05).
+    // Live is said once, by the pressed Live button, so the label never says "Live" (it read "Live Live", critic 2026-12-05);
+    // at Live it names the newest instant the bar reaches, since a bar with no time on it at Live left the present unnamed
+    // (critic 2026-12-05).
     const atLive = store.get() === null;
-    label.textContent = atLive ? "" : describeObservedTime(store.get(), labelUnit(samplers, (id) => dataManager.isEnabled(id)));
+    const labelIn = labelUnit(samplers, (id) => dataManager.isEnabled(id));
+    const newest = store.domain()?.end;
+    label.textContent = atLive
+      ? (newest == null ? "" : describeObservedTime(isoHour(newest), labelIn))
+      : describeObservedTime(store.get(), labelIn);
     live.setAttribute("aria-pressed", String(atLive));
     live.title = atLive ? "Showing live data" : "Return to live data";
     play.textContent = store.isPlaying() ? "❚❚" : "▶";

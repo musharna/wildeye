@@ -229,8 +229,12 @@ test('bar: hidden until a sampling layer is enabled, slider maps to the domain, 
   assert.equal(root.hidden, false);
   const range = root.querySelector('.ot-range'), label = root.querySelector('.ot-label');
   const liveBtn = root.querySelector('.ot-live');
-  // live is said once, by the pressed button, not again by the label ("Live Live", critic 2026-12-05)
-  assert.equal(range.max, '24'); assert.equal(range.value, '24'); assert.equal(label.textContent, '');
+  // live is said once, by the pressed button, not again by the label ("Live Live", critic 2026-12-05); the label names the newest
+  // hour the bar reaches, so the present has a time on it (critic 2026-12-05: no timestamp at Live)
+  const newest = s.domain().end;
+  assert.equal(range.max, '24'); assert.equal(range.value, '24'); assert.equal(label.textContent, '2026-09-11 15:00 UTC');
+  assert.equal(new Date(newest).toISOString(), '2026-09-11T15:00:00.000Z');
+  assert.doesNotMatch(label.textContent, /Live/);
   assert.equal(liveBtn.attrs['aria-pressed'], 'true');
   range.value = '3'; range.handlers.input();
   assert.equal(s.get(), '2026-09-10T18:00:00Z');
@@ -238,7 +242,7 @@ test('bar: hidden until a sampling layer is enabled, slider maps to the domain, 
   assert.equal(liveBtn.attrs['aria-pressed'], 'false');
   liveBtn.handlers.click();
   assert.equal(s.get(), null); assert.equal(range.value, '24');
-  assert.equal(label.textContent, ''); assert.equal(liveBtn.attrs['aria-pressed'], 'true');
+  assert.equal(label.textContent, '2026-09-11 15:00 UTC'); assert.equal(liveBtn.attrs['aria-pressed'], 'true');
   // a one-day span steps an hour, and the buttons say so
   assert.equal(root.querySelector('.ot-back').title, 'Back one hour');
   assert.equal(root.querySelector('.ot-play').title, 'Play / pause (1 hour per second)');

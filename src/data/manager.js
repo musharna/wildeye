@@ -2111,6 +2111,15 @@ export class DataLayerManager {
     this._groupedPanel?.sync(layers);
   }
 
+  /**
+   * (layerId) → the label of the instant the time bar shows when it is scrubbed and the layer follows it, else null. A row
+   * then says "showing 2005" where it said "just now": its data was fetched just now, but for that past time (critic 2026-12-05).
+   */
+  setObservedLabel(fn) {
+    this._observedLabel = fn;
+    this._refreshTogglePanel();
+  }
+
   _buildMetaText(layer) {
     const stats = layer.stats || {};
     const feedState = layerFeedState(stats);
@@ -2132,7 +2141,8 @@ export class DataLayerManager {
       }
       return `${stateLabel} · ${source} · ${presentedError}`;
     }
-    const ago = stats.lastUpdate ? this._timeAgo(stats.lastUpdate) : 'never';
+    const shown = (layer.id && this._observedLabel?.(layer.id)) ?? null; // rows are built from getAll() views: an id, no module
+    const ago = shown ? `showing ${shown}` : stats.lastUpdate ? this._timeAgo(stats.lastUpdate) : 'never';
     if (stats.loading) {
       const loadingLabel = typeof stats.loadingLabel === 'string' && stats.loadingLabel.trim()
         ? stats.loadingLabel.trim()
