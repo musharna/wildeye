@@ -188,6 +188,10 @@ test('a ground click sends exactly one GBIF search at the clicked point and list
   assert.deepEqual(list.datasets, [{ key: INAT_RG, count: 5, title: 'iNaturalist Research-grade Observations', doi: '10.15468/ab3s5x', error: undefined }], 'R-7u: the top datasets, looked up');
   list.onRow({ key: 5232437, primary: 'Canada Goose', secondary: 'Branta canadensis' });
   assert.deepEqual(calls.picked, [{ taxonKey: 5232437, name: 'Canada Goose', scientificName: 'Branta canadensis' }]);
+  // review #216: no common name, so the primary name is the scientific one and is passed (no second lookup); a failed lookup's is not
+  list.onRow({ key: 9, primary: 'Ursus arctos', secondary: '' });
+  list.onRow({ key: 10, primary: 'GBIF taxon 10', secondary: '', note: 'name lookup failed: HTTP 503' });
+  assert.deepEqual(calls.picked.slice(1), [{ taxonKey: 9, name: 'Ursus arctos', scientificName: 'Ursus arctos' }, { taxonKey: 10, name: 'GBIF taxon 10', scientificName: null }]);
   assert.equal(controller.handleClick(CLICK), null, 'one query per arming');
   assert.equal(calls.near.length, 1);
 });

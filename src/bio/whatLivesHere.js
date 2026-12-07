@@ -291,7 +291,8 @@ export function createWhatLivesHere({
         footer: circleOnGbif ? 'Occurrence data: GBIF.org, CC0 and CC BY records only' : 'Occurrence data: GBIF.org, CC0 and CC BY records, all locations',
         footerHref: circleOnGbif ? gbifPortalUrl({ lat, lon, radiusKm, years }) : gbifPortalAnyLocationUrl({ years }),
         footerNote: [circleOnGbif ? null : "gbif.org can't show this area as a circle", lean].filter(Boolean).join(' · ') || null,
-        onRow: (row) => onPickSpecies({ taxonKey: row.key, name: row.primary, scientificName: row.secondary || null }),
+        onRow: (row) => onPickSpecies({ taxonKey: row.key, name: row.primary, scientificName: row.secondary || (row.note ? null : row.primary) }),
+        // no common name: the primary name is the scientific one (unless its lookup failed), so no second lookup (review #216)
       }));
       return near;
     } catch (error) {
