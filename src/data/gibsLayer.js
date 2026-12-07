@@ -363,7 +363,8 @@ export function createGibsLayer({
       }
       const v = decodePixel(_entry, pixel.rgba);
       // a yearly layer's row also carries its year (dateLabel), for the card; a dated one stays as it was
-      const label = dateLabel(_entry, shown) !== shown ? { dateLabel: dateLabel(_entry, shown) } : {};
+      const yearOf = dateLabel(_entry, shown);
+      const label = yearOf !== shown ? { dateLabel: yearOf } : {};
       if (v.kind === "nodata") return row("nodata", { date: shown, ...label });
       if (v.kind === "unknown") return row("error", { date: shown, error: `unknown colour ${v.rgb.join(",")}` });
       return row(v.kind, { date: shown, ...label, text: v.kind === "class" ? v.label : v.text });

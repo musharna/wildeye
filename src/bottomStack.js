@@ -55,11 +55,11 @@ export function stackAboveChrome({
   };
 
   // Each dodger's own inline left and max-width, read before its first move: an undo restores those, not "". The Compare
-  // panel centres itself with inline left:0 and max-width; cleared, it pinned right and ran 786 px wide on a phone (2026-12-06).
-  const own = new WeakMap();
+  // panel centers itself with inline left:0 and max-width; cleared, it pinned right and ran 786 px wide on a phone (2026-12-06).
+  const home = new WeakMap();
   const restore = (e) => {
-    if (!own.has(e)) own.set(e, { left: e.style.left ?? "", maxWidth: e.style.maxWidth ?? "" });
-    const o = own.get(e);
+    if (!home.has(e)) home.set(e, { left: e.style.left ?? "", maxWidth: e.style.maxWidth ?? "" });
+    const o = home.get(e);
     e.style.left = o.left;
     e.style.maxWidth = o.maxWidth;
   };
