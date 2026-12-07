@@ -460,6 +460,9 @@ test('a row names the bar\'s time inside its layer\'s span, and the edge it stop
   assert.deepEqual(s.layerSpan('loss'), { start: Date.UTC(2001, 0, 1), end: Date.UTC(2025, 11, 31, 23) });
   assert.deepEqual(s.layerSpan('fires'), { start: Date.parse('2026-09-04T15:00:00Z'), end: Date.parse('2026-09-11T15:00:00Z') });
   assert.equal(s.layerSpan('birds'), null, 'a layer that declared nothing has no span');
+  // review #218 nit: an inverted span is dropped from the bar's domain, so a row must not read an edge off it either
+  s.setLayerExtent('inverted', { startMs: Date.UTC(2025, 0, 1), endMs: Date.UTC(2001, 0, 1) });
+  assert.equal(s.layerSpan('inverted'), null);
   const loss = s.layerSpan('loss');
   assert.equal(rowTimeText(Date.UTC(2005, 5, 1), loss, 'year'), 'showing 2005', 'positive control: inside the span');
   assert.equal(rowTimeText(Date.UTC(2026, 3, 1), loss, 'year'), 'newest is 2025');
