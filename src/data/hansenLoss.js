@@ -169,6 +169,8 @@ export function createHansenLossLayer({
       if (_viewer) apply();
       return true;
     },
+    /** Yearly: the time bar names a year, not an hour (observedTime.js labelUnit). */
+    timeUnit: "year",
     getObservedExtent() {
       return { startMs: Date.UTC(FIRST_YEAR, 0, 1), endMs: Date.UTC(LAST_YEAR, 11, 31, 23) };
     },
