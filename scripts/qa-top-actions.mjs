@@ -5,7 +5,7 @@
  * A first visitor saw three bare round icons (critic 2026-12-05), one of them an emoji that headless Chrome drew as an empty box.
  *   - 1400x900, 1024x768 and 768x1024 (the narrowest with captions, after the wider spacing): each button shows its caption, on screen, under its own circle, clear of the other captions, the title
  *     block and the left panels; each icon is an SVG with a drawn box.
- *     Each caption reads over any imagery: an opaque chip behind it (alpha ≥ 0.9) with text at contrast ≥ 4.5; neighboring
+ *     Each caption reads over any imagery: a fully opaque chip behind it (alpha 1, as the contrast math assumes) with text at contrast ≥ 4.5; neighboring
  *     caption texts are at least 1 em (10 px) apart, about 3.5 word spaces, and their chips do not touch (critic 2026-12-05:
  *     grey text over dark imagery; with one word space between them, "Share" ran into "Reset view").
  *   - 600x900, 390x844 and 667x375: the captions are hidden (at 720 px and below the panels are pinned just under the buttons; review
@@ -57,12 +57,12 @@ try {
       const shownBoxes = rows.filter((r) => r.shown).map((r) => r.box);
       const chipsApart = shownBoxes.every((a, i) => shownBoxes.every((b, j) => i === j || !hit(a, b)));
       const texts = rows.filter((r) => r.shown).map((r) => r.ink).sort((a, b) => a.l - b.l);
-      const gaps = texts.slice(1).map((t, i) => +(t.l - texts[i].r).toFixed(1));
-      return { rows, apart: chipsApart && gaps.every((g) => g >= 10), gaps };
+      const gaps = texts.slice(1).map((t, i) => t.l - texts[i].r); // compared unrounded; rounded only in the report
+      return { rows, apart: chipsApart && gaps.every((g) => g >= 10), gaps: gaps.map((g) => +g.toFixed(1)) };
     }, WANT);
     const named = m.rows.every((r) => r.name.length > 0 && r.iconDrawn && !r.emoji);
     const ok = captions
-      ? named && m.apart && m.rows.every((r) => r.shown && r.text === WANT[r.id] && r.onScreen && r.under && r.clear && r.chip.bgAlpha >= 0.9 && r.chip.contrast >= 4.5)
+      ? named && m.apart && m.rows.every((r) => r.shown && r.text === WANT[r.id] && r.onScreen && r.under && r.clear && r.chip.bgAlpha === 1 && r.chip.contrast >= 4.5)
       : named && m.rows.every((r) => !r.shown);
     report(`${w}x${h}: ${captions ? 'captions shown under their buttons, clear of the rest' : 'captions hidden, names kept'}`, ok,
       { rows: m.rows.map(({ box, ink, ...r }) => r), apart: m.apart, gaps: m.gaps });
