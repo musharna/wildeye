@@ -404,8 +404,8 @@ async function init() {
       client: bioClient,
       card: bioCard,
       getParams: () => dataManager.getLayerParams('species') || DEFAULT_SPECIES_PARAMS,
-      onPickSpecies: ({ taxonKey, name }) => {
-        speciesPanel?.chooseTaxon({ taxonKey, name }).catch((error) => console.error('[species] could not map the picked species', { taxonKey, error }));
+      onPickSpecies: ({ taxonKey, name, scientificName }) => {
+        speciesPanel?.chooseTaxon({ taxonKey, name, scientificName }).catch((error) => console.error('[species] could not map the picked species', { taxonKey, error }));
       },
       onArmedChange: (armed, reason) => {
         phoneFold.onArmedChange(armed, reason);

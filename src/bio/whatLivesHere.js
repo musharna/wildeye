@@ -110,6 +110,23 @@ export function layerRowText(row) {
   }
 }
 
+/** Share of a search's records from its largest dataset at or above which the card says the list leans its way. */
+export const LEAN_SHARE = 0.5;
+
+/**
+ * A note when one dataset holds at least LEAN_SHARE of the records, else null: a list that is 98% eBird ranks birds that birders
+ * log, and the card gave no hint of it (critic 2026-12-05). `titles[i]` is the looked-up dataset for `near.datasets[i]`.
+ */
+export function datasetLean(near, titles) {
+  if (!near?.total || !near.datasets?.length) return null;
+  let top = 0;
+  near.datasets.forEach((d, i) => { if (d.count > near.datasets[top].count) top = i; });
+  const share = near.datasets[top].count / near.total;
+  if (share < LEAN_SHARE) return null;
+  const name = titles?.[top]?.title || 'one dataset';
+  return `${Math.round(share * 100)}% of these records are from ${name}, so the list leans toward what it records`;
+}
+
 export function createWhatLivesHere({
   viewer,
   client,
@@ -266,6 +283,7 @@ export function createWhatLivesHere({
       // gbif.org's location filter is a polygon. Where the circle cannot be one (the search used geoDistance), the card says
       // so and links the same licences and years with no location filter.
       const circleOnGbif = polygonRefusal({ lat, lon, radiusKm }) === null;
+      const lean = datasetLean(near, datasets);
       card.showList(withLayers({
         heading: HEADING,
         filterLine: `CC0 and CC BY records · ${yearLabel(years)} · within ${radiusKm} km · ${near.total.toLocaleString('en-US')} records`,
@@ -273,8 +291,9 @@ export function createWhatLivesHere({
         datasets: near.datasets.map((d, i) => ({ key: d.key, count: d.count, title: datasets[i].title, doi: datasets[i].doi, error: datasets[i].error })),
         footer: circleOnGbif ? 'Occurrence data: GBIF.org, CC0 and CC BY records only' : 'Occurrence data: GBIF.org, CC0 and CC BY records, all locations',
         footerHref: circleOnGbif ? gbifPortalUrl({ lat, lon, radiusKm, years }) : gbifPortalAnyLocationUrl({ years }),
-        footerNote: circleOnGbif ? null : "gbif.org can't show this area as a circle",
-        onRow: (row) => onPickSpecies({ taxonKey: row.key, name: row.primary }),
+        footerNote: [circleOnGbif ? null : "gbif.org can't show this area as a circle", lean].filter(Boolean).join(' · ') || null,
+        onRow: (row) => onPickSpecies({ taxonKey: row.key, name: row.primary, scientificName: row.secondary || (row.note ? null : row.primary) }),
+        // no common name: the primary name is the scientific one (unless its lookup failed), so no second lookup (review #216)
       }));
       return near;
     } catch (error) {
