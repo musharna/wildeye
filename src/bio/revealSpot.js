@@ -30,20 +30,43 @@ export function panBy({ camera, spot, groundAtTarget }) {
 }
 
 /**
- * ({ lat, lon }) → void. Reads the card's box and the chrome above after the next frame (the card has just been shown and the
- * bottom stack may still move it), then pans when the card covers the spot. `topOf(spot)` is the lowest edge of the chrome
+ * Calls `fn(box)` once `read()` has returned the same box for `frames` frames in a row, or at the `maxFrames`th read (a box
+ * that keeps moving is taken as it stands then). A card just shown is placed over its first frames: on a 390×844 phone the
+ * bottom stack moved it from 635 to 511 to 494 px, and a reveal that read the entry box found the spot clear of it while the
+ * card then rose over it (live 2026-12-07, 2 of 4 runs).
+ */
+export function whenAtRest({ read, nextFrame, frames = 3, maxFrames = 30 }, fn) {
+  const key = (b) => (b ? `${b.left},${b.top},${b.right},${b.bottom}` : '');
+  let last = null;
+  let same = 0;
+  let n = 0;
+  const tick = () => {
+    const box = read();
+    const k = key(box);
+    same = k === last ? same + 1 : 1;
+    last = k;
+    n += 1;
+    if (same >= frames || n >= maxFrames) fn(box);
+    else nextFrame(tick);
+  };
+  nextFrame(tick);
+}
+
+/**
+ * ({ lat, lon }) → void. Reads the card's box and the chrome above once the card has come to rest (whenAtRest), then pans
+ * when the card covers the spot. `topOf(spot)` is the lowest edge of the chrome
  * above the spot's column (a side panel beside the card does not count).
  */
 export function createRevealSpot({ viewer, cardElement, topOf, nextFrame = (fn) => requestAnimationFrame(fn), duration = 0.6 }) {
   return ({ lat, lon }) => {
-    nextFrame(() => {
-      if (cardElement.hidden) return;
+    whenAtRest({ read: () => (cardElement.hidden ? null : cardElement.getBoundingClientRect()), nextFrame }, (cardBox) => {
+      if (!cardBox || cardElement.hidden) return;
       const scene = viewer.scene;
       const canvasBox = scene.canvas.getBoundingClientRect();
       const at = Cesium.SceneTransforms.worldToWindowCoordinates(scene, Cesium.Cartesian3.fromDegrees(lon, lat));
       if (!at) return; // the spot is on the far side of the globe
       const spot = { x: canvasBox.left + at.x, y: canvasBox.top + at.y };
-      const target = spotShift({ spot, card: cardElement.getBoundingClientRect(), top: topOf(spot) });
+      const target = spotShift({ spot, card: cardBox, top: topOf(spot) });
       if (!target) return;
       const ground = viewer.camera.pickEllipsoid(new Cesium.Cartesian2(target.x - canvasBox.left, target.y - canvasBox.top), scene.globe.ellipsoid);
       if (!ground) return;

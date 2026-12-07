@@ -3,7 +3,7 @@
  * qa-card-reveals-spot.mjs — on a phone the card about a tapped spot leaves the spot in view, and the prompt speaks to a
  * touch screen (critic 2026-12-05: the What lives here card covered the tapped spot; the prompt said "Click" and "Esc").
  * Run: heavy-run node scripts/qa-card-reveals-spot.mjs [--url https://musharna.github.io/wildeye/]
- * 1. phone 390: sea surface temperature on, a tap at 69% height, inside where the card lands (517-639 px); once the camera rests, the spot the card
+ * 1. phone 390, three fresh pages: sea surface temperature on, a tap at 69% height, inside where the card lands (517-639 px); once the camera rests, the spot the card
  *    names is on screen and not under the card (the globe panned).
  * 2. phone 390: arming What lives here says to tap and that × cancels.
  * 3. desktop 1280 (positive control): a click the card does not cover leaves the camera where it was.
@@ -71,9 +71,10 @@ const settled = (page) => page.evaluate(() => new Promise((res) => {
 }));
 const cameraAt = (page) => page.evaluate(() => { const c = window.__godsEyeView.viewer.camera.positionCartographic; return { lon: c.longitude, lat: c.latitude }; });
 
-try {
-  {
-    const { ctx, page } = await open(PHONE);
+// Check 1 on a fresh phone page. Run REPS times: the card is placed over its first frames, and a reveal that read the box too
+// early missed the spot in 2 of 4 live runs (2026-12-07), so one pass cannot show the race is gone.
+const REPS = 3;
+async function phoneTap(page, rep) {
     await sstOn(page);
     const target = await page.evaluate(() => { const r = window.__godsEyeView.viewer.scene.canvas.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height * 0.69) }; });
     await page.touchscreen.tap(target.x, target.y);
@@ -84,7 +85,18 @@ try {
     const s = await spotState(page);
     const card = await page.$eval('#bio-card', (c) => { const r = c.getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom) }; });
     // precondition: the tap was where the card now sits, so this is the covered case and not a tap above the card
-    report({ check: 'phone-tap-spot-not-under-card', tapped: target, card, spot: s, rest, ok: Boolean(rest && s && s.onScreen && !s.underCard && target.y >= card.top && target.y <= card.bottom) });
+    report({ check: 'phone-tap-spot-not-under-card', rep, tapped: target, card, spot: s, rest, ok: Boolean(rest && s && s.onScreen && !s.underCard && target.y >= card.top && target.y <= card.bottom) });
+}
+
+try {
+  for (let rep = 1; rep < REPS; rep++) {
+    const { ctx, page } = await open(PHONE);
+    await phoneTap(page, rep);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open(PHONE);
+    await phoneTap(page, REPS);
 
     await page.evaluate(() => document.querySelector('#bio-card .bio-card-close')?.click());
     await page.evaluate(() => document.getElementById('species-what-lives-here').click());
