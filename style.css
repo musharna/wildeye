@@ -528,7 +528,7 @@ body.ui-clean-view #data-panel {
   left: 50%;
   z-index: 100;
   display: flex;
-  gap: 8px;
+  gap: 14px; /* room for the caption chips; 8px where captions hide, below */
   transform: translateX(-50%);
 }
 
@@ -594,7 +594,6 @@ body.ui-clean-view #data-panel {
   box-shadow: 0 1px 2px rgba(29, 58, 79, 0.18);
   pointer-events: none;
 }
-#top-center-actions { gap: 14px; }
 @media (max-width: 720px), (max-height: 600px) and (orientation: landscape) {
   #top-center-actions .action-label { display: none; }
   #top-center-actions { gap: 8px; }
