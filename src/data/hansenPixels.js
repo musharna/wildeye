@@ -43,7 +43,17 @@ export function rampColour(year) {
 const RAMP = new Uint8Array((LAST_CODE + 1) * 3);
 for (let y = FIRST_YEAR; y <= LAST_YEAR; y++) RAMP.set(rampColour(y), (y - 2000) * 3);
 
-/** In place: loss up to `maxCode` takes its ramp colour with alpha = intensity; everything else transparent. */
+/**
+ * Opacity of a loss pixel by its intensity (the share of the pixel lost, 255 = all of it): 255·(i/255)^0.4. Zoomed out, GFW
+ * averages intensity down (median 11–17 of 255 on z3–z4 tiles over South America, 2026-12-06), so alpha = intensity drew
+ * ~5% opacity and the layer looked empty at the opening view (critic 2026-12-05). The curve keeps the order (fainter = less
+ * of the area lost) and full-resolution loss (255) fully opaque.
+ */
+export const LOSS_ALPHA_GAMMA = 0.4;
+export const lossAlpha = (intensity) => Math.round(255 * (intensity / 255) ** LOSS_ALPHA_GAMMA);
+const ALPHA = Uint8Array.from({ length: 256 }, (_, i) => lossAlpha(i));
+
+/** In place: loss up to `maxCode` takes its ramp colour with alpha = lossAlpha(intensity); everything else transparent. */
 export function recolourPixels(data, maxCode) {
   for (let i = 0; i < data.length; i += 4) {
     const code = data[i + 2];
@@ -51,7 +61,7 @@ export function recolourPixels(data, maxCode) {
       data[i + 3] = 0;
       continue;
     }
-    data[i + 3] = data[i];
+    data[i + 3] = ALPHA[data[i]];
     data[i] = RAMP[code * 3];
     data[i + 1] = RAMP[code * 3 + 1];
     data[i + 2] = RAMP[code * 3 + 2];

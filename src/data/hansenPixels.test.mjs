@@ -1,7 +1,7 @@
 // src/data/hansenPixels.test.mjs — GFW tree-cover-loss data tiles: decode, observed cut-off, recolour.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIRST_YEAR, LAST_YEAR, decodeLossPixel, flipRows, maxCodeFor, rampColour, recolourPixels } from './hansenPixels.js';
+import { FIRST_YEAR, LAST_YEAR, decodeLossPixel, flipRows, lossAlpha, maxCodeFor, rampColour, recolourPixels } from './hansenPixels.js';
 
 // Probed 2026-09-25 on …/v1.12/dynamic/12/1331/2175.png: loss pixels are (255, 0, year−2000, 255); no loss is alpha 0.
 // v1.13 (probed 2026-10-24, z9 tiles over Rondônia, Borneo and Quebec): same encoding, codes now reach 25, none above.
@@ -36,7 +36,7 @@ test('rampColour: yellow for the first year, deep red for the last, every year d
   assert.throws(() => rampColour(2000), /2000/);
 });
 
-test('recolourPixels: loss up to the cut-off takes the ramp colour at its intensity; later loss and no loss vanish', () => {
+test('recolourPixels: loss up to the cut-off takes the ramp colour at lossAlpha(intensity); later loss and no loss vanish', () => {
   const d = new Uint8ClampedArray([
     255, 0, 5, 255, //  2005, full intensity
     128, 0, 10, 255, // 2010, half intensity (a zoomed-out average)
@@ -45,7 +45,7 @@ test('recolourPixels: loss up to the cut-off takes the ramp colour at its intens
   ]);
   recolourPixels(d, 12);
   assert.deepEqual([...d.slice(0, 4)], [...rampColour(2005), 255]);
-  assert.deepEqual([...d.slice(4, 8)], [...rampColour(2010), 128]);
+  assert.deepEqual([...d.slice(4, 8)], [...rampColour(2010), lossAlpha(128)]);
   assert.equal(d[11], 0, 'loss after the observed year is transparent');
   assert.equal(d[15], 0);
 });
@@ -59,4 +59,14 @@ test('flipRows reverses the rows of an RGBA image (Cesium draws a bitmap upside 
   const even = img([[1, 2], [3, 4]]);
   assert.deepEqual([...flipRows(even, 2, 2)], [...img([[3, 4], [1, 2]])]);
   assert.throws(() => flipRows(img([[1, 2]]), 2, 3), /not 2×3 RGBA/);
+});
+
+// critic 2026-12-05: forest loss looked empty at the opening view. Zoomed-out GFW tiles average intensity down (median
+// 11–17 of 255 over South America); drawn as alpha it was ~5% opaque.
+test('lossAlpha: a zoomed-out median pixel shows (~30%), full loss stays opaque, none stays clear, and order is kept', () => {
+  assert.equal(lossAlpha(255), 255);
+  assert.equal(lossAlpha(0), 0);
+  assert.ok(lossAlpha(13) >= 70 && lossAlpha(13) <= 90, `median zoomed-out pixel: ${lossAlpha(13)}`);
+  for (let i = 1; i < 256; i++) assert.ok(lossAlpha(i) >= lossAlpha(i - 1), `monotone at ${i}`);
+  assert.ok(lossAlpha(1) < lossAlpha(128) && lossAlpha(128) < 255, 'fainter still means less of the area lost');
 });
