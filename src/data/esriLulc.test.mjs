@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import * as Cesium from 'cesium';
 import {
   CLASSES, FIRST_YEAR, LAST_YEAR, MAX_LEVEL, NONE_TEXT, SERVICE, TILE_FAILURE_LIMIT,
-  createEsriLulcLayer, decodeLulcPixel, lulcTileUrl, tileBox, yearFor,
+  LULC_LAYER_OPTIONS, bleedEdges, createEsriLulcLayer, decodeLulcPixel, loadLulcTile, lulcTileUrl, tileBox, yearFor,
 } from './esriLulc.js';
 import { tilePixel } from './gibsReadout.js';
 import { LAYER_GROUPS } from './layerGroups.js';
@@ -24,7 +24,7 @@ function harness({ pixel = [53, 130, 33, 255], fail = null } = {}) {
       return p;
     },
     loadImage: (provider, url) => { loads.push(url); return url; },
-    imageryLayerFor: (provider) => ({ provider, show: true }),
+    imageryLayerFor: (provider, options) => ({ provider, options, show: true }),
     stack: () => {},
     readTilePixel: async (url, px, py) => {
       reads.push({ url, px, py });
@@ -228,4 +228,44 @@ test('wired in main.js: registered, a drape, read on click, on the time bar; Hab
   assert.equal(habitats.indexOf('esri-lulc'), habitats.indexOf('gibs-landcover') + 1);
   assert.ok(REGISTERED_LAYER_IDS.includes('esri-lulc'));
   assert.equal(LAYER_STATE_REGISTRY.find((e) => e.id === 'esri-lulc')?.token, 'lu');
+});
+
+// critic 2026-12-05: a ring round the South Pole and dark coast outlines. The classes stop at 80° S (the data's UTM grid) and at every
+// coast, beside transparent pixels; a filtered blend of the two is a half-transparent grey line. The layer is drawn nearest-pixel.
+test('the land cover is drawn nearest-pixel, so a class edge beside no data draws no blended ring; the label says none south of 80° S', async () => {
+  assert.equal(LULC_LAYER_OPTIONS.minificationFilter, Cesium.TextureMinificationFilter.NEAREST);
+  assert.equal(LULC_LAYER_OPTIONS.magnificationFilter, Cesium.TextureMagnificationFilter.NEAREST);
+  const h = harness();
+  h.layer.enable();
+  await h.layer.update();
+  assert.equal(h.list.length, 1, 'positive control: the layer is drawn');
+  assert.equal(h.list[0].options, LULC_LAYER_OPTIONS);
+  // the real constructor takes them (not only the fake): a Cesium ImageryLayer built with these options keeps them
+  const real = new Cesium.ImageryLayer({ tilingScheme: new Cesium.WebMercatorTilingScheme(), rectangle: Cesium.Rectangle.MAX_VALUE, ready: true, errorEvent: new Cesium.Event() }, LULC_LAYER_OPTIONS);
+  assert.equal(real.magnificationFilter, Cesium.TextureMagnificationFilter.NEAREST);
+  assert.match(h.layer.getRowControls().legend.at(-1).label, /none south of 80° S/);
+});
+
+test('bleedEdges gives each transparent pixel beside a class that class colour, alpha kept 0; others are left alone', () => {
+  // 4x1: snow, clear, clear, water — the clear pixels take their neighbour's colour; a lone clear pixel far from any class stays black
+  const SNOW = [242, 250, 255, 255], WATER = [26, 91, 171, 255], CLEAR = [0, 0, 0, 0];
+  const row = Uint8Array.from([...SNOW, ...CLEAR, ...CLEAR, ...WATER]);
+  bleedEdges(row, 4, 1);
+  assert.deepEqual([...row], [...SNOW, 242, 250, 255, 0, 26, 91, 171, 0, ...WATER]);
+  const far = Uint8Array.from([...SNOW, ...CLEAR, ...CLEAR, ...CLEAR]);
+  bleedEdges(far, 4, 1);
+  assert.deepEqual([...far.slice(8)], [0, 0, 0, 0, 0, 0, 0, 0], 'positive control: two pixels from a class, still clear black');
+  assert.equal(far[7], 0, 'alpha untouched');
+});
+
+test('loadLulcTile decodes the service PNG to raw RGBA for Cesium and bleeds it (real tile, 80° S edge)', async () => {
+  // fixtures/esri-lulc-z2-1-3.png: lulcTileUrl(2, 1, 3, 2025) fetched 2026-12-06; column 128 runs water, snow to 80.03° S, then clear
+  const bytes = readFileSync(new URL('./fixtures/esri-lulc-z2-1-3.png', import.meta.url));
+  const tile = await loadLulcTile('u', async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  assert.equal(tile.internalFormat, Cesium.PixelFormat.RGBA);
+  assert.deepEqual([tile.width, tile.height, tile.bufferView.length], [256, 256, 256 * 256 * 4]);
+  const at = (x, y) => [...tile.bufferView.slice((y * 256 + x) * 4, (y * 256 + x) * 4 + 4)];
+  assert.deepEqual(at(128, 140), [242, 250, 255, 255], 'the last snow row');
+  assert.deepEqual(at(128, 141), [242, 250, 255, 0], 'the first clear row carries the snow colour');
+  assert.deepEqual(at(128, 200), [0, 0, 0, 0], 'positive control: deep in the clear area, untouched');
 });
