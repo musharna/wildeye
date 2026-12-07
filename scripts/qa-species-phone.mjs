@@ -48,6 +48,18 @@ try {
       return { collapsed: panel.classList.contains('collapsed'), panelBottom: Math.round(r.bottom), vh: innerHeight,
         chosen: document.getElementById('species-chosen-name').textContent,
         latin: (() => { const e = document.getElementById('species-chosen-latin'); return e && e.getBoundingClientRect().width > 0 ? e.textContent : null; })(),
+        // the Latin name on the common name's line takes the width left before the switch; the switch keeps its own width (review #220)
+        row: (() => {
+          const box = (id) => { const x = document.getElementById(id).getBoundingClientRect(); return { left: x.left, right: x.right, top: x.top, bottom: x.bottom, width: x.width }; };
+          const sw = document.getElementById('species-toggle');
+          const name = box('species-chosen-name'), latin = box('species-chosen-latin'), toggle = box('species-toggle');
+          // its own width: a clone outside any flex row, transitions off (.scene-btn animates every property)
+          const twin = sw.cloneNode(true); twin.removeAttribute('id');
+          Object.assign(twin.style, { position: 'absolute', visibility: 'hidden', flex: 'none', transition: 'none', left: '0', top: '0' });
+          document.getElementById('species-panel').appendChild(twin); const natural = twin.getBoundingClientRect().width; twin.remove();
+          const le = document.getElementById('species-chosen-latin');
+          return { name, latin, toggle, natural, toggleText: sw.textContent, toggleClipped: sw.scrollWidth > sw.clientWidth + 1, latinClipped: le.scrollWidth > le.clientWidth + 1, toggleCss: getComputedStyle(sw).flex + ' / ' + getComputedStyle(sw).minWidth };
+        })(),
         headLegend: (() => {
           const e = document.getElementById('species-header-legend');
           if (!e) return { shown: false, missing: true };
@@ -60,11 +72,14 @@ try {
         // the tapped suggestion is removed when the choice lands, so focus must be put somewhere, not left on the page body (review #201)
         focus: a === document.body ? 'body' : a?.matches?.('#species-panel .panel-collapse-btn') ? 'panel-pill' : (a?.id || a?.className || a?.tagName || null) };
     });
+    // one line: name, then Latin, then the switch at its own width, the Latin name running up to the switch's gap (8 px)
+    const rowOk = (r) => Boolean(r) && r.latin.top < r.name.bottom && r.toggle.top < r.name.bottom && r.latin.left >= r.name.right
+      && r.toggle.width <= r.natural + 1 && !r.toggleClipped && r.toggle.left - r.latin.right <= 9;
     // folded, the panel is its header pill: it ends in the top fifth, clear of the globe, with focus on the pill's open button
     const legendOk = m.headLegend.shown && m.headLegend.classes === 5 && m.headLegend.onScreen && m.headLegend.inPill && m.headLegend.clearOfButton && m.headLegend.label === 'Records per circle';
     const ok = phone
       ? m.collapsed && m.panelBottom < m.vh * 0.2 && m.focus === 'panel-pill' && legendOk
-      : !m.collapsed && !m.headLegend.shown && m.latin === 'Acer rubrum';
+      : !m.collapsed && !m.headLegend.shown && m.latin === 'Acer rubrum' && rowOk(m.row);
     report(`${w}x${h}: ${phone ? 'species mapped folds the panel, its legend in the pill' : 'species mapped leaves the panel open, scientific name shown'}`, ok, m);
     await page.close();
   }
