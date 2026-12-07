@@ -174,22 +174,24 @@ try {
   const before = frameFetches.length;
   const seek = await seekTo(targetMs);
   const hit = await waitForFrame(before, wantDay);
+  const scrubbedLabel = (await barState()).label;
   report('deep-history', !!hit && hit.status === 200, {
     backDays: BACK_DAYS, wantDay, seek, fetched: hit?.url || null, status: hit?.status ?? null,
-    label: (await barState()).label,
+    label: scrubbedLabel,
   });
 
   // 5. LIVE returns the layer to live data, so a scrub is not a one-way door.
   await page.evaluate(() => document.getElementById('observed-time').querySelector('.ot-live').click());
-  // At Live the label names the newest instant the bar reaches, in the finest unit of the layers on (#218; it was empty), never
-  // "Live" (the pressed button says that) and never the scrubbed instant.
-  const back = await page.evaluate(() => {
+  // At Live the label names the newest instant the bar reaches (#218; it was empty), never "Live" (the pressed button says that),
+  // in the unit the same layers gave the scrubbed label above: one expected string, so a wrong unit fails (review #223).
+  const unit = /^\d{4}$/.test(scrubbedLabel) ? 'year' : /^\d{4}-\d{2}-\d{2}$/.test(scrubbedLabel) ? 'day' : / UTC$/.test(scrubbedLabel) ? 'hour' : null;
+  const back = await page.evaluate((u) => {
     const store = window.__godsEyeView.observedTime;
     const iso = new Date(store.domain().end).toISOString();
-    return { live: store.isLive(), label: document.querySelector('#observed-time .ot-label')?.textContent || '',
-      newest: [`${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`, iso.slice(0, 10), iso.slice(0, 4)] };
-  });
-  report('live-return', back.live && back.newest.includes(back.label) && !/live/i.test(back.label), back);
+    const newest = { hour: `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`, day: iso.slice(0, 10), year: iso.slice(0, 4) }[u] ?? null;
+    return { live: store.isLive(), label: document.querySelector('#observed-time .ot-label')?.textContent || '', unit: u, newest };
+  }, unit);
+  report('live-return', back.live && back.newest !== null && back.label === back.newest && !/live/i.test(back.label), back);
 
   // 6. Enable a layer WHILE the bar is already in the past. Until 2026-09-20 this silently showed live
   // data under a past timestamp: the bridge waited for a visibility-transition carrying
