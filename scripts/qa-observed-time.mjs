@@ -182,16 +182,16 @@ try {
 
   // 5. LIVE returns the layer to live data, so a scrub is not a one-way door.
   await page.evaluate(() => document.getElementById('observed-time').querySelector('.ot-live').click());
-  // At Live the label names the newest instant the bar reaches (#218; it was empty), never "Live" (the pressed button says that),
-  // in the unit the same layers gave the scrubbed label above: one expected string, so a wrong unit fails (review #223).
-  const unit = /^\d{4}$/.test(scrubbedLabel) ? 'year' : /^\d{4}-\d{2}-\d{2}$/.test(scrubbedLabel) ? 'day' : / UTC$/.test(scrubbedLabel) ? 'hour' : null;
-  const back = await page.evaluate((u) => {
+  // At Live the label names the newest instant the bar reaches (#218; it was empty), never "Live" (the pressed button says that).
+  // The expected unit comes from outside the code under test (review #223): birds alone follows the bar here (setup switched the
+  // other time-following layers off), and its radar archive is one frame an hour (data/birds_archive/YYYY/MM/DD/HH/), so "hour".
+  const back = await page.evaluate(() => {
     const store = window.__godsEyeView.observedTime;
     const iso = new Date(store.domain().end).toISOString();
-    const newest = { hour: `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`, day: iso.slice(0, 10), year: iso.slice(0, 4) }[u] ?? null;
-    return { live: store.isLive(), label: document.querySelector('#observed-time .ot-label')?.textContent || '', unit: u, newest };
-  }, unit);
-  report('live-return', back.live && back.newest !== null && back.label === back.newest && !/live/i.test(back.label), back);
+    return { live: store.isLive(), label: document.querySelector('#observed-time .ot-label')?.textContent || '',
+      following: [...store.extents().keys()], newest: `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` };
+  });
+  report('live-return', back.live && back.following.join() === 'birds' && back.label === back.newest && !/live/i.test(back.label), back);
 
   // 6. Enable a layer WHILE the bar is already in the past. Until 2026-09-20 this silently showed live
   // data under a past timestamp: the bridge waited for a visibility-transition carrying
