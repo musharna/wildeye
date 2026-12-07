@@ -174,15 +174,24 @@ try {
   const before = frameFetches.length;
   const seek = await seekTo(targetMs);
   const hit = await waitForFrame(before, wantDay);
+  const scrubbedLabel = (await barState()).label;
   report('deep-history', !!hit && hit.status === 200, {
     backDays: BACK_DAYS, wantDay, seek, fetched: hit?.url || null, status: hit?.status ?? null,
-    label: (await barState()).label,
+    label: scrubbedLabel,
   });
 
   // 5. LIVE returns the layer to live data, so a scrub is not a one-way door.
   await page.evaluate(() => document.getElementById('observed-time').querySelector('.ot-live').click());
-  const backLive = (await barState()).label.toLowerCase();
-  report('live-return', backLive.includes('live') || backLive.trim() === '', { label: backLive });
+  // At Live the label names the newest instant the bar reaches (#218; it was empty), never "Live" (the pressed button says that).
+  // The expected unit comes from outside the code under test (review #223): birds alone follows the bar here (setup switched the
+  // other time-following layers off), and its radar archive is one frame an hour (data/birds_archive/YYYY/MM/DD/HH/), so "hour".
+  const back = await page.evaluate(() => {
+    const store = window.__godsEyeView.observedTime;
+    const iso = new Date(store.domain().end).toISOString();
+    return { live: store.isLive(), label: document.querySelector('#observed-time .ot-label')?.textContent || '',
+      following: [...store.extents().keys()], newest: `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` };
+  });
+  report('live-return', back.live && back.following.join() === 'birds' && back.label === back.newest && !/live/i.test(back.label), back);
 
   // 6. Enable a layer WHILE the bar is already in the past. Until 2026-09-20 this silently showed live
   // data under a past timestamp: the bridge waited for a visibility-transition carrying
