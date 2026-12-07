@@ -125,8 +125,9 @@ export function createDroughtLayer() {
     if (!_dataSource) return;
     const scope = scopeNow();
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
+    es.suspendEvents();
     if (scope.week)
       for (const f of _features)
         if (f.properties?.w === scope.week.w)

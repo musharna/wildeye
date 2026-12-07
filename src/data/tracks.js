@@ -304,8 +304,9 @@ export function createTracksLayer({ clock = () => performance.now() } = {}) {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
+    es.suspendEvents();
     _live = new Map();
     _baseDyn = new Set();
     _base = [];

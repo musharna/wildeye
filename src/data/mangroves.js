@@ -141,8 +141,9 @@ export function createMangrovesLayer() {
   const rebuild = () => {
     if (!_dataSource || !_years) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
+    es.suspendEvents();
     const s = shown();
     for (const f of _features) for (const e of countryEntities(f, s, _years, _source)) es.add(e);
     es.resumeEvents();

@@ -139,6 +139,8 @@ export function createBiotimeLayer({
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
+    es.removeAll();
     es.suspendEvents();
     try {
       fill(es);
@@ -148,7 +150,6 @@ export function createBiotimeLayer({
   };
 
   const fill = (es) => {
-    es.removeAll();
     _points.removeAll();
     _shown = 0;
     _cells = 0;

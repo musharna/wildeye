@@ -197,9 +197,10 @@ export function createPenguinsLayer({ fetchImpl = (u) => fetch(u) } = {}) {
   const rebuild = () => {
     if (!_dataSource || !_data) return;
     const es = _dataSource.entities;
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
+    es.removeAll();
     es.suspendEvents();
     try {
-      es.removeAll();
       _shown = 0;
       for (const ps of _sites.values()) {
         for (let slot = 0; slot < ps.length; slot += 1) {

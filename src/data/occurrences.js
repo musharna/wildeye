@@ -143,8 +143,9 @@ export function createOccurrencesLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const now = _observedMs ?? Date.now();
-    _dataSource.entities.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     _dataSource.entities.removeAll();
+    _dataSource.entities.suspendEvents();
     _features.forEach((f, i) => _dataSource.entities.add(pointEntity(f, now, _windowDays, i, _datasets)));
     _dataSource.entities.resumeEvents();
     applyVisibility();

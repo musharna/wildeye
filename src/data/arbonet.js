@@ -145,8 +145,9 @@ export function createArbonetLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
+    es.suspendEvents();
     const ctx = { visible: _visible, diseases: _diseases, source: _source };
     for (const f of _features)
       for (const e of stateEntities(f, _observed, _today, ctx)) es.add(e);

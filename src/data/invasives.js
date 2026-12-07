@@ -153,8 +153,9 @@ export function createInvasivesLayer() {
         _generatedAt = gj.generated_at ?? null;
         if (_dataSource) {
           const es = _dataSource.entities;
-          es.suspendEvents();
+          // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
           es.removeAll();
+          es.suspendEvents();
           for (const f of _features) for (const e of listEntities(f)) es.add(e);
           es.resumeEvents();
         }
