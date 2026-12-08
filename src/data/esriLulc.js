@@ -33,6 +33,13 @@ export const CLASSES = Object.freeze([
   { value: 11, label: "Rangeland", rgb: [239, 207, 168] },
 ]);
 export const NONE_TEXT = "No land cover here (sea, or no data)";
+/**
+ * The source's own error, said where the layer is described, not hidden: from 2023 the service classes a straight-edged block of
+ * the Ross Ice Shelf, 180° to 177° W from the shelf front to 80° S, as water (getSamples at 79° S 178.5° W: raw value 1 in 2023
+ * and 2025, 9 (snow or ice) in 2017, 2019 and 2021, and 9 at 176.8° W in all five; exportImage shows the block in 2023–2025 and
+ * not 2017–2022). Checked 2026-12-08, after a first-visitor critic read it as an app artifact.
+ */
+const ROSS_NOTE = "the 2023–2025 maps show a strip of the Ross Ice Shelf at 180° as water, a source error";
 const BY_RGB = new Map(CLASSES.map((c) => [c.rgb.join(","), c]));
 const HALF = Math.PI * 6378137; // web-mercator half-width, m
 
@@ -229,7 +236,7 @@ export function createEsriLulcLayer({
     getRowControls() {
       const legend = CLASSES.map((c) => ({ label: c.label, color: `rgb(${c.rgb.join(",")})`, count: null }));
       legend.push({
-        label: `One map a year ${FIRST_YEAR}–${LAST_YEAR} from Sentinel-2 at 10 m, the year on the time bar (the newest when live), none south of 80° S; zoomed out, each pixel is one 10 m sample, not the most common class · Impact Observatory, Microsoft, Esri; data CC BY 4.0`,
+        label: `One map a year ${FIRST_YEAR}–${LAST_YEAR} from Sentinel-2 at 10 m, the year on the time bar (the newest when live), none south of 80° S; ${ROSS_NOTE}; zoomed out, each pixel is one 10 m sample, not the most common class · Impact Observatory, Microsoft, Esri; data CC BY 4.0`,
         color: "transparent",
         count: null,
       });
