@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as Cesium from 'cesium';
 import {
-  CLASSES, FIRST_YEAR, LAST_YEAR, MAX_LEVEL, NONE_TEXT, SERVICE, TILE_FAILURE_LIMIT,
+  CLASSES, FIRST_YEAR, LAST_YEAR, MAJORITY_BELOW_LEVEL, MAX_LEVEL, NONE_TEXT, SERVICE, TILE_FAILURE_LIMIT,
   LULC_LAYER_OPTIONS, bleedEdges, createEsriLulcLayer, decodeLulcPixel, loadLulcTile, lulcTileUrl, tileBox, yearFor,
 } from './esriLulc.js';
 import { tilePixel } from './gibsReadout.js';
@@ -74,6 +74,14 @@ test('tile URL: exportImage of the box for the year at 1 July, PNG32 in the serv
   assert.equal(q.get('renderingRule'), null, 'the default is the cartographic renderer; a JSON rule cannot pass through Cesium (next test)');
   assert.equal(q.get('f'), 'image');
   assert.notEqual(lulcTileUrl(3, 2, 5, 2017), lulcTileUrl(3, 2, 5, 2021), 'another year is another request');
+});
+
+// critic 2026-12-08: zoomed out the layer was a speckle of single 10 m cells (Compare's default pair looked broken on its left half).
+test('tile URL: majority class below level 13, the nearest 10 m cell from 13 in (the level the readout reads included)', () => {
+  const interp = (z) => new URL(lulcTileUrl(z, 0, 0, 2025)).searchParams.get('interpolation');
+  for (const z of [0, 1, 4, 8, 12]) assert.equal(interp(z), 'RSP_Majority', `level ${z}`);
+  assert.equal(MAJORITY_BELOW_LEVEL, 13);
+  for (const z of [13, MAX_LEVEL]) assert.equal(interp(z), null, `level ${z}: the service default, nearest`);
 });
 
 // Cesium's Resource turns every %7B/%7D back into a brace (its URL-template placeholders), and the service answers a raw
@@ -208,7 +216,11 @@ test('legend: a swatch per class in the service colours, then the note with the 
   assert.deepEqual(legend[1], { label: 'Trees', color: 'rgb(53,130,33)', count: null });
   const note = legend.at(-1).label;
   assert.match(note, /2017–2025/);
-  assert.match(note, /each pixel is one 10 m sample, not the most common class/);
+  assert.match(note, /Zoomed out, each pixel shows the most common class under it \(near-shore sea counts as water\); close in, one 10 m cell\./);
+  // critic 2026-12-08: "one long run-on sentence" (~70 words, the parts joined by semicolons); now short sentences, then the credit
+  const parts = note.split(/(?<=\.) | · /);
+  assert.ok(parts.length >= 4, `sentences and the credit: ${JSON.stringify(parts)}`);
+  for (const p of parts) assert.ok(p.split(/\s+/).length <= 22, `a sentence a reader takes in at once: ${p}`);
   assert.match(note, /Impact Observatory, Microsoft, Esri; data CC BY 4\.0/);
 });
 
@@ -252,7 +264,7 @@ test('the caption names the source error on the Ross Ice Shelf, with the years i
   const h = harness();
   const caption = h.layer.getRowControls().legend.at(-1).label;
   assert.match(caption, /none south of 80° S/, 'positive control: the caption is the one that describes coverage');
-  assert.match(caption, /2023–2025 maps show a strip of the Ross Ice Shelf at 180° as water, a source error/);
+  assert.match(caption, /Source error: the 2023–2025 maps show a strip of the Ross Ice Shelf at 180° as water\./);
 });
 
 test('bleedEdges gives each transparent pixel beside a class that class colour, alpha kept 0; others are left alone', () => {
