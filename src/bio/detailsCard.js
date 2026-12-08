@@ -8,7 +8,7 @@
  */
 import DOMPurify from 'dompurify';
 import { createDatasetList, showTallLinkStart } from './datasetList.js';
-import { observeEndWithIntersectionObserver, watchMoreBelow } from './moreCue.js';
+import { hasMoreBelowAtTop, observeEndWithIntersectionObserver, watchMoreBelow } from './moreCue.js';
 
 export const BIO_CARD_LAYER_IDS = new Set([
   'arbonet', 'biotime', 'birds', 'cetaceans', 'drought', 'ecoregions', 'fires', 'fishing', 'freshwater-fish', 'gfw', 'gmw', 'griis', 'h5n1', 'haedat',
@@ -176,8 +176,9 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
     announcer.textContent = text;
   };
   // Static skeleton only; no data is interpolated here. The body and the foot share .bio-card-main, the grid that divides the card's height
-  // between the species list and the Top datasets rows (style.css, R13-M1).
-  root.innerHTML = '<div class="bio-card-head"><span class="bio-card-title"></span><button type="button" class="bio-card-note-info" aria-label="Why all locations" aria-expanded="false" aria-controls="bio-card-note-pop" hidden>i</button><button type="button" class="bio-card-close" aria-label="Close details">×</button></div><ul class="bio-card-layers" hidden></ul><div class="bio-card-filter"></div><div class="bio-card-overview"></div><div class="bio-card-main"><div class="bio-card-body"></div><div class="bio-card-foot"></div></div><p id="bio-card-note-pop" class="bio-card-note-pop" role="note" hidden></p>';
+  // between the species list and the Top datasets rows (style.css, R13-M1). Between them, the species list's "more ↓" cue, drawn over the
+  // list's first line (critic 2026-12-08: at 375x667 two whole rows filled the view and nothing said more followed).
+  root.innerHTML = '<div class="bio-card-head"><span class="bio-card-title"></span><button type="button" class="bio-card-note-info" aria-label="Why all locations" aria-expanded="false" aria-controls="bio-card-note-pop" hidden>i</button><button type="button" class="bio-card-close" aria-label="Close details">×</button></div><ul class="bio-card-layers" hidden></ul><div class="bio-card-filter"></div><div class="bio-card-overview"></div><div class="bio-card-main"><div class="bio-card-body"></div><span class="bio-card-body-more" aria-hidden="true">more ↓</span><div class="bio-card-foot"></div></div><p id="bio-card-note-pop" class="bio-card-note-pop" role="note" hidden></p>';
   const title = root.querySelector('.bio-card-title');
   title.id = 'bio-card-title';
   const filter = root.querySelector('.bio-card-filter');
@@ -185,6 +186,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
   const body = root.querySelector('.bio-card-body');
   const foot = root.querySelector('.bio-card-foot');
   const main = root.querySelector('.bio-card-main');
+  const bodyMore = root.querySelector('.bio-card-body-more');
   // Stage 3 "What's here": one text row per enabled GIBS layer at the searched spot. Rows belong to one status/list
   // render (reset clears them), so a marker's details never show another search's values.
   const layersEl = root.querySelector('.bio-card-layers');
@@ -211,7 +213,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
   // datasets block (secondary, and the gbif.org credit link carries the records), then the antimeridian note (its text moves to the credit
   // link's title; the credit itself says "all locations"). The species list keeps its one whole row (its min-height), so it gives way last.
   // Before both, the "Records by group" line (critic 2026-12-07): the list's group headings carry the same counts, while the Top datasets
-  // heading carries the "% of records from one" caveat, so the line gives way first (qa-species card-foot-rest, landscape-regions).
+  // heading carries the "one holds N% of records" caveat, so the line gives way first (qa-species card-foot-rest, landscape-regions).
   const FOLDS = ['bio-card--fold-overview', 'bio-card--fold-datasets', 'bio-card--fold-note'];
   let listFoot = null; // { hasDatasets, note, link, overview, rows } of the list showing
   const fitFoot = () => {
@@ -246,8 +248,16 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
   doc.defaultView?.addEventListener?.('resize', fitFoot);
   let mode = null;
   // Brief B S-1: stops the Top datasets rows' "more ↓" cue from watching a list the card no longer shows.
+  // The species list's cue lives in the skeleton, so a list that stops showing also hides it.
   let stopDatasetsCue = null;
-  const stopCue = () => { stopDatasetsCue?.(); stopDatasetsCue = null; };
+  let stopBodyCue = null;
+  const stopCue = () => {
+    stopDatasetsCue?.();
+    stopDatasetsCue = null;
+    stopBodyCue?.();
+    stopBodyCue = null;
+    bodyMore.style.visibility = 'hidden';
+  };
   // The owner is told (onListEnd), after the change, whenever list or status content stops showing for any reason: the card
   // is closed or dismissed, or a marker's details replace it. "What lives here" keeps its outline exactly that long (R-7e).
   // The owner's handler runs inside the card's own state change, so its failure is logged here under its own label: a dismiss still
@@ -379,6 +389,8 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
         // review #231: the flat rows are built only for a list without sections
         if (sections) renderSectionsInto(body, sections, doc, onRow);
         else renderListInto(body, listRows(entries), doc, onRow);
+        // The cue sits on the first group heading's line (style.css keeps the heading's text clear of it), so only a list in groups has it.
+        if (sections?.length) stopBodyCue = watchMoreBelow(body, bodyMore, observeEnd, hasMoreBelowAtTop);
         let datasetRows = null;
         if (datasets.length) {
           const block = foot.appendChild(createDatasetList(doc, datasets, { heading: datasetsHeading || 'Top datasets in this area' }));
