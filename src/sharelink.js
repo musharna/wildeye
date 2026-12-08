@@ -1,11 +1,12 @@
 import * as Cesium from 'cesium';
 import { decodeLayerStateParams, encodeLayerStateParams } from './data/layerState.js';
+import { isoHour } from './observedTime.js';
 
 /**
  * Share Links — URL Hash State Management
  *
- * Encodes the camera position, basemap, layers and panels into the URL hash so links can be shared.
- * Format: #v=2&lat=37.77&lon=-122.42&alt=800&heading=0&pitch=-35&roll=0&map=esri-imagery&l=…&lo=…&ui=…
+ * Encodes the camera position, basemap, layers, panels, compare and the time bar's instant into the URL hash so links can be shared.
+ * Format: #v=2&lat=37.77&lon=-122.42&alt=800&heading=0&pitch=-35&roll=0&map=esri-imagery&l=…&lo=…&ui=…&cmp=…&ot=…
  *
  * Retired fields that old links may still carry are ignored on parse: bloom, bi, bv, sharpen, si,
  * hud (layout), cr (celestial ring), sc/scf/sce (scope mask), sp (style parameters) (removed with the
@@ -17,6 +18,8 @@ const DEBOUNCE_MS = 500;
 
 const SHARE_UI_STATE_PARAM = 'ui';
 const SHARE_CREATED_AT_PARAM = 'at';
+// The time bar's instant (UTC hour, 2026-12-08T06:00:00Z) when it is not at Live; absent means Live. Not `at`, which is copy-time metadata.
+const SHARE_OBSERVED_TIME_PARAM = 'ot';
 
 const SHARE_PANEL_STATE_REGISTRY = Object.freeze([
   { id: 'control-panel', token: 'c', pinnable: true },
@@ -100,6 +103,7 @@ export class ShareLinkManager {
       panelState: decodePanelStateParams(params),
       compare: params.get('cmp'),
       sharedAtMs: decodeShareCreatedAtMs(params),
+      observedTimeMs: decodeObservedTimeParam(params),
     };
     state.restoreAuthority = {
       map: this._restoreAuthority.map,
@@ -220,6 +224,16 @@ export class ShareLinkManager {
     this._compareParamProvider = typeof provider === 'function' ? provider : null;
   }
 
+  /** Install the time bar's source: returns its instant in ms when not at Live, else null. */
+  setObservedTimeProvider(provider) {
+    this._observedTimeProvider = typeof provider === 'function' ? provider : null;
+  }
+
+  /** Called when the time bar's instant changes. */
+  onObservedTimeChange() {
+    this._scheduleUpdate();
+  }
+
   /** Called when compare starts, ends, changes a side, or moves its divider. */
   onCompareStateChange() {
     this._scheduleUpdate();
@@ -309,6 +323,8 @@ export class ShareLinkManager {
     this._encodePanelStateParam(params, this._panelStateProvider?.());
     const cmp = this._compareParamProvider?.();
     if (cmp) params.set('cmp', cmp);
+    const observedMs = this._observedTimeProvider?.();
+    if (Number.isFinite(observedMs)) params.set(SHARE_OBSERVED_TIME_PARAM, isoHour(observedMs));
 
     // Copy-time metadata is intentionally absent here. `copyLink()` adds a
     // fresh timestamp to its ephemeral URL without aging the live address.
@@ -346,6 +362,14 @@ export function decodeShareCreatedAtMs(params, { nowMs = Date.now() } = {}) {
   const timestampMs = seconds * 1000;
   if (!Number.isSafeInteger(timestampMs) || timestampMs > nowMs) return null;
   return timestampMs;
+}
+
+/** Decode the time bar's instant (`ot`, a UTC hour like 2026-12-08T06:00:00Z) to ms; absent or malformed is null (Live). */
+export function decodeObservedTimeParam(params) {
+  const raw = params?.get?.(SHARE_OBSERVED_TIME_PARAM);
+  if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(raw)) return null;
+  const ms = Date.parse(raw);
+  return Number.isFinite(ms) ? ms : null;
 }
 
 /** Decode the shareable collapsed and pinned state for known panels. */

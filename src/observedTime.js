@@ -311,6 +311,47 @@ export function attachObservedTime(store, dataManager, layers, { requestRender }
   };
 }
 
+/**
+ * Put a share link's instant on the bar once the layers the link turned on have declared their spans. Set any earlier, the clamp
+ * snaps it into whatever span has landed, or to Live with none (an extent can need a fetch: birds reads a manifest). Waits until
+ * every enabled sampler in `layerIds` has a span, or `timeoutMs`; a bar the user moved off Live in the meantime is left alone.
+ * Resolves `{status, iso}`: "applied", "clamped" (the link's instant is outside today's spans), "no-span" (nothing to scrub
+ * over, so Live) or "superseded".
+ */
+export function restoreSharedInstant(store, ms, {
+  layerIds = [],
+  isEnabled = () => false,
+  timeoutMs = 30_000,
+  setTimeout: setT = (fn, t) => setTimeout(fn, t),
+  clearTimeout: clearT = (h) => clearTimeout(h),
+} = {}) {
+  return new Promise((resolve) => {
+    const waiting = () => layerIds.filter((id) => isEnabled(id) && !store.layerSpan(id));
+    let unsub = () => {};
+    let timer = null;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      unsub();
+      clearT(timer);
+      if (!store.isLive()) return resolve({ status: "superseded", iso: store.get() });
+      const missing = waiting();
+      if (missing.length)
+        console.warn(`[observedTime] share link time ${isoHour(ms)} applied before ${missing.join(", ")} declared a span`);
+      store.set(ms);
+      const got = store.getMs();
+      resolve({ status: got === null ? "no-span" : got === floorToHour(ms) ? "applied" : "clamped", iso: store.get() });
+    };
+    const check = () => {
+      if (!store.isLive() || waiting().length === 0) finish();
+    };
+    unsub = store.subscribe(() => queueMicrotask(check));
+    timer = setT(finish, timeoutMs);
+    check();
+  });
+}
+
 /** The step's name for the buttons: the step scales with the span (stepFor), so "one hour" was wrong for a 25-year layer. */
 export function stepName(stepMs) {
   return stepMs >= 7 * 86_400_000 ? "week" : stepMs >= 86_400_000 ? "day" : "hour";
