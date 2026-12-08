@@ -299,7 +299,7 @@ test('a list too tall for its card folds the Top datasets block, then the note, 
 
 // qa-species landscape-regions, 568x320 (2026-12-08): with the "Records by group" line the card's credit link was cut and no species row
 // was whole after both folds. The line repeats the group headings' counts, so it folds first, before the Top datasets block (and its
-// "% of records from the first" caveat); with room it stays (positive control).
+// "% of records from one" caveat); with room it stays (positive control).
 test('a list with a groups overview folds it first, before the datasets and the note, and only when it does not fit', () => {
   const doc = cardDoc();
   const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });
@@ -432,8 +432,8 @@ test('a list foot names the top datasets above the gbif.org link; with none it i
   assert.deepEqual([typeof list.listeners.focusin, heading.listeners.focusin], ['function', undefined]);
   // a list that leans on one dataset says so in the same one-line heading (live QA 2026-12-07); after the checks above, which
   // read the first render's nodes (each showList builds new ones, review #220)
-  card.showList({ ...base, datasetsHeading: 'Top datasets · 97% of records from the first', datasets: [{ key: INAT_RG, count: 1179, title: 'iNat', doi: null }] });
-  assert.equal(foot.children[0].children[0].textContent, 'Top datasets · 97% of records from the first');
+  card.showList({ ...base, datasetsHeading: 'Top datasets · 97% of records from one', datasets: [{ key: INAT_RG, count: 1179, title: 'iNat', doi: null }] });
+  assert.equal(foot.children[0].children[0].textContent, 'Top datasets · 97% of records from one');
   card.showList({ ...base, footerNote: "gbif.org can't show this area as a circle", datasets: [{ key: INAT_RG, count: 1, title: 'iNaturalist Research-grade Observations', doi: null }] });
   assert.deepEqual(foot.children.map((c) => c.className), ['dataset-list', 'bio-card-foot-note', ''], 'the datasets, then the note about the link, then the link');
   card.showList(base);

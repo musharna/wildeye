@@ -12,7 +12,7 @@
  *    - no row's name carries a bracketed qualifier or is a list of names.
  *    Positive control in the same check: the filter line counts the area's records and the dataset credit is there, as on the old card.
  * 2. the panel names a species picked by key (a share link's path, which looks the name up on GBIF) by its common English name: Canada
- *    goose, monarch and red maple ("Red maple": its checklists' most used spelling, capitalized, gbif.js shownName), whose GBIF Backbone names are "Canada Goose (canadensis Group)", "Milkweed [butterfly]" and "Red maple,
+ *    goose, monarch and red maple ("Red Maple": its checklists' most used spelling, "red maple", in Title Case, gbif.js shownName), whose GBIF Backbone names are "Canada Goose (canadensis Group)", "Milkweed [butterfly]" and "Red maple,
  *    Swamp maple, Water maple, Soft maple"; positive control:
  *    House Sparrow, whose Backbone name is already plain, reads the same.
  * One JSON line per check; exits 1 when any fails.
@@ -128,7 +128,7 @@ try {
   const { ctx, page } = await open({ width: 1280, height: 800 });
   try {
     const names = {};
-    for (const [key, expected] of [[5232437, 'Canada Goose'], [5133088, 'Monarch'], [3189883, 'Red maple'], [5231190, 'House Sparrow']]) {
+    for (const [key, expected] of [[5232437, 'Canada Goose'], [5133088, 'Monarch'], [3189883, 'Red Maple'], [5231190, 'House Sparrow']]) {
       await page.evaluate((key) => { if (!window.__godsEyeView.dataManager.setLayerParams('species', { taxonKey: key, name: null }, { origin: 'user' })) throw new Error('species params rejected'); }, key);
       await page.waitForFunction((key) => {
         const text = document.getElementById('species-chosen-name')?.textContent || '';

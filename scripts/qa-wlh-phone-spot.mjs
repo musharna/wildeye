@@ -10,7 +10,9 @@
  *    gbif.org credit can be reached inside the card (scrolled into view, whole within its box), and Top datasets is listed with at least
  *    one whole line at rest.
  * 2. Same taps, at rest (critic 5, 2026-12-08): the Top datasets rows hold one line and the species list takes the rest, with at least
- *    MIN_WHOLE_ROWS species rows whole in its view.
+ *    MIN_WHOLE_ROWS species rows whole in its view (2 at both sizes since the critic 5 follow-up).
+ * 3. The Top datasets heading, over the one dataset line a phone shows at rest, is one line and does not say "the first", which pointed into
+ *    a list that was not there (critic 5 follow-up, 2026-12-08). The card's parts' heights are reported with each row.
  * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -29,8 +31,9 @@ const PHONES = [['390x844', { width: 390, height: 844 }], ['375x667', { width: 3
 const TAPS = [['centre', 0.5], ['lower', 0.62]];
 const MIN_DISC = 0.6;
 // Species rows whole at rest, before any scrolling (critic 5, 2026-12-08): 1 on the old card at 390x844, where five dataset lines took half
-// the list's height. At 375x667 the card is 280 px and one whole row under its group heading is what fits beside the fixed lines.
-const MIN_WHOLE_ROWS = { '390x844': 2, '375x667': 1 };
+// the list's height. At 375x667 the 280 px card showed one and a half (its follow-up, 2026-12-08): the phone card's spacing is tighter
+// there now (style.css, "two whole species rows"), and two whole rows under the group heading fit beside the fixed lines.
+const MIN_WHOLE_ROWS = { '390x844': 2, '375x667': 2 };
 
 const browser = await puppeteer.launch({ headless: 'new', protocolTimeout: 600000, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--disable-dev-shm-usage'] });
 let failed = 0;
@@ -128,7 +131,15 @@ const reachable = (page) => page.evaluate(() => {
   const wholeAtRest = rows.filter((e) => { const r = e.getBoundingClientRect(); return r.top >= bodyBox.top - 0.5 && r.bottom <= bodyBottom + 0.5; }).length;
   const oneLine = Boolean(view) && view.clientHeight <= parseFloat(getComputedStyle(view.querySelector('.dataset-row')).lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 1 + 0.5; // the line, its insets and style.css's 1 px to spare
   const overview = root.querySelector('.bio-card-overview');
-  const out = { rows: rows.length, wholeAtRest, bodyView: body.clientHeight, oneLine, overviewShown: Boolean(overview) && getComputedStyle(overview).display !== 'none' && overview.textContent !== '', datasetsView: view?.clientHeight ?? null, datasetsLine, rowsReached: rows.filter(inside).length, credit: Boolean(credit) && inside(credit), datasets: Boolean(datasets) && getComputedStyle(datasets).display !== 'none' };
+  // the card's parts at rest, top to bottom (px), so a failed row count says what took the height
+  const h = (sel) => { const e = root.querySelector(sel); return e && e.getClientRects().length ? Math.round(e.getBoundingClientRect().height * 10) / 10 : 0; };
+  const parts = { card: Math.round(root.getBoundingClientRect().height * 10) / 10,head: h('.bio-card-head'), filter: h('.bio-card-filter'), overview: h('.bio-card-overview'), body: h('.bio-card-body'),
+    datasetsHeading: h('.bio-card-foot .dataset-list-heading'), datasetsRows: h('.bio-card-foot .dataset-list-rows'), credit: h('.bio-card-foot > a'), foot: h('.bio-card-foot'),
+    heading: root.querySelector('.bio-card-foot .dataset-list-heading')?.textContent ?? null };
+  const headingEl = root.querySelector('.bio-card-foot .dataset-list-heading');
+  // its lines: the distinct tops of its text's line boxes
+  const headingLines = headingEl ? (() => { const range = document.createRange(); range.selectNodeContents(headingEl); return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size; })() : 0;
+  const out = { parts, headingLines, rows: rows.length, wholeAtRest, bodyView: body.clientHeight, oneLine, overviewShown: Boolean(overview) && getComputedStyle(overview).display !== 'none' && overview.textContent !== '', datasetsView: view?.clientHeight ?? null, datasetsLine, rowsReached: rows.filter(inside).length, credit: Boolean(credit) && inside(credit), datasets: Boolean(datasets) && getComputedStyle(datasets).display !== 'none' };
   root.querySelector('.bio-card-body').scrollTop = 0;
   return out;
 });
@@ -182,6 +193,7 @@ try {
           contentOk: reach.rows >= 3 && reach.rowsReached === reach.rows && reach.credit && reach.datasets && reach.datasetsLine,
           // critic 5: the species list has the room, and the Top datasets rows hold one line under their "more ↓" cue
           speciesFirst: reach.oneLine && reach.wholeAtRest >= MIN_WHOLE_ROWS[phone],
+          headingOk: /^Top datasets/.test(reach.parts.heading || '') && !/the first/.test(reach.parts.heading) && reach.headingLines === 1,
         };
         report({ check: `${phone} ${where}: the tapped spot and its circle show beside the list`, rest, tapped: { x: tap.x, y: tap.y }, ...s, reach, ...checks, ok: rest && Object.values(checks).every(Boolean) });
       } finally {

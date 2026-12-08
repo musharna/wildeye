@@ -1272,7 +1272,9 @@ body.ui-clean-view #data-panel {
   background: rgba(29, 58, 79, 0.03);
 }
 
-.layer-group-caret {
+/* The app's one chevron: the Layers groups' caret, and the Compare pickers' arrow (src/compareUi.js), which drew a "▾" glyph before. */
+.layer-group-caret,
+.cmp-caret {
   flex: none;
   width: 6px;
   height: 6px;
@@ -1285,6 +1287,12 @@ body.ui-clean-view #data-panel {
 
 .layer-group.open .layer-group-caret {
   transform: rotate(45deg);
+}
+
+/* A closed picker's arrow points down, as an open group's does; 3 px up so its point sits on the name's middle. */
+.cmp-caret {
+  transform: rotate(45deg);
+  margin: 0 3px 3px 2px;
 }
 
 .layer-group-label {
@@ -2139,7 +2147,7 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
    there, it leaves the circle the room above it; the list and the Top datasets rows scroll inside it, and the credit keeps its fixed track.
    42vh, not 38: at 375x667 38vh left the Top datasets rows 10 px at rest, less than one whole line (qa-species card-foot-rest). A width query, the phone composition's (ui.js): the short landscape block below comes later and gives the card its own region there. */
 @media (max-width: 720px) {
-  .bio-card { max-height: 42vh; }
+  .bio-card { max-height: 42vh; padding: 10px 12px; gap: 4px; }
 }
 /* Brief B fix round 1 (critic S1): a short window (phone landscape: 195 px of card between the header and the bottom bar) has width to spare,
    and at 360 px the filter line and the gbif.org credit wrap to two lines each. Wider there, each is one line, which is the height one whole
@@ -2373,15 +2381,23 @@ body.recording-mode #bio-card { display: none !important; }
 .species-header-legend .species-legend-label { font-size: 10px; color: var(--band-text); }
 /* The mapped species' name in the folded pill, in the title's place (critic 2026-12-07: a phone saw orange dots and no species). One row:
    name, legend, +; the name is cut with an ellipsis, its whole name in its title. The desktop pill is 176 px and the legend alone needs 167,
-   so a pill with a name grows to fit its row there (the stack is 360 px). A short landscape window keeps the 176 px column clear of the
-   globe's centre and its pills 38 px tall (fix rounds 3 and 4 below), so there the pill keeps its title and has no name. */
+   so a pill with a name is wider there. It grew to fit its row (max-content), which left "Pond Slider" 326 px wide beside the 176 px Layers
+   pill, their right edges 150 px apart (critic 5 follow-up, 2026-12-08). Now both collapsed pills take the open panels' 320 px while the
+   Species pill names a species: the pills end on one edge, as the open panels do, and a name longer than the room left of the legend is cut.
+   A short landscape window keeps the 176 px column clear of the globe's centre and its pills 38 px tall (fix rounds 3 and 4 below), so
+   there the pill keeps its title and has no name. */
 .species-header-name { display: none; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--band-text); font: 600 13px var(--font-sans); }
 @media not all and (max-height: 600px) and (orientation: landscape) {
   #species-panel.collapsed .species-header-name:not([hidden]) { display: block; }
   #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .panel-title { display: none; }
   #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .species-header-legend { margin-left: 0; flex: 0 0 auto; }
   @media (min-width: 721px) {
-    #species-panel.collapsed:has(.species-header-name:not([hidden])) { width: max-content; max-width: 100%; }
+    #left-panel-stack:has(> #species-panel.collapsed .species-header-name:not([hidden])) { --left-collapsed-width: 320px; }
+    #species-panel.collapsed .species-header-name:not([hidden]) { flex: 1 1 auto; }
+    /* the name takes the room the hidden divider held, 8 px gaps (from 12), and the + keeps its 22 px: squeezed by a long name it was cut */
+    #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) { gap: 8px; }
+    #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .panel-divider { display: none; }
+    #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .panel-collapse-btn { flex: none; }
   }
 }
 /* Modeled range (spec 2026-09-30-modeled-range-design.md): the switch when the geomodel range may be shown, and always one line saying
@@ -2456,6 +2472,27 @@ body.recording-mode #bio-card { display: none !important; }
 @media (max-height: 600px) and (orientation: landscape) {
   .bio-card-foot .dataset-list-rows { max-height: none; animation-name: bio-card-datasets-fade; }
 }
+/* Two whole species rows on an upright phone (critic 5 follow-up, 2026-12-08): at 375x667 the 280 px card gave the list 102.6 px, one row
+   and a half under the group heading (head 20, filter 31, Top datasets 15 + 23, credit 31, and 46 px of padding, gaps and the foot's
+   spacing). Tighter there: the card's padding 10 px (from 12) and its gaps 4 (from 6; with its 42vh cap above), the foot's spacing 4 (from
+   6), and each row's padding 4 (from 5) give the list about 116 px for the 108 that two rows under their heading take. The list's fade is
+   18 px, not 28: 28 px over a two-row view dimmed the second row's scientific name while more was below, and 18 covers the tallest line
+   (a name, 17.4 px) a cut at the list's edge can show, so a cut line still sits inside the fade (qa-species card-foot-rest, sliced). The 42vh height is unchanged, so the tapped spot
+   keeps its room (qa-wlh-phone-spot). A short landscape window, narrow or not, keeps its own spacing (the block after this one). */
+@keyframes bio-card-body-fade-phone { from { --bio-card-body-fade: 18px; } to { --bio-card-body-fade: 0px; } }
+@media (max-width: 720px) {
+  .bio-card-foot { margin-top: 4px; padding-top: 4px; }
+  .bio-card-foot .dataset-list { margin-bottom: 4px; }
+  .bio-card-row { padding: 4px 8px; }
+  .bio-card-body { animation-name: bio-card-body-fade-phone; }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .bio-card-foot { margin-top: 6px; padding-top: 6px; }
+  .bio-card-foot .dataset-list { margin-bottom: 6px; }
+  .bio-card-row { padding: 5px 8px; }
+  .bio-card-body { animation-name: bio-card-body-fade; }
+}
+
 /* Brief B S-1: the rows' "more below" cue is the SPECIES panel's: the same "more ↓" label and style (.species-more), shown by moreCue.js while
    more rows are below their view and hidden at the end, only its visibility changing. It sits on the heading's line at the right, so it
    covers no row and takes no height from the rows or the species list (at 667x375 the card has 4 px to spare). It replaces the 20 px fade,

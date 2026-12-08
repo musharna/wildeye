@@ -159,9 +159,50 @@ try {
     const pill = await measurePill(page);
     const nameOk = pill.name.shown && /maple/i.test(pill.name.text || '') && pill.name.inPill && pill.name.clearOfButton;
     report(`${w}x${h}: the folded pill names the species and its labels hold 4.5:1 on the band`, nameOk && pill.contrastOk, { ...pill, nameOk });
+    // Desktop: the named Species pill and the Layers pill are one set, the same width with their right edges on one line (critic 5 follow-up,
+    // 2026-12-08: "Pond Slider" 326 px beside the 176 px Layers pill). A name longer than its room is cut with an ellipsis, the pills keep
+    // their edge, and the whole name stays in the title. Positive control in the same check: the real name shows whole, its title the same.
+    if (!phone) {
+      await page.evaluate(() => {
+        const data = document.getElementById('data-panel');
+        if (!data.classList.contains('collapsed')) data.querySelector('[data-collapse-target="data-panel"]').click();
+      });
+      const pillsAtRest = () => page.waitForFunction(() => {
+        const key = ['data-panel', 'species-panel'].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.left, b.right, b.width].map(Math.round).join(); }).join('|')
+          + `|${Math.round(document.getElementById('species-header-name').getBoundingClientRect().width)}`;
+        window.__qaPillsRest = window.__qaPillsRest?.key === key ? { key, n: window.__qaPillsRest.n + 1 } : { key, n: 0 };
+        return document.getElementById('data-panel').classList.contains('collapsed') && window.__qaPillsRest.n >= 10;
+      }, { polling: 'raf', timeout: 10000 });
+      const readSet = () => page.evaluate(() => {
+        const box = (id) => { const b = document.getElementById(id).getBoundingClientRect(); return { left: +b.left.toFixed(1), right: +b.right.toFixed(1), width: +b.width.toFixed(1) }; };
+        const name = document.getElementById('species-header-name');
+        const legend = document.getElementById('species-header-legend').getBoundingClientRect();
+        const btn = document.querySelector('#species-panel .panel-collapse-btn').getBoundingClientRect();
+        const nb = name.getBoundingClientRect();
+        // cut: the text's laid-out width (a range measures it whole; the ellipsis is painted) is wider than the name's box
+        const range = document.createRange();
+        range.selectNodeContents(name);
+        const textWidth = range.getBoundingClientRect().width;
+        const btnWidth = btn.width;
+        return { layers: box('data-panel'), species: box('species-panel'), name: name.textContent, title: name.title, cut: textWidth > nb.width + 0.5, textWidth: +textWidth.toFixed(1), btnWidth: +btnWidth.toFixed(1),
+          nameWidth: +nb.width.toFixed(1), clearOfLegend: nb.right <= legend.left + 0.5, legendClearOfButton: legend.right <= btn.left + 0.5 };
+      });
+      await pillsAtRest();
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/pills-${w}x${h}.png`, clip: { x: 0, y: 0, width: 520, height: 360 } });
+      const real = await readSet();
+      const LONG = 'Northern Rough-winged Swallow of the Eastern Seaboard';
+      await page.evaluate((long) => { const n = document.getElementById('species-header-name'); n.textContent = long; n.title = long; }, LONG);
+      await pillsAtRest();
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/pills-long-${w}x${h}.png`, clip: { x: 0, y: 0, width: 520, height: 360 } });
+      const long = await readSet();
+      // the + keeps its width beside any name (a long name squeezed it to a sliver in a first branch run)
+      const aligned = (s) => Math.abs(s.layers.right - s.species.right) <= 1 && Math.abs(s.layers.width - s.species.width) <= 1 && s.clearOfLegend && s.legendClearOfButton && Math.abs(s.btnWidth - real.btnWidth) <= 0.5 && real.btnWidth >= 20;
+      const checks = { realAligned: aligned(real), realWhole: /maple/i.test(real.name) && !real.cut && real.title === real.name, longAligned: aligned(long), longCut: long.cut && long.title === LONG };
+      report(`${w}x${h}: the named Species pill and the Layers pill are one set; a long name is cut, its title whole`, Object.values(checks).every(Boolean), { ...checks, real, long });
+    }
     await page.close();
   }
 } finally {
   await browser.close();
 }
-process.exit(results.length === 4 && results.every((r) => r.ok) ? 0 : 1);
+process.exit(results.length === 5 && results.every((r) => r.ok) ? 0 : 1);

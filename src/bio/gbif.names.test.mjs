@@ -1,9 +1,9 @@
-// src/bio/gbif.names.test.mjs — how a common name reaches the screen: one capitalization rule, and a bare one-word Backbone name replaced
+// src/bio/gbif.names.test.mjs — how a common name reaches the screen: one Title Case rule (critic 5 and its follow-up), and a bare one-word Backbone name replaced
 // by the English name most checklists use (critic 5, 2026-12-08). Imports only what main already exported, so on the old code each
 // assertion fails on its own reason rather than the file failing to load.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBioClient, parseInatSuggest } from './gbif.js';
+import { createBioClient, parseInatSuggest, shownName } from './gbif.js';
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body });
 const httpError = (status) => ({ ok: false, status, json: async () => ({}) });
@@ -79,11 +79,27 @@ test('speciesName: a bare word whose lookup fails keeps the Backbone name, capit
   });
 });
 
-test('one capitalization rule for every common name shown: the first letter capital, the rest as the source gives it', async () => {
+test('one Title Case rule for every common name shown: each word capitalized, small words and letters after a hyphen as given', async () => {
+  // critic 5 (2026-12-08): "Common porecrust" beside "False Parasol" in one card, the first-letter rule's output
+  assert.equal(shownName('common porecrust'), 'Common Porecrust');
+  assert.equal(shownName('Common porecrust'), 'Common Porecrust');
+  // "of", "the", "and", "in", "on" and "a" stay lowercase unless first
+  assert.equal(shownName('chicken of the woods'), 'Chicken of the Woods');
+  assert.equal(shownName('salt and pepper in a pod on top'), 'Salt and Pepper in a Pod on Top');
+  assert.equal(shownName('the blusher'), 'The Blusher');
+  assert.equal(shownName('a mite'), 'A Mite');
+  // letters after a hyphen are kept as given
+  assert.equal(shownName('red-tailed hawk'), 'Red-tailed Hawk');
+  // positive controls: a name already in Title Case, a source capital after a hyphen or in a small word, a qualifier in brackets and a
+  // missing name are all unchanged; no letter the source capitalized is lowered
+  for (const kept of ['House Sparrow', 'Red-tailed Hawk', 'Tree-of-Heaven', "Cooper's Hawk", 'Bird Of Paradise', 'Canada Goose (canadensis Group)', 'False Parasol']) {
+    assert.equal(shownName(kept), kept);
+  }
+  assert.equal(shownName(null), null);
+  assert.equal(shownName(undefined), null);
+  // through the client: GBIF's Backbone writes "eastern gray squirrel" beside "House Sparrow" (Central Park, 10 km, live 2026-12-08)
   const { client } = clientWith(BACKBONE, {});
-  // GBIF's Backbone writes "eastern gray squirrel" beside "House Sparrow" (Central Park, 10 km, live 2026-12-08)
-  assert.equal((await client.speciesName(5219681)).commonName, 'Eastern gray squirrel');
-  // positive control: an official bird name keeps its capitals, and a missing name stays missing
+  assert.equal((await client.speciesName(5219681)).commonName, 'Eastern Gray Squirrel');
   assert.equal((await client.speciesName(5231190)).commonName, 'House Sparrow');
   const noName = clientWith({ 11: undefined }, {});
   assert.equal((await noName.client.speciesName(11)).commonName, null);
@@ -93,5 +109,5 @@ test('one capitalization rule for every common name shown: the first letter capi
     { id: 2, name: 'Goodyera', rank: 'genus', preferred_common_name: 'rattlesnake plantains' },
     { id: 3, name: 'Candelaria concolor', rank: 'species', preferred_common_name: 'Candleflame Lichen' },
     { id: 4, name: 'Lichenomphalia', rank: 'subgenus' },
-  ] }).map((s) => s.commonName), ['Common greenshield lichen', 'Rattlesnake plantains', 'Candleflame Lichen', null]);
+  ] }).map((s) => s.commonName), ['Common Greenshield Lichen', 'Rattlesnake Plantains', 'Candleflame Lichen', null]);
 });

@@ -117,6 +117,9 @@ export const LEAN_SHARE = 0.5;
  * The datasets heading when one dataset holds at least LEAN_SHARE of the records, else null: a list that is 98% eBird ranks birds
  * that birders log, and the card gave no hint of it (critic 2026-12-05). It stays one line, the heading's own: as a foot note it
  * took three lines and starved the species rows (live QA 2026-12-07). `titles[i]` is the looked-up dataset for `near.datasets[i]`.
+ * The largest listed first is "one", not "the first": an upright phone shows one dataset line at rest, and "the first" read as pointing
+ * into a list that was not there (critic 5 follow-up, 2026-12-08). "One" is true there and on a desktop, where every row shows, and keeps
+ * the heading one line beside its "more ↓" at 375 px ("from the top one" wrapped to two lines there and took a species row's height).
  */
 export function datasetLean(near, titles) {
   if (!near?.total || !near.datasets?.length) return null;
@@ -124,7 +127,7 @@ export function datasetLean(near, titles) {
   near.datasets.forEach((d, i) => { if (d.count > near.datasets[top].count) top = i; });
   const share = near.datasets[top].count / near.total;
   if (share < LEAN_SHARE) return null;
-  const from = top === 0 ? 'the first' : titles?.[top]?.title || 'one dataset';
+  const from = top === 0 ? 'one' : titles?.[top]?.title || 'one dataset';
   return `Top datasets · ${Math.round(share * 100)}% of records from ${from}`;
 }
 

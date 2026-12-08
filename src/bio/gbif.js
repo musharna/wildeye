@@ -447,14 +447,19 @@ export const QUALIFIED_NAME = /[()[\],;]/;
  */
 export const BARE_WORD_NAME = /^\p{L}+$/u;
 
+/** Words a Title Case name keeps lowercase unless they come first ("Chicken of the Woods"). */
+const SMALL_WORDS = new Set(['of', 'the', 'and', 'in', 'on', 'a']);
+
 /**
- * The one rule for a common name on screen (card rows, the species panel and its folded pill, the suggestions): its first letter capital,
- * the rest as the source gives it. GBIF's checklists write "eastern gray squirrel" and "House Sparrow" side by side (critic 5), and an
- * official bird name keeps its capitals. Null stays null.
+ * The one rule for a common name on screen (card rows, the species panel and its folded pill, the suggestions): Title Case. The first
+ * letter of each space-separated word is capital, except SMALL_WORDS after the first; letters after a hyphen stay as the source gives them
+ * ("Red-tailed Hawk", "Tree-of-Heaven"), and no letter the source capitalized is lowered, so proper nouns stay. GBIF's checklists write
+ * "eastern gray squirrel" beside "House Sparrow" (critic 5), and a first-letter rule left "Common porecrust" beside "False Parasol" in one
+ * card (its follow-up, 2026-12-08). Null stays null.
  */
 export function shownName(name) {
   if (typeof name !== 'string') return name ?? null;
-  return name.replace(/^\p{Ll}/u, (first) => first.toUpperCase());
+  return name.split(' ').map((word, i) => (i > 0 && SMALL_WORDS.has(word) ? word : word.replace(/^\p{Ll}/u, (first) => first.toUpperCase()))).join(' ');
 }
 
 /**

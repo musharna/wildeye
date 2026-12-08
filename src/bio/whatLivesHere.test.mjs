@@ -1070,16 +1070,16 @@ test('datasetLean puts the share of a dataset holding at least half the records 
   const { datasetLean, LEAN_SHARE } = await import('./whatLivesHere.js');
   assert.equal(LEAN_SHARE, 0.5);
   const ebird = { total: 1000, datasets: [{ key: 'a', count: 30 }, { key: 'b', count: 970 }] };
-  assert.equal(datasetLean({ total: 1000, datasets: [{ key: 'b', count: 970 }, { key: 'a', count: 30 }] }, []), 'Top datasets · 97% of records from the first');
+  assert.equal(datasetLean({ total: 1000, datasets: [{ key: 'b', count: 970 }, { key: 'a', count: 30 }] }, []), 'Top datasets · 97% of records from one');
   assert.equal(datasetLean(ebird, [{ title: 'iNat' }, { title: 'eBird' }]), 'Top datasets · 97% of records from eBird', 'not listed first: named');
-  assert.equal(datasetLean({ total: 10, datasets: [{ key: 'a', count: 5 }] }, [{ title: null }]), 'Top datasets · 50% of records from the first', 'at the bound');
+  assert.equal(datasetLean({ total: 10, datasets: [{ key: 'a', count: 5 }] }, [{ title: null }]), 'Top datasets · 50% of records from one', 'at the bound');
   assert.equal(datasetLean({ total: 10, datasets: [{ key: 'a', count: 4 }, { key: 'b', count: 4 }] }, []), null, 'positive control: mixed');
   assert.equal(datasetLean({ total: 0, datasets: [] }, []), null);
   // through the card: the default rig's one dataset holds all 5 records
   const r = rig();
   r.controller.arm();
   await r.controller.handleClick(CLICK);
-  assert.equal(r.calls.list[0].datasetsHeading, 'Top datasets · 100% of records from the first');
+  assert.equal(r.calls.list[0].datasetsHeading, 'Top datasets · 100% of records from one');
   assert.equal(r.calls.list[0].footerNote, null, 'the foot note is the circle note alone, and this circle is one');
 });
 
