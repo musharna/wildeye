@@ -114,9 +114,34 @@ export function installCompareUi({
       'font:12px/1.2 var(--font-sans);border:1px solid var(--glass-border)',
   );
   panel.id = 'compare-panel';
+  const nameOf = new Map(drapes.map((d) => [d.id, d.name]));
+  // A closed native select cuts its text at its edge and cannot wrap: on a 390 px phone the left side read
+  // "Land cover 10 m (Esri/Impact Observatory, y" (critic 5). So the chosen name is drawn by a face that wraps, and the
+  // select lies over it in the same grid cell, invisible, still the control a tap or a key reaches (and what a screen
+  // reader announces; the face is hidden from it). The select stays in flow, so a side is as wide as before.
   const side = (cls) => {
-    const select = el('select', `${BTN};max-width:100%;min-width:0`);
+    const cell = el('div', 'display:grid;grid-template-columns:minmax(0, 1fr);min-width:0');
+    cell.className = `cmp-${cls}-pick`;
+    const face = el('div', `${BTN};grid-area:1/1;display:flex;align-items:center;gap:4px;min-width:0;text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.25`);
+    face.className = `cmp-${cls}-face`;
+    face.setAttribute('aria-hidden', 'true');
+    const name = el('span', 'flex:1 1 auto;min-width:0');
+    name.className = `cmp-${cls}-name`;
+    face.appendChild(name);
+    face.appendChild(el('span', 'flex:none;font-size:10px;opacity:.8', '▾'));
+    const select = el('select', `${BTN};grid-area:1/1;align-self:stretch;justify-self:stretch;opacity:0;min-width:0;margin:0`);
     select.className = `cmp-${cls}`;
+    select.setAttribute('aria-label', `${cls === 'left' ? 'Left' : 'Right'} side layer`);
+    // the select is invisible, so a keyboard focus is shown on the face. `?.` is for the node test's stub element; every browser
+    // the build targets (Vite's baseline-widely-available) parses :focus-visible, so matches() does not throw on it (review #239)
+    select.addEventListener('focus', () => {
+      face.style.outline = select.matches?.(':focus-visible') ? '2px solid var(--accent)' : '';
+    });
+    select.addEventListener('blur', () => {
+      face.style.outline = '';
+    });
+    cell.appendChild(face);
+    cell.appendChild(select);
     for (const { group, layers } of grouped) {
       const og = el('optgroup');
       og.label = group.label;
@@ -132,7 +157,7 @@ export function installCompareUi({
     // names the side where the two pickers stack (a narrow screen); beside each other, their place says it
     const label = el('span', 'font-size:11px;opacity:.8', cls === 'left' ? 'Left' : 'Right');
     label.className = `cmp-${cls}-label`;
-    return { select, date, label };
+    return { cell, select, name, date, label };
   };
   const L = side('left');
   const R = side('right');
@@ -143,7 +168,7 @@ export function installCompareUi({
   // Turning a layer on changes the Layers count ("2 on"): the panel says which and how to undo it (critic 2026-12-07).
   const note = el('div', 'font-size:11px;opacity:.8;min-width:0', 'Compare turned the right side on; ✕ turns it off.');
   note.className = 'cmp-note';
-  for (const n of [L.label, L.select, L.date, sep, R.label, R.select, R.date, close, note]) panel.appendChild(n);
+  for (const n of [L.label, L.cell, L.date, sep, R.label, R.cell, R.date, close, note]) panel.appendChild(n);
   // the drape the pill or a picker turned on, while it is the right side (✕ turns the right side off)
   let added = null;
   const at = (e, row, col, span = 1) => {
@@ -159,11 +184,11 @@ export function installCompareUi({
     sep.style.display = narrow ? 'none' : '';
     for (const e of [L.date, R.date]) e.style.maxWidth = narrow ? '30vw' : '';
     if (narrow) {
-      at(L.label, 1, 1); at(L.select, 1, 2); at(L.date, 1, 3);
-      at(R.label, 2, 1); at(R.select, 2, 2); at(R.date, 2, 3);
+      at(L.label, 1, 1); at(L.cell, 1, 2); at(L.date, 1, 3);
+      at(R.label, 2, 1); at(R.cell, 2, 2); at(R.date, 2, 3);
       at(note, 3, 1, 2); at(close, 3, 3);
     } else {
-      at(L.select, 1, 1); at(sep, 1, 2); at(R.select, 1, 3); at(close, 1, 4);
+      at(L.cell, 1, 1); at(sep, 1, 2); at(R.cell, 1, 3); at(close, 1, 4);
       at(L.date, 2, 1); at(R.date, 2, 3);
       at(note, 3, 1, 4);
     }
@@ -224,6 +249,8 @@ export function installCompareUi({
     layout();
     L.select.value = s.left;
     R.select.value = s.right;
+    L.name.textContent = nameOf.get(s.left) ?? s.left;
+    R.name.textContent = nameOf.get(s.right) ?? s.right;
     for (const [side, id] of [[L, s.left], [R, s.right]]) side.date.textContent = side.date.title = dateOf(statsOf(id));
     note.style.display = added === s.right ? '' : 'none';
     divider.style.left = `${Math.round(s.position * 1000) / 10}%`;
