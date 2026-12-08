@@ -80,29 +80,31 @@ export function listRows(entries) {
   }));
 }
 
-/**
- * Render list rows with textContent only. With `sections` ([{ heading, entries }]), each section's heading goes before its rows, and with none
- * a line says every record is of other life.
- */
-export function renderListInto(container, rows, doc, onRow, sections = null) {
+/** Render list rows with textContent only. */
+export function renderListInto(container, rows, doc, onRow) {
   container.replaceChildren();
-  if (sections) {
-    for (const section of sections) {
-      const heading = doc.createElement('p');
-      heading.className = 'bio-card-group';
-      heading.textContent = section.heading;
-      container.appendChild(heading);
-      appendRows(container, listRows(section.entries), doc, onRow);
-    }
-    if (!sections.length) {
-      const none = doc.createElement('p');
-      none.className = 'bio-card-status';
-      none.textContent = 'None of these records names a species of the groups listed; gbif.org lists them all (link below).';
-      container.appendChild(none);
-    }
-    return;
-  }
   appendRows(container, rows, doc, onRow);
+}
+
+/**
+ * Render sections ([{ heading, entries }]) the same way, each section's heading before its rows; with none, a line says every record is of
+ * other life.
+ */
+function renderSectionsInto(container, sections, doc, onRow) {
+  container.replaceChildren();
+  for (const section of sections) {
+    const heading = doc.createElement('p');
+    heading.className = 'bio-card-group';
+    heading.textContent = section.heading;
+    container.appendChild(heading);
+    appendRows(container, listRows(section.entries), doc, onRow);
+  }
+  if (!sections.length) {
+    const none = doc.createElement('p');
+    none.className = 'bio-card-status';
+    none.textContent = 'None of these records names a species of the groups listed; gbif.org lists them all (link below).';
+    container.appendChild(none);
+  }
 }
 
 function appendRows(container, rows, doc, onRow) {
@@ -351,7 +353,9 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
         renderLayers(layers);
         filter.textContent = filterLine;
         overviewEl.textContent = overview ?? '';
-        renderListInto(body, listRows(entries), doc, onRow, sections);
+        // review #231: the flat rows are built only for a list without sections
+        if (sections) renderSectionsInto(body, sections, doc, onRow);
+        else renderListInto(body, listRows(entries), doc, onRow);
         if (datasets.length) {
           const block = foot.appendChild(createDatasetList(doc, datasets, { heading: datasetsHeading || 'Top datasets in this area' }));
           // [heading, rows, cue] (createDatasetList): the panel's cue, shown while more rows are below the rows' view.
