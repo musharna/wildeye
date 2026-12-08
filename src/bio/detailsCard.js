@@ -222,7 +222,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
     const overflows = () => main.scrollHeight > main.clientHeight + 1;
     // Critic 4 (2026-12-08): the overview also gives way when the Top datasets rows, at their ring-inset floor, show less than one whole line.
     // The grid does not overflow then, but at 375x667 the phone card (42vh) kept Central Park's 3-line overview and left the rows 6 px.
-    // Only the overview gives way for this (review #233): with no overview, starved rows keep their ring-inset floor, as on a short landscape
+    // Only the overview gives way for this (the PR 233 review): with no overview, starved rows keep their ring-inset floor, as on a short landscape
     // card, since folding the Top datasets block would show less of them, not more.
     const rowsStarved = () => {
       const rows = listFoot.rows;
