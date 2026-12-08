@@ -1,7 +1,7 @@
 // src/bio/revealSpot.test.mjs — keep a tapped spot in view beside its card (critic 2026-12-05: a phone's card covered it).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { panBy, spotShift, whenAtRest } from './revealSpot.js';
+import { circleShift, panBy, spotShift, whenAtRest } from './revealSpot.js';
 
 // a 390x844 phone: the card spans 24..366 across, 480..700 down; the panels end at 158
 const CARD = { left: 24, right: 366, top: 480, bottom: 700 };
@@ -13,6 +13,32 @@ test('spotShift: a spot under the card moves midway into the room above it; one 
   assert.deepEqual(spotShift({ spot: { x: 195, y: 470 }, card: CARD, top: 158 }), { x: 195, y: 319 }, 'within the margin above its edge');
   assert.equal(spotShift({ spot: { x: 195, y: 523 }, card: { ...CARD, top: 220 }, top: 158 }), null, 'no room above a tall card');
   assert.equal(spotShift({ spot: null, card: CARD, top: 158 }), null);
+});
+
+// Critic 4 (2026-12-08), measured on a 390x844 phone: the list card 278..717, the folded panels ending at 164, Central Park's 10 km circle
+// 180 px in radius at 40 km up. The spot went above the card, but half its circle stayed under the card and the panels.
+test('circleShift: a circle the card cuts goes midway into the room above it, the camera rising until it fits; a clear one stays', () => {
+  const card = { left: 24, right: 366, top: 278, bottom: 717 };
+  const got = circleShift({ spot: { x: 195, y: 422 }, radius: 180, card, top: 164, width: 390 });
+  assert.equal(got.y, 221, '(172 + 270) / 2');
+  assert.equal(got.zoom, 180 / 49, 'the room is 98 px tall: a 49 px radius fits');
+  assert.equal(got.x, 195);
+  // the lower card of the fix (38vh, 396..717): the same circle needs less rise
+  const lower = circleShift({ spot: { x: 195, y: 582 }, radius: 180, card: { ...card, top: 396 }, top: 164, width: 390 });
+  assert.deepEqual(lower, { x: 195, y: 280, zoom: 180 / 108 });
+  // a circle that already fits is not zoomed into: the camera never comes down
+  assert.equal(circleShift({ spot: { x: 195, y: 500 }, radius: 40, card: { ...card, top: 396 }, top: 164, width: 390 }).zoom, 1);
+  // the card's top edge within half the radius below the spot cuts a fifth of the disc or more: that counts, though the spot is clear
+  assert.notEqual(circleShift({ spot: { x: 195, y: 330 }, radius: 180, card: { ...card, top: 396 }, top: 164, width: 390 }), null);
+  // positive controls: a spot farther above the card than half the radius, or beside the card, stays where it is
+  assert.equal(circleShift({ spot: { x: 195, y: 300 }, radius: 180, card: { ...card, top: 396 }, top: 164, width: 390 }), null, 'card edge 96 px below, radius/2 = 90');
+  assert.equal(circleShift({ spot: { x: 640, y: 500 }, radius: 4, card: { left: 896, right: 1256, top: 300, bottom: 696 }, top: 0, width: 1280 }), null, 'desktop: beside the card');
+  assert.equal(circleShift({ spot: { x: 195, y: 422 }, radius: 180, card: { ...card, top: 210 }, top: 164, width: 390 }), null, 'no room above a tall card');
+  assert.equal(circleShift({ spot: { x: 195, y: 422 }, radius: null, card, top: 164, width: 390 }), null, 'no circle: spotShift decides');
+  // a circle wider than the window fits across it, and its centre moves in from an edge so all of it shows
+  const wide = circleShift({ spot: { x: 30, y: 600 }, radius: 300, card: { left: 0, right: 390, top: 700, bottom: 800 }, top: 0, width: 390 });
+  assert.equal(wide.zoom, 300 / 187);
+  assert.equal(wide.x, 195, 'pushed in from the left edge');
 });
 
 test('panBy: the camera moves by spot − ground-at-target, wrapping longitude and holding latitude off the poles', () => {
