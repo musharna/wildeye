@@ -252,8 +252,9 @@ test('on a narrow screen each side takes a row of its own, named Left and Right'
   const { compare, doc, ui } = setup();
   doc.defaultView = { innerWidth: 390 };
   await compare.set('oisst', 'chlor-a');
-  const L = byClass(ui.panel, 'cmp-left');
-  const R = byClass(ui.panel, 'cmp-right');
+  // the grid places each side's cell (its face and the select over it), not the bare select
+  const L = byClass(ui.panel, 'cmp-left-pick');
+  const R = byClass(ui.panel, 'cmp-right-pick');
   assert.equal(byClass(ui.panel, 'cmp-left-label').style.display, '');
   assert.deepEqual([L.style.gridRow, L.style.gridColumn, R.style.gridRow, R.style.gridColumn], ['1', '2 / span 1', '2', '2 / span 1']);
   assert.equal(ui.panel.style.gridTemplateColumns, 'auto minmax(0, 1fr) auto', 'the picker takes what the label and date leave');
@@ -324,6 +325,33 @@ test("choosing a side in a select sets it; choosing the other side's drape swaps
     right: 'oisst',
     position: 0.5,
   });
+});
+
+// Critic 5: on a 390 px phone the closed select cut the left name to "Land cover 10 m (Esri/Impact Observatory, y". A native
+// select cannot wrap, so the chosen name is drawn by a face that can, under the select (qa-compare-fit measures it in a browser).
+test('each side draws its chosen name on a face that wraps, under the select that still takes the input', async () => {
+  const { compare, ui } = setup();
+  await compare.set('oisst', 'chlor-a');
+  for (const [cls, want] of [['left', 'Sea surface temp'], ['right', 'Chlorophyll']]) {
+    const cell = byClass(ui.panel, `cmp-${cls}-pick`);
+    const face = byClass(ui.panel, `cmp-${cls}-face`);
+    const select = byClass(ui.panel, `cmp-${cls}`);
+    assert.ok(cell && face && select, `${cls}: a cell holds a face and the select`);
+    assert.deepEqual(cell.children.map((c) => c.className), [`cmp-${cls}-face`, `cmp-${cls}`], `${cls}: the select is last, so on top`);
+    assert.equal(byClass(face, `cmp-${cls}-name`).textContent, want, `${cls}: the face names the chosen drape`);
+    assert.match(face.style.cssText, /white-space:normal/, `${cls}: the face wraps`);
+    assert.equal(face.attrs['aria-hidden'], 'true', `${cls}: a screen reader hears the select, not the face too`);
+    assert.match(select.style.cssText, /opacity:0/, `${cls}: the select is invisible`);
+    assert.match(select.style.cssText, /grid-area:1\/1/, `${cls}: in the face's cell`);
+    assert.match(face.style.cssText, /grid-area:1\/1/);
+  }
+  // positive control: the face follows a pick made through the select
+  const right = byClass(ui.panel, 'cmp-right');
+  right.value = 'ndvi';
+  right.handlers.change();
+  await tick();
+  assert.equal(compare.getState().right, 'ndvi');
+  assert.equal(byClass(ui.panel, 'cmp-right-name').textContent, 'NDVI');
 });
 
 test('dragging the divider moves the split; drag past the edge clamps', async () => {
