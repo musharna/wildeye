@@ -32,10 +32,10 @@ test('describeSite: in-scope classes with yes-of-checked and species, caveat, so
   const p = { site: 24702, st: 'AZ', n: 10, weeks };
   const live = binsAt(weeks, null, '2026-09-12');
   const html = describeSite(p, live, sumBins(live.bins), { name: 'USA-NPN', url: 'https://u', licence: 'CC BY 4.0' });
-  assert.match(html, /site 24702, AZ.*last 8 weeks to 2026-09-12: 6 "yes" reports of 14 phenophase checks.*leaves: <b>3 yes<\/b> of 6 reports · red maple \(2\), sugar maple \(1\).*flowers: <b>1 yes<\/b> of 4 reports · goldenrod \(1\).*fruits: none of 2 reports.*birds present \(arrival\): <b>2 yes<\/b> of 2 reports.*10 "yes" reports at this site.*not a census.*https:\/\/u.*CC BY 4.0/s);
-  assert.doesNotMatch(html, /monarch/, 'May bin is outside the live window');
+  assert.match(html, /site 24702, AZ.*last 8 weeks to 2026-09-12: 6 "yes" reports of 14 phenophase checks.*leaves: <b>3 yes<\/b> of 6 reports · Red Maple \(2\), Sugar Maple \(1\).*flowers: <b>1 yes<\/b> of 4 reports · Goldenrod \(1\).*fruits: none of 2 reports.*birds present \(arrival\): <b>2 yes<\/b> of 2 reports.*10 "yes" reports at this site.*not a census.*https:\/\/u.*CC BY 4.0/s);
+  assert.doesNotMatch(html, /monarch/i, 'May bin is outside the live window');
   const may = binsAt(weeks, '2026-05-01T12:00:00Z', '2026-09-12');
-  assert.match(describeSite(p, may, sumBins(may.bins)), /week ending 2026-05-02: 4 "yes" reports of 4 phenophase checks.*insect activity\/emergence: <b>4 yes<\/b> of 4 reports · monarch \(4\)/s);
+  assert.match(describeSite(p, may, sumBins(may.bins)), /week ending 2026-05-02: 4 "yes" reports of 4 phenophase checks.*insect activity\/emergence: <b>4 yes<\/b> of 4 reports · Monarch \(4\)/s);
 });
 
 test('layer: contract, observed-time recolour, chips, legend counts, records against a real-shaped file (mutant: activeCounts counts total>=0 → none=1 leaks into active)', async () => {

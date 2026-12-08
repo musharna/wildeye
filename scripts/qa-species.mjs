@@ -8,6 +8,7 @@ import puppeteer from 'puppeteer';
 import { mkdirSync } from 'node:fs';
 import { GBIF_BACKBONE_CHECKLIST_KEY, SPECIES_MAP_LEGEND, SPECIES_TILE_SIZE_PX } from '../src/bio/gbif.js';
 import { MORE_SLACK_PX } from '../src/bio/moreCue.js';
+import { titleCaseName } from '../src/data/textCase.js';
 import { bootSettled } from './bootSettled.mjs';
 
 const argv = process.argv.slice(2);
@@ -1577,8 +1578,10 @@ if (CHECKS.has('card')) {
     const time = viewer.clock.currentTime;
     const canvasXY = viewer.scene.cartesianToCanvasCoordinates(entity.position.getValue(time));
     const rect = viewer.scene.canvas.getBoundingClientRect();
-    return { id: entity.id, name: entity.properties.name.getValue(time), x: rect.left + canvasXY.x, y: rect.top + canvasXY.y };
+    return { id: entity.id, name: entity.properties.name.getValue(time), sci: entity.properties.sci?.getValue(time) ?? null, x: rect.left + canvasXY.x, y: rect.top + canvasXY.y };
   });
+  // the card names the species as the popup writes it: the file's common name in Title Case (titleCaseName)
+  target.name = titleCaseName(target.name, target.sci);
   await page.mouse.click(target.x, target.y);
   await sleep(2500);
   const card = await page.evaluate(() => {

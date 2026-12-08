@@ -22,7 +22,12 @@ test('clipSegment: null before first fix, interpolated head inside, full segment
 
 test('describeTrack escapes and carries citation + licence', () => {
   const html = describeTrack({ species: 'spotted seal', sci: 'Phoca largha', animal: '<b>', start: '2018-04-20T00:00:00Z', end: '2018-06-18T00:00:00Z', n: 40, institution: 'NOAA AFSC', citation: 'London et al. 2025', license: 'free to redistribute, no warranty', url: 'https://x', source_name: 'ATN' });
-  assert.match(html, /spotted seal.*&lt;b&gt;.*40 fixes.*NOAA AFSC.*London et al\. 2025.*free to redistribute/s);
+  assert.match(html, /<b>Spotted Seal<\/b> <i>Phoca largha<\/i>.*&lt;b&gt;.*40 fixes.*NOAA AFSC.*London et al\. 2025.*free to redistribute/s);
+  // the species is the file's common name in Title Case (live tracks.geojson 2026-12-08); a name already capitalized keeps its case
+  assert.match(describeTrack({ species: 'eastern Santa Cruz giant tortoise', sci: 'Chelonoidis donfaustoi', n: 9 }), /^<b>Eastern Santa Cruz Giant Tortoise<\/b> <i>Chelonoidis donfaustoi<\/i>/);
+  assert.match(describeTrack({ species: "Blainville's beaked whale", sci: 'Mesoplodon densirostris', n: 2 }), /^<b>Blainville's Beaked Whale<\/b>/);
+  // positive control: a species field that holds the binomial itself keeps its lowercase epithet
+  assert.match(describeTrack({ species: 'Panthera leo', sci: 'Panthera leo', n: 2 }), /^<b>Panthera leo<\/b> <i>Panthera leo<\/i>/);
   // five groups, five different colours, fixed per group (not by position in the file)
   const css = Object.values(GROUP_COLORS);
   assert.deepEqual(Object.keys(GROUP_COLORS), ['whales & dolphins', 'seals', 'land mammals', 'birds', 'reptiles']);

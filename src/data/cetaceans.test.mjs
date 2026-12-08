@@ -40,11 +40,11 @@ test('describeStation escapes, lists days by species, states the days-not-calls 
   const p = { station: '<G1>', org: 'WHOI', platform: 'ELECTRIC_GLIDER', mobile: true, qc: ['REAL_TIME'] };
   const scope = binsAt(weeks, null, '2026-05-15');
   const html = describeStation(p, scope, sumWeeks(scope.bins), 'Woods Hole Oceanographic Institution', { name: 'PACM', licence: 'PD', citation: 'Cite & me', url: 'https://u' });
-  assert.match(html, /&lt;G1&gt;.*Woods Hole Oceanographic Institution.*electric glider \(mobile.*real time.*8 species-days with detections over 19 analyzed days.*counts twice.*fin whale: 5 days.*right whale: 3 days.*possible: sei whale 2.*not calls or animals.*Cite &amp; me.*https:\/\/u.*PD/s);
-  assert.doesNotMatch(html, /humpback/, 'January bin is outside the live window');
+  assert.match(html, /&lt;G1&gt;.*Woods Hole Oceanographic Institution.*electric glider \(mobile.*real time.*8 species-days with detections over 19 analyzed days.*counts twice.*Fin Whale: 5 days.*Right Whale: 3 days.*possible: Sei Whale 2.*not calls or animals.*Cite &amp; me.*https:\/\/u.*PD/s);
+  assert.doesNotMatch(html, /humpback/i, 'January bin is outside the live window');
   // positive control for the doesNotMatch: the January instant does show humpback
   const jan = binsAt(weeks, '2026-01-01T00:00:00Z', '2026-05-15');
-  assert.match(describeStation(p, jan, sumWeeks(jan.bins)), /week ending 2026-01-02: 2 species-days with detections over 3 analyzed days.*humpback whale: 2 days/s);
+  assert.match(describeStation(p, jan, sumWeeks(jan.bins)), /week ending 2026-01-02: 2 species-days with detections over 3 analyzed days.*Humpback Whale: 2 days/s);
 });
 
 test('stationEntity: size grows with detection days, colour = dominant visible species, fades when analysed but nothing heard', () => {
@@ -89,8 +89,11 @@ test('layer: contract, live window, observed-time bin, chips hide species, legen
     assert.equal(l.getStats().active, 1, 'S2 only has a January bin, outside the live window');
     assert.equal(l.getStats().error, null);
     let rc = l.getRowControls();
-    assert.deepEqual(rc.chips.map((c) => c.label), ['Right whale', 'Fin whale', 'Sei whale', 'Humpback whale']);
-    assert.equal(rc.legend.find((i) => i.label === 'fin whale').count, 1);
+    assert.deepEqual(rc.chips.map((c) => c.label), ['Right Whale', 'Fin Whale', 'Sei Whale', 'Humpback Whale']);
+    assert.equal(rc.legend.find((i) => i.label === 'Fin Whale').count, 1);
+    // the chip's params keep the file's key: Title Case is for the eye only
+    assert.deepEqual(rc.chips[0].params, { 'right whale': false });
+    assert.equal(rc.chips[0].title, 'Hide Right Whale');
     assert.match(rc.legend.at(-1).label, /ends 2026-05-15/);
     assert.match(ds.entities.getById('cetaceans:0').description.getValue(), /Woods Hole Oceanographic Institution/);
     l.setObservedTime('2026-01-01T00:00:00Z');
@@ -98,7 +101,8 @@ test('layer: contract, live window, observed-time bin, chips hide species, legen
     assert.match(l.getRowControls().legend.at(-1).label, /week of the observed time/);
     assert.equal(l.setParams({ 'right whale': false }), true);
     assert.equal(l.getStats().active, 1, 'hiding right whale empties S2 that week');
-    assert.equal(l.getRowControls().legend.some((i) => i.label === 'right whale'), false, 'hidden species leaves the legend');
+    assert.equal(l.getRowControls().legend.some((i) => /right whale/i.test(i.label)), false, 'hidden species leaves the legend');
+    assert.equal(l.getRowControls().legend.some((i) => i.label === 'Fin Whale'), true, 'a shown species stays in it');
     assert.equal(l.setParams({ 'right whale': false }), false);
     assert.equal(l.setObservedTime('bad'), false);
     assert.equal(l.getAnalystRecords().length, 0, 'disabled layer yields no records');
