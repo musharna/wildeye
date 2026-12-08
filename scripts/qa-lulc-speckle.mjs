@@ -86,7 +86,7 @@ try {
 
   await only('esri-lulc');
   const esri = measure(await shot('esri'));
-  const globeTiles = tileUrls.filter((u) => !/interpolation=RSP_Majority/.test(u)).length;
+  const tilesWithoutMajority = tileUrls.filter((u) => !/interpolation=RSP_Majority/.test(u)).length;
   await only('gibs-landcover');
   const modis = measure(await shot('modis'));
 
@@ -94,7 +94,7 @@ try {
     modis.drawn >= MIN_DRAWN && modis.speckle !== null && modis.speckle <= MAX_SPECKLE, { modis, max: MAX_SPECKLE });
   report('Esri land cover at globe zoom is drawn and reads smooth, not a speckle of single 10 m cells',
     esri.drawn >= MIN_DRAWN && esri.speckle !== null && esri.speckle <= MAX_SPECKLE,
-    { esri, max: MAX_SPECKLE, tiles: tileUrls.length, tilesWithoutMajority: globeTiles });
+    { esri, max: MAX_SPECKLE, tiles: tileUrls.length, tilesWithoutMajority });
 } catch (e) {
   report('qa-lulc-speckle', false, { error: String(e?.message || e).slice(0, 300) });
 } finally {
