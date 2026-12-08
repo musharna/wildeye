@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MORE_SLACK_PX, hasMoreBelow, observeEndWithIntersectionObserver, watchMoreBelow } from './moreCue.js';
+import { MORE_SLACK_PX, hasMoreBelow, hasMoreBelowAtTop, observeEndWithIntersectionObserver, watchMoreBelow } from './moreCue.js';
 
 // A scroller with the few DOM calls moreCue.js makes: children, appendChild, remove, attributes, style, scroll listeners.
 function fakeElement(tagName) {
@@ -129,4 +129,24 @@ test('the cue follows the end of the content when it moves without a scroll or a
   stop();
   assert.equal(watched[0].stopped, true);
   assert.equal(body.listeners.scroll, undefined);
+});
+
+// critic 2026-12-08: the What lives here list's cue is drawn over its first line, so it shows only while the list rests at its top with more
+// below. Positive control first: at the top of a cut list it shows; a scroll by more than the slack hides it, back at the top it returns, and
+// with nothing cut it stays hidden at the top.
+test('hasMoreBelowAtTop: more below and the view at the top of the content', () => {
+  const at = (scrollTop, scrollHeight, clientHeight) => hasMoreBelowAtTop({ scrollTop, scrollHeight, clientHeight });
+  assert.equal(at(0, 300, 116), true, 'at the top of a cut list');
+  assert.equal(at(MORE_SLACK_PX, 300, 116), true, 'within the slack of the top');
+  assert.equal(at(MORE_SLACK_PX + 1, 300, 116), false, 'scrolled: the first line holds a row now');
+  assert.equal(at(0, 116 + MORE_SLACK_PX, 116), false, 'nothing cut');
+  const body = fakeElement('DIV');
+  const cue = { style: {} };
+  Object.assign(body, { scrollTop: 0, scrollHeight: 300, clientHeight: 116 });
+  const stop = watchMoreBelow(body, cue, () => () => {}, hasMoreBelowAtTop);
+  assert.equal(cue.style.visibility, 'visible');
+  body.scrollTop = 40;
+  body.listeners.scroll();
+  assert.equal(cue.style.visibility, 'hidden', 'the watcher uses the rule it is given, not hasMoreBelow (40 px of 184 left)');
+  stop();
 });

@@ -15,6 +15,14 @@ export function hasMoreBelow({ scrollTop, scrollHeight, clientHeight }) {
 }
 
 /**
+ * hasMoreBelow, and the view still at the top of the content: the What lives here list's cue sits on its first group heading's line, over
+ * the list, and once the list scrolls that line holds a row's count instead, so the cue goes (critic 2026-12-08).
+ */
+export function hasMoreBelowAtTop(view) {
+  return view.scrollTop <= MORE_SLACK_PX && hasMoreBelow(view);
+}
+
+/**
  * Calls onChange whenever the end of `scroller`'s content crosses the line hasMoreBelow draws, however it moved: a scroll, the scroller or a
  * child resizing, a child shown or hidden, a margin or padding changing. Until 2026-09-28 a ResizeObserver over the scroller and its children
  * watched instead; it sees content-box sizes only, so an end that moved with no box resizing (a bottom margin) left a stale cue.
@@ -56,9 +64,10 @@ export function observeEndWithIntersectionObserver(scroller, onChange, {
 /**
  * Keep `cue` visible while more of `scroller` is below its view and hidden otherwise: on scroll, and whenever the end of its content moves
  * across the view's edge (`observeEnd(scroller, onChange)`, which may return a stop function). Returns a function that stops both.
+ * `shown` decides from the scroller's scroll state; hasMoreBelowAtTop is the rule for a cue drawn over the list's first line.
  */
-export function watchMoreBelow(scroller, cue, observeEnd = observeEndWithIntersectionObserver) {
-  const update = () => { cue.style.visibility = hasMoreBelow(scroller) ? 'visible' : 'hidden'; };
+export function watchMoreBelow(scroller, cue, observeEnd = observeEndWithIntersectionObserver, shown = hasMoreBelow) {
+  const update = () => { cue.style.visibility = shown(scroller) ? 'visible' : 'hidden'; };
   scroller.addEventListener('scroll', update, { passive: true });
   const stopObserving = observeEnd(scroller, update);
   update();

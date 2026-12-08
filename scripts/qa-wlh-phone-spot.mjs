@@ -12,7 +12,11 @@
  * 2. Same taps, at rest (critic 5, 2026-12-08): the Top datasets rows hold one line and the species list takes the rest, with at least
  *    MIN_WHOLE_ROWS species rows whole in its view (2 at both sizes since the critic 5 follow-up).
  * 3. The Top datasets heading, over the one dataset line a phone shows at rest, is one line and does not say "the first", which pointed into
- *    a list that was not there (critic 5 follow-up, 2026-12-08). The card's parts' heights are reported with each row.
+ *    a list that was not there (critic 5 follow-up, 2026-12-08). It reads "Top datasets in this area" or "Top datasets · <holder> holds N%
+ *    of records": "98% of records from one" left "one" dangling (critic 2026-12-08). The card's parts' heights are reported with each row.
+ * 4. Same taps, at rest (critic 2026-12-08): at 375x667 two whole species rows filled the list's view and nothing said more followed. While
+ *    more of the list is below its view, its "more ↓" cue shows on the first group heading's line, inside the card, over no text of the
+ *    heading or a row. Positive control in the same check: scrolled to its end the cue goes, and back at the top it shows again.
  * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -111,6 +115,42 @@ const spotAndDisc = (page, spot, radiusKm) => page.evaluate(({ spot, radiusKm })
   return { spot: at && { x: Math.round(at.x), y: Math.round(at.y) }, spotOnGlobe: onGlobe(at), inCard, disc: Math.round((seen / n) * 100) / 100, card: { top: Math.round(card.top), bottom: Math.round(card.bottom), left: Math.round(card.left), right: Math.round(card.right) }, height: Math.round(v.camera.positionCartographic.height) };
 }, { spot, radiusKm });
 
+// The species list's "more ↓" cue (.bio-card-body-more) at rest: shown, where, and what text it covers. Text is measured by its line boxes
+// (a Range over each text node), so the empty right side of a heading or row is not counted as covered.
+const listCue = (page) => page.evaluate(() => {
+  const root = document.getElementById('bio-card');
+  const body = root.querySelector('.bio-card-body');
+  const cue = root.querySelector('.bio-card-body-more');
+  const more = body.scrollHeight - body.clientHeight - body.scrollTop > 2;
+  if (!cue) return { more, cue: null, shown: false };
+  const cs = getComputedStyle(cue);
+  const box = cue.getBoundingClientRect();
+  const card = root.getBoundingClientRect();
+  const bodyBox = body.getBoundingClientRect();
+  const heading = body.querySelector('.bio-card-group');
+  const texts = [];
+  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const range = document.createRange(); range.selectNodeContents(n);
+    for (const r of range.getClientRects()) if (r.width > 0 && r.bottom > bodyBox.top && r.top < bodyBox.bottom) texts.push({ text: n.textContent.slice(0, 24), r });
+  }
+  const hits = (r) => r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
+  const hb = heading?.getBoundingClientRect();
+  return {
+    more, cue: cue.textContent, shown: cs.visibility === 'visible' && cs.display !== 'none' && box.height > 0,
+    box: { top: Math.round(box.top), bottom: Math.round(box.bottom), left: Math.round(box.left), right: Math.round(box.right) },
+    inCard: box.left >= card.left && box.right <= card.right && box.top >= card.top && box.bottom <= card.bottom,
+    onHeadingLine: Boolean(hb) && box.top >= hb.top - 1 && box.bottom <= hb.bottom + 1,
+    // at the heading's right end, inside the list's own column: a cue in a column of its own narrowed the card's grid (2026-12-08 run)
+    atRight: Boolean(hb) && Math.abs(box.right - hb.right) <= 1 && box.left >= bodyBox.left,
+    covers: texts.filter((t) => hits(t.r)).map((t) => t.text),
+  };
+});
+const cueShownIs = (page, shown) => page.waitForFunction((shown) => {
+  const cue = document.querySelector('#bio-card .bio-card-body-more');
+  return Boolean(cue) && (getComputedStyle(cue).visibility === 'visible') === shown;
+}, { timeout: 5000 }, shown).then(() => true, () => false);
+
 // Every species row, and the gbif.org credit, can be brought into view inside the card's box (the card scrolls; nothing is cut off for good).
 const reachable = (page) => page.evaluate(() => {
   const root = document.getElementById('bio-card');
@@ -185,6 +225,12 @@ try {
         const rest = await settled(page);
         const s = await spotAndDisc(page, { lat: tap.lat, lon: tap.lon }, RADIUS_KM);
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/wlh-phone-${phone}-${where}.png` });
+        const cue = await listCue(page);
+        // positive control: the cue follows the list, gone at its end and back at its top (wait for the scroll's state, no fixed sleep)
+        await page.$eval('#bio-card .bio-card-body', (b) => { b.scrollTop = b.scrollHeight; });
+        const goneAtEnd = await cueShownIs(page, false);
+        await page.$eval('#bio-card .bio-card-body', (b) => { b.scrollTop = 0; });
+        const backAtTop = await cueShownIs(page, true);
         const reach = await reachable(page);
         const checks = {
           spotOk: Boolean(s.spot) && s.spotOnGlobe && !s.inCard,
@@ -193,9 +239,11 @@ try {
           contentOk: reach.rows >= 3 && reach.rowsReached === reach.rows && reach.credit && reach.datasets && reach.datasetsLine,
           // critic 5: the species list has the room, and the Top datasets rows hold one line under their "more ↓" cue
           speciesFirst: reach.oneLine && reach.wholeAtRest >= MIN_WHOLE_ROWS[phone],
-          headingOk: /^Top datasets/.test(reach.parts.heading || '') && !/the first/.test(reach.parts.heading) && reach.headingLines === 1,
+          headingOk: /^Top datasets( in this area| · .+ holds \d+% of records)$/.test(reach.parts.heading || '') && !/the first/.test(reach.parts.heading) && reach.headingLines === 1,
+          // critic 2026-12-08: a list with more below says so at rest, on the heading's line, over no text; it goes at the end, back at the top
+          listCueOk: cue.more && cue.shown && cue.inCard && cue.onHeadingLine && cue.atRight && cue.covers.length === 0 && goneAtEnd && backAtTop,
         };
-        report({ check: `${phone} ${where}: the tapped spot and its circle show beside the list`, rest, tapped: { x: tap.x, y: tap.y }, ...s, reach, ...checks, ok: rest && Object.values(checks).every(Boolean) });
+        report({ check: `${phone} ${where}: the tapped spot and its circle show beside the list`, rest, tapped: { x: tap.x, y: tap.y }, ...s, reach, cue: { ...cue, goneAtEnd, backAtTop }, ...checks, ok: rest && Object.values(checks).every(Boolean) });
       } finally {
         await ctx.close();
       }

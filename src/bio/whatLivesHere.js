@@ -120,6 +120,8 @@ export const LEAN_SHARE = 0.5;
  * The largest listed first is "one", not "the first": an upright phone shows one dataset line at rest, and "the first" read as pointing
  * into a list that was not there (critic 5 follow-up, 2026-12-08). "One" is true there and on a desktop, where every row shows, and keeps
  * the heading one line beside its "more ↓" at 375 px ("from the top one" wrapped to two lines there and took a species row's height).
+ * The holder leads ("one holds 98% of records"): as the last word, "98% of records from one" dangled under a desktop's full list of
+ * datasets (critic 2026-12-08), at the same width on a phone.
  */
 export function datasetLean(near, titles) {
   if (!near?.total || !near.datasets?.length) return null;
@@ -127,8 +129,8 @@ export function datasetLean(near, titles) {
   near.datasets.forEach((d, i) => { if (d.count > near.datasets[top].count) top = i; });
   const share = near.datasets[top].count / near.total;
   if (share < LEAN_SHARE) return null;
-  const from = top === 0 ? 'one' : titles?.[top]?.title || 'one dataset';
-  return `Top datasets · ${Math.round(share * 100)}% of records from ${from}`;
+  const holder = top === 0 ? 'one' : titles?.[top]?.title || 'one dataset';
+  return `Top datasets · ${holder} holds ${Math.round(share * 100)}% of records`;
 }
 
 const compactCount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });

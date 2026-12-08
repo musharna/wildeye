@@ -156,11 +156,11 @@ function fakeViewer() {
   };
 }
 
-// R13-M1: the body and the foot are the two children of .bio-card-main, the grid that shares the card's height between them (style.css). The
-// groups overview (critic 2026-12-07) is a fixed line between the filter and the grid, so it shows however far the list scrolls.
+// R13-M1: the body and the foot are the two lists of .bio-card-main, the grid that shares the card's height between them (style.css), with the
+// list's "more ↓" cue between them, drawn over the body's first line (critic 2026-12-08). The groups overview (critic 2026-12-07) is a fixed line between the filter and the grid, so it shows however far the list scrolls.
 test('the card skeleton puts the body and the foot in the shared grid', () => {
   const card = createDetailsCard({ viewer: fakeViewer(), doc: cardDoc(), sanitize: (html) => html });
-  assert.ok(card.element.innerHTML.includes('<div class="bio-card-filter"></div><div class="bio-card-overview"></div><div class="bio-card-main"><div class="bio-card-body"></div><div class="bio-card-foot"></div></div>'), card.element.innerHTML);
+  assert.ok(card.element.innerHTML.includes('<div class="bio-card-filter"></div><div class="bio-card-overview"></div><div class="bio-card-main"><div class="bio-card-body"></div><span class="bio-card-body-more" aria-hidden="true">more ↓</span><div class="bio-card-foot"></div></div>'), card.element.innerHTML);
 });
 
 test('detail mode renders only what the sanitizer returns', () => {
@@ -299,7 +299,7 @@ test('a list too tall for its card folds the Top datasets block, then the note, 
 
 // qa-species landscape-regions, 568x320 (2026-12-08): with the "Records by group" line the card's credit link was cut and no species row
 // was whole after both folds. The line repeats the group headings' counts, so it folds first, before the Top datasets block (and its
-// "% of records from one" caveat); with room it stays (positive control).
+// "one holds N% of records" caveat); with room it stays (positive control).
 test('a list with a groups overview folds it first, before the datasets and the note, and only when it does not fit', () => {
   const doc = cardDoc();
   const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });
@@ -432,8 +432,8 @@ test('a list foot names the top datasets above the gbif.org link; with none it i
   assert.deepEqual([typeof list.listeners.focusin, heading.listeners.focusin], ['function', undefined]);
   // a list that leans on one dataset says so in the same one-line heading (live QA 2026-12-07); after the checks above, which
   // read the first render's nodes (each showList builds new ones, review #220)
-  card.showList({ ...base, datasetsHeading: 'Top datasets · 97% of records from one', datasets: [{ key: INAT_RG, count: 1179, title: 'iNat', doi: null }] });
-  assert.equal(foot.children[0].children[0].textContent, 'Top datasets · 97% of records from one');
+  card.showList({ ...base, datasetsHeading: 'Top datasets · one holds 97% of records', datasets: [{ key: INAT_RG, count: 1179, title: 'iNat', doi: null }] });
+  assert.equal(foot.children[0].children[0].textContent, 'Top datasets · one holds 97% of records');
   card.showList({ ...base, footerNote: "gbif.org can't show this area as a circle", datasets: [{ key: INAT_RG, count: 1, title: 'iNaturalist Research-grade Observations', doi: null }] });
   assert.deepEqual(foot.children.map((c) => c.className), ['dataset-list', 'bio-card-foot-note', ''], 'the datasets, then the note about the link, then the link');
   card.showList(base);
@@ -690,4 +690,41 @@ test('a list in sections renders each heading before its rows, the overview abov
   // positive control: a flat list renders rows only
   card.showList({ ...base, entries: [goose] });
   assert.deepEqual(body.children.map((c) => c.className), ['bio-card-row']);
+});
+
+// critic 2026-12-08: at 375x667 two whole species rows filled the list's view and nothing said more followed. A list in groups watches its
+// body with the at-top rule (moreCue.js hasMoreBelowAtTop) and shows the skeleton's cue: on at rest with more below, off once scrolled. A flat
+// list and a status never show it, and a new list or a close stops the old watcher. Positive control first: the cue shows for a cut list.
+test('a list in groups shows the species list "more" cue at rest while more rows are below, and nothing else does', () => {
+  const watched = [];
+  const card = createDetailsCard({ viewer: fakeViewer(), doc: cardDoc(), sanitize: (html) => html, observeEnd: (scroller, onChange) => { const entry = { scroller, onChange, stopped: false }; watched.push(entry); return () => { entry.stopped = true; }; } });
+  const root = card.element;
+  const body = root.querySelector('.bio-card-body');
+  const cue = root.querySelector('.bio-card-body-more');
+  const goose = { key: 1, count: 3, scientificName: 'Branta canadensis', commonName: 'Canada Goose', group: 'birds' };
+  const base = { heading: 'What lives here', filterLine: 'x', onRow: () => {}, footer: 'GBIF.org', footerHref: 'https://www.gbif.org/' };
+  Object.assign(body, { scrollTop: 0, scrollHeight: 300, clientHeight: 116 });
+  card.showList({ ...base, entries: [goose], sections: [{ heading: 'Birds · 3 records', entries: [goose] }] });
+  assert.equal(watched.length, 1);
+  assert.equal(watched[0].scroller, body, 'the species list is watched');
+  assert.equal(cue.style.visibility, 'visible', 'positive control: at rest with more below, the cue shows');
+  body.scrollTop = 40;
+  body.listeners.scroll();
+  assert.equal(cue.style.visibility, 'hidden', 'scrolled: its line holds a row, so the cue goes');
+  body.scrollTop = 0;
+  body.listeners.scroll();
+  assert.equal(cue.style.visibility, 'visible', 'back at the top');
+  card.showList({ ...base, entries: [goose] });
+  assert.equal(watched[0].stopped, true, 'a new list stops the old watcher');
+  assert.equal(cue.style.visibility, 'hidden', 'a flat list has no group heading to carry the cue');
+  assert.equal(watched.length, 1, 'and is not watched');
+  card.showList({ ...base, entries: [goose], sections: [{ heading: 'Birds · 3 records', entries: [goose] }] });
+  assert.equal(cue.style.visibility, 'visible');
+  card.showStatus({ heading: 'What lives here', message: 'Searching GBIF within 10 km…' });
+  assert.equal(watched[1].stopped, true, 'a status stops it');
+  assert.equal(cue.style.visibility, 'hidden', 'and hides the cue');
+  card.showList({ ...base, entries: [goose], sections: [{ heading: 'Birds · 3 records', entries: [goose] }] });
+  card.close();
+  assert.equal(watched[2].stopped, true, 'a closed card stops it');
+  assert.equal(cue.style.visibility, 'hidden');
 });

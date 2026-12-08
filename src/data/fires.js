@@ -132,18 +132,22 @@ export function cellEntity(f, index, observedIso, ctx) {
   const sum = sumBins(scope.bins);
   const cls = frpClass(sum.frp);
   const active = sum.n > 0;
-  // A faded cell is a faint gray tint with no outline: with its old black 1 px ring around a 0.12 fill, the ring was the
+  // A faded cell is a soft gray tint with no outline: with its old black 1 px ring around a 0.12 fill, the ring was the
   // darker part, so where cells crowd (NE Brazil) a past time drew a gray smudge of hollow rings (critic 2026-12-08).
+  // Its outline color is its own fill: Cesium's point shader mixes the outline color into the anti-aliased edge even at
+  // outline width 0 (PointPrimitiveCollectionFS, mix(v_outlineColor, v_color, innerAlpha)), so TRANSPARENT, black at alpha 0,
+  // still drew a dark rim. 5 px at alpha 0.4 changes the ground under a dot by about 28 (RGB distance) over NE Brazil and
+  // Central Africa; 4 px at 0.15 changed it by 11 and read as no fires (qa-fires-faded-tint.mjs).
   const color = Cesium.Color.fromCssColorString(cls.color).withAlpha(
-    active ? 0.9 : 0.15,
+    active ? 0.9 : 0.4,
   );
   return {
     id: `fires:${index}`,
     position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
     point: {
-      pixelSize: active ? 4 + Math.min(10, 3 * Math.log10(sum.n + 1)) : 4,
+      pixelSize: active ? 4 + Math.min(10, 3 * Math.log10(sum.n + 1)) : 5,
       color,
-      outlineColor: active ? Cesium.Color.BLACK.withAlpha(0.6) : Cesium.Color.TRANSPARENT,
+      outlineColor: active ? Cesium.Color.BLACK.withAlpha(0.6) : color,
       outlineWidth: active ? 1 : 0,
       disableDepthTestDistance: 50_000,
       scaleByDistance: new Cesium.NearFarScalar(2.0e5, 1.4, 1.5e7, 0.5),
