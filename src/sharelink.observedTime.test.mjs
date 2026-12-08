@@ -1,8 +1,8 @@
 // A share link carries the time bar's instant (ot=) when it is off Live, and a recipient's bar lands on it (critic 5: a view of
-// fires 6 h ago opened at Live). The browser run is scripts/qa-share-time.mjs.
+// fires 6 h ago opened at Live). The wiring in ui.js and main.js (StyleManager cannot be built under node) is checked only by
+// the browser run, scripts/qa-share-time.mjs: a source-text pin of it could fail on nothing but its own deletion (review #238).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { ShareLinkManager, decodeObservedTimeParam } from './sharelink.js';
 import { createObservedTime, restoreSharedInstant } from './observedTime.js';
 
@@ -126,13 +126,4 @@ test('restoreSharedInstant: a bar the user moved first is left alone; outside th
     console.warn = warn;
   }
   assert.match(warned.join('\n'), /before fires declared a span/, 'the timeout says which layer it gave up on');
-});
-
-// StyleManager cannot be built under node (sharelink.compare.test.mjs pins its cmp the same way); qa-share-time drives the wiring.
-test('StyleManager keeps the link\'s instant and main.js hands it to restoreSharedInstant after the share restore', () => {
-  const ui = fs.readFileSync(new URL('./ui.js', import.meta.url), 'utf8');
-  assert.match(ui, /this\._initialObservedTimeMs = this\._initialShareState\?\.observedTimeMs \?\? null;/);
-  const main = fs.readFileSync(new URL('./main.js', import.meta.url), 'utf8');
-  assert.match(main, /setObservedTimeProvider\(\(\) => observedTime\.getMs\(\) \?\? sharedInstant\)/);
-  assert.match(main, /initialRestorePromise\s*\.then\(\(\) => restoreSharedInstant\(observedTime, sharedInstant,/);
 });
