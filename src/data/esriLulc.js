@@ -9,7 +9,8 @@ import { decodePng } from "./pngDecode.js";
  * each tile is an exportImage of the tile's web-mercator box for the year, in the service's own nine colours, and
  * nothing is re-hosted (grill_wildeye_esri_lulc_2026-10-26). On the time bar: the year shown is the year scrubbed
  * to, the newest year when live or later. Below MAJORITY_BELOW_LEVEL each tile pixel is the service's majority class
- * under it (see lulcTileUrl); from there in, one nearest 10 m cell. A point readout decodes the pixel of the finest
+ * under it, drawn only where the nearest 10 m cell has data (see lulcTileUrl, lulcMaskUrl); from there in, one nearest
+ * 10 m cell. A point readout decodes the pixel of the finest
  * tile, the same request the drape made, against the published palette (both resamplings return a class code, so
  * every opaque pixel is one class); the service's getSamples is not used because a point with no data and a bad
  * request both answer 400.
@@ -64,6 +65,10 @@ export function tileBox(z, x, y) {
 }
 
 export function lulcTileUrl(z, x, y, year) {
+  return exportUrl(z, x, y, year, z < MAJORITY_BELOW_LEVEL);
+}
+
+function exportUrl(z, x, y, year, majority) {
   const time = Date.UTC(year, 6, 1); // mid-year: inside the one raster tagged with that Year
   // No renderingRule: the service's default draws its Cartographic Renderer pixel for pixel (checked 2026-10-26 on
   // 192 sampled level-14 tiles and at zooms 1, 5, 9 and 14 in docs/analysis/esri_lulc_drawn_vs_source.md), and a JSON rule cannot get through Cesium, whose
@@ -71,13 +76,25 @@ export function lulcTileUrl(z, x, y, year) {
   // default would read as an unrecognised colour, never as a wrong class: decodeLulcPixel does not snap.
   // Zoomed out, the service's default nearest resampling drew one 10 m cell per tile pixel, a speckle (z1: 42% of land pixels
   // differ from the one beside them). RSP_Majority returns the most common class among the cells with data under each pixel,
-  // still a class code in the same palette (z1: 12% differ; checked 2026-12-08). Cells with no data do not count, so a pixel
-  // over a coast or a small island with some sea classed water draws water.
-  const majority = z < MAJORITY_BELOW_LEVEL ? "&interpolation=RSP_Majority" : "";
+  // still a class code in the same palette (z1: 12% differ; checked 2026-12-08). Cells with no data do not count, so alone it
+  // drew a whole pixel of water over open sea wherever an island or reef had a little sea classed water: see lulcMaskUrl.
   return (
     `${SERVICE}/exportImage?bbox=${tileBox(z, x, y).join(",")}&bboxSR=3857&imageSR=3857` +
-    `&size=${TILE_SIZE},${TILE_SIZE}&format=png32&time=${time}${majority}&f=image`
+    `&size=${TILE_SIZE},${TILE_SIZE}&format=png32&time=${time}${majority ? "&interpolation=RSP_Majority" : ""}&f=image`
   );
+}
+
+/**
+ * The tile's footprint where it is drawn by majority: the same box, nearest, whose clear pixels (no data under the pixel's
+ * center) clear the majority tile's (loadLulcTile). Majority skips cells with no data, so over open sea a pixel with any
+ * island or reef cell drew Water: blue squares tens of km wide off Somalia, Baja and the Seychelles (critic 2026-12-08). Masked,
+ * the drawn footprint is nearest's, as before majority, and each drawn pixel keeps its majority class. Measured 2026-12-08 on
+ * three z3-size boxes (Indian Ocean, Hudson Bay, Baja): majority drew 1228, 2147 and 1395 pixels nearest left clear, all but 2
+ * of them Water; nearest drew no pixel majority left clear. Null from MAJORITY_BELOW_LEVEL in, where the tile is nearest already.
+ */
+export function lulcMaskUrl(z, x, y, year) {
+  if (z >= MAJORITY_BELOW_LEVEL) return null;
+  return exportUrl(z, x, y, year, false);
 }
 
 /** One tile pixel → a class, none (transparent) or an unrecognised colour (named, never snapped). */
@@ -120,9 +137,23 @@ export function bleedEdges(data, width, height) {
   return data;
 }
 
-/** A tile as Cesium's raw-texture image ({ internalFormat, width, height, bufferView }): decoded here, so its colours are not premultiplied, and bled. */
-export async function loadLulcTile(url, fetchBytes = (u) => Cesium.Resource.createIfNeeded(u).fetchArrayBuffer()) {
-  const { width, height, data } = await decodePng(new Uint8Array(await fetchBytes(url)));
+/** Clears each pixel of `data` (RGBA, in place) where `mask` (RGBA, same size) is clear: the majority tile cut to nearest's footprint. */
+export function clearWhereMaskClear(data, mask) {
+  if (data.length !== mask.length) throw new Error(`land cover: mask is ${mask.length} bytes, tile ${data.length}`);
+  for (let i = 3; i < data.length; i += 4) {
+    if (mask[i] === 0) data[i - 3] = data[i - 2] = data[i - 1] = data[i] = 0;
+  }
+  return data;
+}
+
+/**
+ * A tile as Cesium's raw-texture image ({ internalFormat, width, height, bufferView }): decoded here, so its colours are not
+ * premultiplied, cut to the mask tile's footprint when there is one (lulcMaskUrl), and bled.
+ */
+export async function loadLulcTile(url, maskUrl = null, fetchBytes = (u) => Cesium.Resource.createIfNeeded(u).fetchArrayBuffer()) {
+  const decode = async (u) => decodePng(new Uint8Array(await fetchBytes(u)));
+  const [{ width, height, data }, mask] = await Promise.all([decode(url), maskUrl ? decode(maskUrl) : null]);
+  if (mask) clearWhereMaskClear(data, mask.data);
   return { internalFormat: Cesium.PixelFormat.RGBA, width, height, bufferView: bleedEdges(data, width, height) };
 }
 
@@ -141,7 +172,7 @@ export function createEsriLulcLayer({
     provider.requestImage = requestImage;
     return provider;
   },
-  loadImage = (provider, url) => loadLulcTile(url),
+  loadImage = (provider, url, maskUrl) => loadLulcTile(url, maskUrl),
   imageryLayerFor = (provider, options) => new Cesium.ImageryLayer(provider, options),
   stack = setStackedImagery,
   readTilePixel = createTilePixelReader(),
@@ -175,7 +206,7 @@ export function createEsriLulcLayer({
     _tileFailures = 0;
     if (_lastError === "map tiles failing") _lastError = null;
     const generation = _generation;
-    const provider = providerFor((x, y, level) => loadImage(provider, lulcTileUrl(level, x, y, year)));
+    const provider = providerFor((x, y, level) => loadImage(provider, lulcTileUrl(level, x, y, year), lulcMaskUrl(level, x, y, year)));
     provider.errorEvent.addEventListener((tileError) => {
       if (generation !== _generation) return;
       _tileFailures += 1;
@@ -246,7 +277,7 @@ export function createEsriLulcLayer({
     getRowControls() {
       const legend = CLASSES.map((c) => ({ label: c.label, color: `rgb(${c.rgb.join(",")})`, count: null }));
       legend.push({
-        label: `One map a year on the time bar, ${FIRST_YEAR}–${LAST_YEAR}, from Sentinel-2 at 10 m; none south of 80° S. Zoomed out, each pixel shows the most common class under it (near-shore sea counts as water); close in, one 10 m cell. ${ROSS_NOTE} · Impact Observatory, Microsoft, Esri; data CC BY 4.0`,
+        label: `One map a year, ${FIRST_YEAR}–${LAST_YEAR}; none south of 80° S. Zoomed out, each pixel shows the most common class under it. ${ROSS_NOTE} · Impact Observatory, Microsoft, Esri; data CC BY 4.0`,
         color: "transparent",
         count: null,
       });

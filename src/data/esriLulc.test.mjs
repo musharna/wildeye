@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import * as Cesium from 'cesium';
 import {
   CLASSES, FIRST_YEAR, LAST_YEAR, MAJORITY_BELOW_LEVEL, MAX_LEVEL, NONE_TEXT, SERVICE, TILE_FAILURE_LIMIT,
-  LULC_LAYER_OPTIONS, bleedEdges, createEsriLulcLayer, decodeLulcPixel, loadLulcTile, lulcTileUrl, tileBox, yearFor,
+  LULC_LAYER_OPTIONS, bleedEdges, clearWhereMaskClear, createEsriLulcLayer, decodeLulcPixel, loadLulcTile, lulcMaskUrl, lulcTileUrl, tileBox,
+  yearFor,
 } from './esriLulc.js';
 import { tilePixel } from './gibsReadout.js';
 import { LAYER_GROUPS } from './layerGroups.js';
@@ -14,7 +15,7 @@ import { LAYER_STATE_REGISTRY, REGISTERED_LAYER_IDS } from './layerState.js';
 const HALF = Math.PI * 6378137;
 
 function harness({ pixel = [53, 130, 33, 255], fail = null } = {}) {
-  const providers = [], loads = [], reads = [], list = [];
+  const providers = [], loads = [], masks = [], reads = [], list = [];
   const viewer = { imageryLayers: { add: (l) => list.push(l), remove: (l) => { list.splice(list.indexOf(l), 1); return true; } } };
   const layer = createEsriLulcLayer({
     providerFor: (requestImage) => {
@@ -23,7 +24,7 @@ function harness({ pixel = [53, 130, 33, 255], fail = null } = {}) {
       providers.push(p);
       return p;
     },
-    loadImage: (provider, url) => { loads.push(url); return url; },
+    loadImage: (provider, url, maskUrl) => { loads.push(url); masks.push(maskUrl); return url; },
     imageryLayerFor: (provider, options) => ({ provider, options, show: true }),
     stack: () => {},
     readTilePixel: async (url, px, py) => {
@@ -33,7 +34,7 @@ function harness({ pixel = [53, 130, 33, 255], fail = null } = {}) {
     },
   });
   layer.init(viewer);
-  return { layer, providers, loads, reads, list };
+  return { layer, providers, loads, masks, reads, list };
 }
 
 test('the year drawn: newest when live or later, the scrubbed year inside 2017–2025, none before 2017', () => {
@@ -84,6 +85,19 @@ test('tile URL: majority class below level 13, the nearest 10 m cell from 13 in 
   for (const z of [13, MAX_LEVEL]) assert.equal(interp(z), null, `level ${z}: the service default, nearest`);
 });
 
+// critic 2026-12-08: majority skips cells with no data, so over open sea an island or reef drew a whole pixel of Water.
+test('mask URL: below level 13 the same box, year and size, nearest; none from 13 in, where the tile is nearest already', () => {
+  for (const z of [0, 4, 12]) {
+    const tile = new URL(lulcTileUrl(z, 1, 1, 2021)), mask = new URL(lulcMaskUrl(z, 1, 1, 2021));
+    assert.equal(tile.searchParams.get('interpolation'), 'RSP_Majority', 'positive control: the tile is majority');
+    assert.equal(mask.searchParams.get('interpolation'), null, `level ${z}: the mask is nearest`);
+    tile.searchParams.delete('interpolation');
+    assert.deepEqual([...mask.searchParams].sort(), [...tile.searchParams].sort(), `level ${z}: otherwise the same request`);
+    assert.equal(mask.origin + mask.pathname, tile.origin + tile.pathname);
+  }
+  for (const z of [13, MAX_LEVEL]) assert.equal(lulcMaskUrl(z, 1, 1, 2021), null);
+});
+
 // Cesium's Resource turns every %7B/%7D back into a brace (its URL-template placeholders), and the service answers a raw
 // brace with a 400 that has no CORS header, so the browser drew no tile at all (qa-esri-lulc, 2026-10-26).
 test('tile URL reaches the service as written: through Cesium Resource every parameter survives and no raw brace is sent', () => {
@@ -106,13 +120,14 @@ test('pixels: each legend colour is its class, transparent is none, any other co
 });
 
 test('time bar: live draws 2025; a scrubbed year rebuilds the drape for that year, the same year does not; extent 2017–2025', async () => {
-  const { layer, providers, loads } = harness();
+  const { layer, providers, loads, masks } = harness();
   assert.deepEqual(layer.getObservedExtent(), { startMs: Date.UTC(2017, 0, 1), endMs: Date.UTC(2025, 11, 31, 23) });
   layer.enable();
   assert.equal(await layer.update(), true);
   assert.equal(providers.length, 1);
   providers[0].requestImage(5, 9, 4);
   assert.equal(loads.at(-1), lulcTileUrl(4, 5, 9, 2025));
+  assert.equal(masks.at(-1), lulcMaskUrl(4, 5, 9, 2025), 'each tile is loaded with its mask');
   assert.equal(layer.getStats().time, '2025');
 
   await layer.setObservedTime('2019-06-01T00:00:00Z');
@@ -216,11 +231,15 @@ test('legend: a swatch per class in the service colours, then the note with the 
   assert.deepEqual(legend[1], { label: 'Trees', color: 'rgb(53,130,33)', count: null });
   const note = legend.at(-1).label;
   assert.match(note, /2017–2025/);
-  assert.match(note, /Zoomed out, each pixel shows the most common class under it \(near-shore sea counts as water\); close in, one 10 m cell\./);
+  assert.match(note, /Zoomed out, each pixel shows the most common class under it\./);
   // critic 2026-12-08: "one long run-on sentence" (~70 words, the parts joined by semicolons); now short sentences, then the credit
   const parts = note.split(/(?<=\.) | · /);
   assert.ok(parts.length >= 4, `sentences and the credit: ${JSON.stringify(parts)}`);
   for (const p of parts) assert.ok(p.split(/\s+/).length <= 22, `a sentence a reader takes in at once: ${p}`);
+  // critic 2026-12-08: at 67 words it ran 10 lines and pushed the next row past the Layers panel's edge; with the ocean masked
+  // there is no near-shore rim to explain, and the 10 m is in the layer's name
+  assert.ok(note.split(/\s+/).length <= 48, `the caption in at most 48 words: ${note.split(/\s+/).length}`);
+  assert.doesNotMatch(note, /near-shore/);
   assert.match(note, /Impact Observatory, Microsoft, Esri; data CC BY 4\.0/);
 });
 
@@ -282,11 +301,36 @@ test('bleedEdges gives each transparent pixel beside a class that class colour, 
 test('loadLulcTile decodes the service PNG to raw RGBA for Cesium and bleeds it (real tile, 80° S edge)', async () => {
   // fixtures/esri-lulc-z2-1-3.png: lulcTileUrl(2, 1, 3, 2025) fetched 2026-12-06; column 128 runs water, snow to 80.03° S, then clear
   const bytes = readFileSync(new URL('./fixtures/esri-lulc-z2-1-3.png', import.meta.url));
-  const tile = await loadLulcTile('u', async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  const tile = await loadLulcTile('u', null, async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
   assert.equal(tile.internalFormat, Cesium.PixelFormat.RGBA);
   assert.deepEqual([tile.width, tile.height, tile.bufferView.length], [256, 256, 256 * 256 * 4]);
   const at = (x, y) => [...tile.bufferView.slice((y * 256 + x) * 4, (y * 256 + x) * 4 + 4)];
   assert.deepEqual(at(128, 140), [242, 250, 255, 255], 'the last snow row');
   assert.deepEqual(at(128, 141), [242, 250, 255, 0], 'the first clear row carries the snow colour');
   assert.deepEqual(at(128, 200), [0, 0, 0, 0], 'positive control: deep in the clear area, untouched');
+});
+
+test('clearWhereMaskClear clears each pixel whose mask pixel is clear and keeps the rest; a mask of another size throws', () => {
+  const WATER = [26, 91, 171, 255], TREES = [53, 130, 33, 255], CLEAR = [0, 0, 0, 0];
+  const data = Uint8Array.from([...WATER, ...TREES]);
+  clearWhereMaskClear(data, Uint8Array.from([...CLEAR, ...WATER]));
+  assert.deepEqual([...data], [...CLEAR, ...TREES], 'the masked pixel is cleared; the other keeps its own class, not the mask colour');
+  assert.throws(() => clearWhereMaskClear(data, new Uint8Array(4)), /land cover: mask is 4 bytes, tile 8/);
+});
+
+test('loadLulcTile cuts a majority tile to its nearest mask (real tiles over the Maldives and Madagascar)', async () => {
+  // fixtures/esri-lulc-z3-5-4-{maj,near}.png: lulcTileUrl and lulcMaskUrl (3, 5, 4, 2025), fetched 2026-12-08. Majority drew 2509
+  // pixels and nearest 1670; the 839 majority drew alone are 813 Water (Maldives, Chagos, Seychelles, reefs) and 26 coast land.
+  const read = (name) => { const b = readFileSync(new URL(`./fixtures/esri-lulc-z3-5-4-${name}.png`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+  const fetchBytes = async (u) => read(u);
+  const drawn = (t) => { let n = 0; for (let i = 3; i < t.bufferView.length; i += 4) if (t.bufferView[i]) n += 1; return n; };
+  const at = (t, x, y) => [...t.bufferView.slice((y * 256 + x) * 4, (y * 256 + x) * 4 + 4)];
+  const alone = await loadLulcTile('maj', null, fetchBytes), masked = await loadLulcTile('maj', 'near', fetchBytes);
+  const near = await loadLulcTile('near', null, fetchBytes);
+  assert.deepEqual([drawn(alone), drawn(near)], [2509, 1670], 'positive control: majority alone draws more than nearest');
+  assert.deepEqual(at(alone, 159, 0), [26, 91, 171, 255], 'positive control: majority alone draws Water by the Maldives');
+  assert.equal(drawn(masked), 1670, "masked: nearest's footprint");
+  assert.equal(at(masked, 159, 0)[3], 0, 'masked: no Water where nearest has no data');
+  assert.deepEqual(at(near, 10, 90), [53, 130, 33, 255], 'nearest reads one Trees cell here');
+  assert.deepEqual(at(masked, 10, 90), [239, 207, 168, 255], 'masked: the pixel keeps its majority class, Rangeland');
 });
