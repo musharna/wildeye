@@ -31,9 +31,9 @@ export const FRP_CLASSES = Object.freeze([
   },
   { key: "intense", label: "250+ MW", color: "#7f1d1d", test: () => true },
 ]);
+// no label: the row's faded entry words it per time scope (getRowControls)
 export const NO_DATA = Object.freeze({
   key: "none",
-  label: "no detections in scope",
   color: "#6b7280",
 });
 
@@ -66,6 +66,13 @@ const isoOf = (ms) =>
  * within LIVE_HOURS of the file's newest bin end (the newest bin is still filling, so the
  * label names the latest detection rather than the bin end). Returns { bins, label }.
  */
+/** Start (ms) of the 6-hour bin containing `iso`; null without geometry or a parseable time. One home for the bin math. */
+export function binStartMs(iso, geom) {
+  const t = Date.parse(iso ?? "");
+  if (!geom || !Number.isFinite(t)) return null;
+  return geom.bin0Ms + Math.floor((t - geom.bin0Ms) / geom.binMs) * geom.binMs;
+}
+
 export function binsAt(bins, iso, geom) {
   if (!geom) return { bins: [], label: "no bin geometry" };
   const list = bins || [];
@@ -76,11 +83,10 @@ export function binsAt(bins, iso, geom) {
       label: `6-h bins since ${isoOf(cutoff)} (latest detection ${geom.latestMs === null ? "?" : isoOf(geom.latestMs)})`,
     };
   }
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return { bins: [], label: "invalid time" };
-  const k = Math.floor((t - geom.bin0Ms) / geom.binMs);
+  const start = binStartMs(iso, geom);
+  if (start === null) return { bins: [], label: "invalid time" };
+  const k = (start - geom.bin0Ms) / geom.binMs;
   const hit = list.filter((b) => b[0] === k);
-  const start = geom.bin0Ms + k * geom.binMs;
   return {
     bins: hit,
     label: hit.length
@@ -289,11 +295,8 @@ export function createFiresLayer() {
       // the caption says what a dot is (a cell with detections in the file's window) and which hours color it; the faded
       // entry says what a faded dot lacks, its count after a closing parenthesis so it does not read as part of "24 h" (critic 4)
       const days = Number(_source.days) || "?";
-      const t = _observed === null ? NaN : Date.parse(_observed);
-      const binStart =
-        _geom && Number.isFinite(t)
-          ? new Date(_geom.bin0Ms + Math.floor((t - _geom.bin0Ms) / _geom.binMs) * _geom.binMs).toISOString()
-          : null;
+      const startMs = _observed === null ? null : binStartMs(_observed, _geom);
+      const binStart = startMs === null ? null : new Date(startMs).toISOString();
       legend.push({
         label:
           _observed === null
