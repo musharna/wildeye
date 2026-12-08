@@ -68,6 +68,11 @@ test('layer: contract, observed-time recolour, faded cells, legend counts, recor
     assert.equal(l.getStats().cells, 2);
     assert.ok(ds.entities.getById('fires:1').point.color.getValue().alpha < 0.2, 'no-data cell faded');
     assert.ok(ds.entities.getById('fires:0').point.color.getValue().alpha > 0.8);
+    // critic 2026-12-08: a faded cell's black ring was darker than its fill, so crowded faded cells drew hollow rings; a faded
+    // cell is now a tint with no outline, while a burning cell keeps its ring (positive control)
+    const ring = (i) => [ds.entities.getById(`fires:${i}`).point.outlineWidth.getValue(), ds.entities.getById(`fires:${i}`).point.outlineColor.getValue().alpha];
+    assert.deepEqual(ring(1), [0, 0], 'faded cell: no outline');
+    assert.deepEqual(ring(0), [1, 0.6], 'burning cell: its 1 px ring');
     let pings = 0; l.setRowControlsListener(() => pings++);
     assert.equal(l.setObservedTime('2026-09-09T20:00:00Z'), true);
     assert.equal(pings, 1);
