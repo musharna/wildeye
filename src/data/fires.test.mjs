@@ -43,8 +43,8 @@ test('describeCell states scope totals, window totals, the thermal-anomaly cavea
   assert.match(one, /0\.5° square.*1 detection, <b>0\.9<\/b> MW/s);
 });
 
-test('layer: contract, observed-time recolour, faded cells, legend counts, records', async () => {
-  // mutants seen failing: classCounts keyed on `n` instead of `cls` (legend counts collapse); getAnalystRecords without the n>0 filter returns the faded cell
+test('layer: contract, observed-time recolour, only burning cells drawn, legend counts, records', async () => {
+  // mutants seen failing: classCounts keyed on `n` instead of `cls` (legend counts collapse)
   const gj = { type: 'FeatureCollection', generated_at: '2026-09-12T21:05:26Z', ...header, features: [
     { type: 'Feature', geometry: { type: 'Point', coordinates: [29.25, -1.25] }, properties: { n: 235, frp: 4464.3, frp_max_bin: 2859.1, bins } },
     { type: 'Feature', geometry: { type: 'Point', coordinates: [-73.75, 9.25] }, properties: { n: 3, frp: 23.2, frp_max_bin: 23.2, bins: [[15, 3, 23.2]] } },
@@ -61,39 +61,31 @@ test('layer: contract, observed-time recolour, faded cells, legend counts, recor
     assert.equal(await l.update(), true);
     assert.equal(l.getStats().error, null);
     assert.equal(l.getStats().latest, '2026-09-12T20:50:00Z');
-    assert.equal(ds.entities.values.length, 2);
-    assert.deepEqual(l.getStats().classes, { intense: 1, none: 1 }, 'live: cell 1 sums 574 MW; cell 2 (k=15, 09-09) is outside 24 h');
+    assert.deepEqual(l.getStats().classes, { intense: 1 }, 'live: cell 1 sums 574 MW; cell 2 (k=15, 09-09) is outside 24 h');
     // the row header shows getStats().count: cells with detections in scope, not every cell in the 7-day file (critic 4: "3.9K" over a legend of zeros)
     assert.equal(l.getStats().count, 1, 'live: only cell 1 burned in the last 24 h');
     assert.equal(l.getStats().cells, 2);
-    // faded below 0.5 alpha, the line qa-time-redraws and qa-fires-faded-tint draw between faded and burning
-    assert.ok(ds.entities.getById('fires:1').point.color.getValue().alpha < 0.5, 'no-data cell faded');
-    assert.ok(ds.entities.getById('fires:0').point.color.getValue().alpha > 0.8);
-    // critic 2026-12-08: a faded cell's black ring was darker than its fill, so crowded faded cells drew hollow rings; a faded
-    // cell is now a tint with no outline, while a burning cell keeps its ring (positive control)
-    const ring = (i) => [ds.entities.getById(`fires:${i}`).point.outlineWidth.getValue(), ds.entities.getById(`fires:${i}`).point.outlineColor.getValue().alpha];
-    assert.deepEqual(ring(1), [0, 0.4], 'faded cell: no outline width');
-    assert.deepEqual(ring(0), [1, 0.6], 'burning cell: its 1 px ring');
-    // critic 2026-12-08 (2): Cesium mixes the outline color into a point's anti-aliased edge even at width 0, so a faded cell's outline
-    // color is its fill, not TRANSPARENT (black at alpha 0, which drew a dark rim), and it is 5 px at 0.4 alpha, not 4 px at 0.15
-    const faded = ds.entities.getById('fires:1').point;
-    assert.ok(faded.outlineColor.getValue().equals(faded.color.getValue()), 'faded cell: its edge blends to its own fill');
-    assert.deepEqual([faded.pixelSize.getValue(), faded.color.getValue().alpha], [5, 0.4]);
+    // critics 2026-12-08: a cell not burning in scope was drawn as a faded gray dot, which read as hollow rings, as nothing,
+    // then as a halftone grid over the Sahara; it is not drawn at all. Positive control: the burning cell is, with its ring.
+    const ids = () => ds.entities.values.map((e) => e.id);
+    assert.deepEqual(ids(), ['fires:0'], 'live: cell 2 has no fire in the last 24 h, so no dot');
+    const burning = ds.entities.getById('fires:0').point;
+    assert.deepEqual([burning.color.getValue().alpha, burning.outlineWidth.getValue(), burning.outlineColor.getValue().alpha], [0.9, 1, 0.6]);
     let pings = 0; l.setRowControlsListener(() => pings++);
     assert.equal(l.setObservedTime('2026-09-09T20:00:00Z'), true);
     assert.equal(pings, 1);
-    assert.deepEqual(l.getStats().classes, { moderate: 1, none: 1 }, 'observed 09-09 18–24 (k=15): only cell 2, 23.2 MW');
+    assert.deepEqual(l.getStats().classes, { moderate: 1 }, 'observed 09-09 18–24 (k=15): only cell 2, 23.2 MW');
     assert.equal(l.getStats().count, 1, 'observed k=15: only cell 2');
+    assert.deepEqual(ids(), ['fires:1'], 'the step redraws: cell 1 gone, cell 2 drawn');
     assert.equal(l.setObservedTime('2026-09-08T03:00:00Z'), true);
-    assert.equal(l.getStats().count, 0, 'k=8: no cell burned, so the header must not count the faded cells');
-    assert.deepEqual(l.getStats().classes, { none: 2 }, 'positive control: both cells are still drawn, faded');
-    assert.equal(ds.entities.values.length, 2);
+    assert.deepEqual([l.getStats().count, ds.entities.values.length], [0, 0], 'k=8: no cell burned, so no dots and a header of 0');
+    assert.equal(l.getStats().cells, 2, 'positive control: both cells are still loaded');
     assert.equal(l.setObservedTime('2026-09-09T20:00:00Z'), true);
     const legend = l.getRowControls().legend;
     assert.equal(legend.find((i) => i.label === '10 – 50 MW').count, 1);
-    // the faded entry says what a faded dot is, not "no detections in scope" (critic 4); colored by NO_DATA
-    assert.deepEqual(legend.filter((i) => i.color === NO_DATA.color).map((i) => [i.label, i.count]), [['faded (none in this 6 h)', 1]]);
-    assert.equal(legend.at(-1).label, 'dot = 0.5° cell with detections in the 7 days of data; color = total fire radiative power in the 6 h from 2026-09-09 18:00 UTC; thermal anomalies, not fire perimeters');
+    // no gray row: no gray dot is drawn; the four FRP classes and the caption
+    assert.deepEqual(legend.map((i) => i.color === NO_DATA.color), [false, false, false, false, false]);
+    assert.equal(legend.at(-1).label, 'dot = 0.5° cell with fire detections in the 6 h from 2026-09-09 18:00 UTC; color = their total fire radiative power; thermal anomalies, not fire perimeters');
     // 23:00 is late in the 18:00–24:00 bin: the caption names the bin's start, not the nearest bin edge
     assert.equal(l.setObservedTime('2026-09-09T23:00:00Z'), true);
     assert.match(l.getRowControls().legend.at(-1).label, /in the 6 h from 2026-09-09 18:00 UTC;/);
@@ -107,8 +99,8 @@ test('layer: contract, observed-time recolour, faded cells, legend counts, recor
     assert.equal(l.setObservedTime(null), true);
     assert.equal(l.getAnalystRecords()[0].detections, 32);
     // the latest detection reads like the time bar's label, not a raw ISO string (critic 4: "2026-12-06T23:58:00Z")
-    assert.equal(l.getRowControls().legend.at(-1).label, 'dot = 0.5° cell with detections in the 7 days of data; color = total fire radiative power over the last 24 h (latest detection 2026-09-12 20:50 UTC); thermal anomalies, not fire perimeters');
-    assert.equal(l.getRowControls().legend.find((i) => i.color === NO_DATA.color).label, 'faded (none in the last 24 h)');
+    assert.equal(l.getRowControls().legend.at(-1).label, 'dot = 0.5° cell with fire detections over the last 24 h (latest detection 2026-09-12 20:50 UTC); color = their total fire radiative power; thermal anomalies, not fire perimeters');
+    assert.equal(l.getRowControls().legend.length, 5, 'live: four classes and the caption, no gray row');
     // malformed header → error, not a silent empty layer
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ type: 'FeatureCollection', features: [] }) });
     assert.equal(await l.update(), false);
@@ -124,13 +116,9 @@ test('layer: contract, observed-time recolour, faded cells, legend counts, recor
     // positive control: the layer still loads and rebuilds after it
     globalThis.fetch = async () => ({ ok: true, json: async () => gj });
     assert.equal(await l.update(), true);
-    assert.equal(ds.entities.values.length, 2);
-    // the window is the file's own, not a fixed 7 days
-    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ...gj, days: 3 }) });
-    assert.equal(await l.update(), true);
-    assert.match(l.getRowControls().legend.at(-1).label, /^dot = 0\.5° cell with detections in the 3 days of data;/);
+    assert.deepEqual(ids(), ['fires:0']);
     l.destroy({ dataSources: { remove() {} } });
-    assert.deepEqual([l.getStats().count, l.getStats().cells], [0, 0], 'no faded cells to subtract: a destroyed layer counts 0, not -1');
+    assert.deepEqual([l.getStats().count, l.getStats().cells], [0, 0], 'a destroyed layer counts 0');
   } finally { globalThis.fetch = saved; }
 });
 
@@ -148,10 +136,10 @@ test('live file: layer loads public/data/fires.geojson with > 0 features and no 
     assert.equal(await l.update(), true);
     const s = l.getStats();
     assert.equal(s.error, null);
-    assert.ok(s.cells > 0 && ds.entities.values.length === s.cells);
+    assert.ok(s.cells > 0 && s.count > 0 && s.count <= s.cells && ds.entities.values.length === s.count);
     l.enable();
     assert.ok(l.getAnalystRecords().length > 0, 'some cell burned in the last 24 h');
-    assert.equal(s.count, s.cells - (s.classes.none ?? 0), 'header count = cells burning in the last 24 h');
+    assert.equal(s.classes.none, undefined, 'every drawn cell has an FRP class');
     console.log(`  live fires.geojson: ${s.cells} cells, ${s.count} burning live, classes ${JSON.stringify(s.classes)}, latest ${s.latest}`);
   } finally { globalThis.fetch = saved; }
 });
