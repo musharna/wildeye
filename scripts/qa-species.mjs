@@ -2039,7 +2039,8 @@ if (CHECKS.has('here')) {
   // R-7u: after a real search the card foot names 1-5 top datasets, each a DOI or gbif.org dataset link, above the gbif.org link; the area
   // search asked for the dataset facet with its own limit, and the 7 life-group searches for 3 species each in the same circle.
   const hereUrl = hereSearch ? new URL(hereSearch) : null;
-  const groupUrls = requests.slice(hereRequestsFrom).map((href) => { try { return new URL(href); } catch { return null; } }).filter((u) => u && isGroupSearch(u));
+  // distinct URLs: a group search GBIF answers 429 is sent again (src/bio/gbif.js, a browser retries after RATE_LIMIT_DEFAULT_WAIT_MS)
+  const groupUrls = [...new Set(requests.slice(hereRequestsFrom))].map((href) => { try { return new URL(href); } catch { return null; } }).filter((u) => u && isGroupSearch(u));
   const facetsOk = Boolean(hereUrl) && hereUrl.searchParams.getAll('facet').join() === 'datasetKey' && hereUrl.searchParams.get('datasetKey.facetLimit') === '5' && !hereUrl.searchParams.has('facetLimit')
     && groupUrls.length === 7 && groupUrls.every((u) => u.searchParams.get('facetLimit') === '3' && u.searchParams.get('geometry') === hereUrl.searchParams.get('geometry'));
   const orderOk = result.footOrder.indexOf('dataset-list') === 0 && result.footOrder.at(-1) === 'a';
