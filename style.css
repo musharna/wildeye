@@ -235,6 +235,23 @@ html, body {
   margin: 0 0 10px;
 }
 
+/* Links in the site's ink, not the browser's default blue (critic 2026-12-07); the underline, not a hue, marks them,
+   and a visited link keeps the same color. */
+#about-dialog a,
+#about-dialog a:visited {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+#about-dialog a:hover,
+#about-dialog a:focus-visible {
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
 #about-dialog .about-close {
   padding: 3px 12px;
   border: 1px solid var(--glass-border-hover);
@@ -528,8 +545,16 @@ body.ui-clean-view #data-panel {
   left: 50%;
   z-index: 100;
   display: flex;
-  gap: 14px; /* room for the caption chips; 8px where captions hide, below */
+  /* room for the caption chips ("Clear layers" is the widest, 66 px, so 54 px between centres); 8px where captions hide, below */
+  gap: 18px;
   transform: translateX(-50%);
+}
+
+/* From 721 px up the title's tagline row (to 312 px) is level with the captions: centred at 768 px, "Clear layers" ran 11 px
+   into it. The group moves right just enough: 312 + 8 gap + the caption's 15 px overhang + half the 144 px group = 407 px.
+   scripts/qa-top-actions.mjs checks the captions clear the title at 740, 768 and 1024 px. */
+@media (min-width: 721px) {
+  #top-center-actions { left: max(50%, 407px); }
 }
 
 #top-center-actions button {
@@ -539,10 +564,13 @@ body.ui-clean-view #data-panel {
   width: 36px;
   height: 36px;
   padding: 0;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
+  /* Slate like the title and the panel headers, with a light ring: white paper circles vanished over ice and snow (critic
+     2026-12-07), and the ring keeps the edge over dark ocean. scripts/qa-top-actions.mjs measures both against white and black. */
+  background: var(--band);
+  border: 1px solid rgba(255, 255, 255, 0.75);
   border-radius: 50%;
-  color: var(--text-secondary);
+  box-shadow: 0 1px 3px rgba(20, 34, 45, 0.35);
+  color: var(--band-text);
   cursor: pointer;
   transition: all var(--transition-fast);
   outline: none;
@@ -550,8 +578,8 @@ body.ui-clean-view #data-panel {
 
 #top-center-actions button:hover,
 #top-center-actions button:focus-visible {
-  border-color: var(--glass-border-hover);
-  background: rgba(29, 58, 79, 0.06);
+  border-color: var(--band-accent);
+  background: var(--accent);
   transform: scale(1.1);
 }
 
@@ -574,9 +602,9 @@ body.ui-clean-view #data-panel {
 }
 
 /* A word under each circle, since a hover title never reaches a finger and the icons alone did not say what they do (critic
-   2026-12-05). It hangs below the button without taking layout room. Hidden at 720 px and below, where the panel stack is pinned at
-   70 px, just under the buttons (review #202: from 480 to 720 px it painted over the captions), and on a short landscape viewport, whose
-   columns start under the measured button boxes. */
+   2026-12-05). It hangs below the button without taking layout room. Shown on a phone too (critic 2026-12-07: three bare icons there),
+   where the panel stack starts below the captions (the max-width: 720px rules); hidden only on a short landscape viewport, whose columns
+   start under the measured button boxes (src/bio/shortViewport.js) and have no height to spare. */
 #top-center-actions button { position: relative; }
 /* Each word sits on a paper chip and the buttons spread to fit them: bare grey text was unreadable over dark imagery, and
    "Share" ran into "Reset view" (critic 2026-12-05). */
@@ -587,14 +615,22 @@ body.ui-clean-view #data-panel {
   transform: translateX(-50%);
   white-space: nowrap;
   font: 10px/1.2 var(--font-sans);
-  color: var(--text-primary);
-  background: var(--paper);
+  color: var(--band-text);
+  background: var(--band);
   border-radius: 6px;
   padding: 1px 5px;
-  box-shadow: 0 1px 2px rgba(29, 58, 79, 0.18);
+  box-shadow: 0 1px 2px rgba(20, 34, 45, 0.3);
   pointer-events: none;
 }
-@media (max-width: 720px), (max-height: 600px) and (orientation: landscape) {
+/* On a narrow upright screen the buttons sit level with the wordmark (its 30 px box from 20 px, so a 36 px circle from 17 px), not 12 px
+   below it: their captions then end at 70 px, and the panel stack starts only 6 px lower than it did without captions (a folded Species
+   panel must still end in the top fifth, scripts/qa-species-phone.mjs). */
+@media (max-width: 720px) and (min-height: 601px), (max-width: 720px) and (orientation: portrait) {
+  #top-center-actions { top: 17px; }
+}
+
+/* Below 360 px the spread group would reach the About button, so the narrowest phones keep bare icons. */
+@media (max-height: 600px) and (orientation: landscape), (max-width: 359px) {
   #top-center-actions .action-label { display: none; }
   #top-center-actions { gap: 8px; }
 }
@@ -1504,7 +1540,7 @@ body.recording-mode #data-panel {
   }
 
   #left-panel-stack {
-    top: 70px;
+    top: 76px; /* below the top buttons' captions (17 + 36 + 3 + 14 = 70 px), shown on phones since critic 2026-12-07; 70 px before */
     right: 16px;
     left: 16px;
     width: auto;
@@ -1596,12 +1632,11 @@ body.recording-mode #cesium-credits {
 }
 /* ── Compact accordion command dock ──────────── */
 #command-dock {
-  --dock-side-compact: clamp(9.5rem, 12vw, 10.5rem);
+  --dock-side-compact: 6.75rem; /* a tab as wide as its label, not a 150 px card (critic 2026-12-07) */
   display: flex;
   align-items: center;
   width: fit-content;
   max-width: calc(100vw - 4vw);
-  min-height: 3.75rem;
   border-radius: 0.4rem;
   transform: translateX(-50%);
   transition:
@@ -1626,8 +1661,7 @@ body.recording-mode #cesium-credits {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 3.75rem;
-  padding: 0.45rem 0.75rem;
+  padding: 0.4rem 0.75rem;
 }
 
 #command-dock .panel-header,
@@ -1685,9 +1719,9 @@ body.recording-mode #cesium-credits {
   display: inline-flex;
   align-items: center;
   gap: 0.42rem;
-  color: var(--text-secondary);
+  color: var(--band-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 #command-dock .dock-label-icon {
@@ -1695,7 +1729,7 @@ body.recording-mode #cesium-credits {
   flex: 0 0 1rem;
   width: 1rem;
   height: 1rem;
-  background: rgba(29, 58, 79, 0.3);
+  background: var(--band-text);
   mask-position: center;
   mask-repeat: no-repeat;
   mask-size: contain;
@@ -1711,11 +1745,11 @@ body.recording-mode #cesium-credits {
 }
 
 #command-dock :is(#control-panel):hover .dock-label-icon, #command-dock :is(#control-panel).dock-pinned .dock-label-icon {
-  background: var(--accent);
+  background: var(--band-text);
 }
 
 #command-dock :is(#control-panel):hover .panel-title{
-  color: var(--accent);
+  color: var(--band-text);
 }
 
 #command-dock #control-panel .dock-tray-toggle {
@@ -1737,7 +1771,6 @@ body.recording-mode #cesium-credits {
 
 #command-dock #control-panel .panel-title {
   position: relative;
-  padding-bottom: 0.4rem;
 }
 
 #command-dock #control-panel .panel-title::after {
@@ -1785,7 +1818,7 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 
 @media (max-width: 900px) {
   body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
-    bottom: calc(2vh + 5rem);
+    bottom: calc(2vh + 2.75rem); /* 13 px over the 31 px dock tab; 5rem when the tab was a 62 px card (critic 2026-12-07) */
     left: 0.75rem;
     max-width: calc(100vw - 1.5rem);
   }
@@ -1938,10 +1971,10 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
      keeps the position every other state gives it.
 
      The tray hangs off the dock, so its clearance is
-       dock bottom + dock height 62px + offset − (credit bottom + 28px).
+       dock bottom + dock height 31px + offset − (credit bottom + 28px).
      Across 721–900px the dock is anchored at 2vh and the credit at
-     calc(2vh + 5rem), so those terms cancel and 3rem + the tray's own 10px
-     margin leaves a flat 12px. That cancellation is NOT universal: at 720px
+     calc(2vh + 2.75rem), so those terms cancel and 2.75rem + the tray's own 10px
+     margin leaves a flat 13px. That cancellation is NOT universal: at 720px
      and below the dock re-anchors to a flat 8px while the credit keeps its
      2vh base, which is what the max-width:720px override further down
      repairs. Nothing here may be reasoned about "at every viewport height"
@@ -1952,7 +1985,7 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
      over a viewport grid and fails if the tray re-enters the credit
      band. */
   #command-dock #control-panel .dock-popover-content {
-    bottom: calc(100% + 3rem);
+    bottom: calc(100% + 2.75rem);
   }
 }
 
@@ -1960,11 +1993,11 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
    max-width:720px block above), while the credit keeps its 2vh base — so the
    clearance above stops being height-independent and goes negative on tall
    narrow viewports (0 at 1000px high, −4px at 1200px). Carrying the 2vh back
-   into the tray's own offset restores the same flat 12px the wider band gets.
+   into the tray's own offset restores the same flat 13px the wider band gets.
    This block must stay AFTER the max-width:900px rules to win the cascade. */
 @media (max-width: 720px) {
   #command-dock #control-panel .dock-popover-content {
-    bottom: calc(100% + 2vh + 2.5rem);
+    bottom: calc(100% + 2vh + 2.25rem);
   }
 }
 
@@ -2023,16 +2056,14 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
   border-bottom-left-radius: 0;
 }
 
-/* The dock button is the same paper as the left panels. */
+/* The dock button is a slate tab like the Layers and Species headers: a white card around one word read as an empty card
+   and vanished over ice (critic 2026-12-07). */
 #command-dock > #control-panel {
   box-sizing: border-box;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
+  background: var(--band);
+  border: 1px solid rgba(255, 255, 255, 0.6);
   border-radius: var(--panel-radius);
-  box-shadow:
-    0 8px 32px rgba(29, 58, 79, 0.16),
-    0 0 0 1px rgba(29, 58, 79, 0.03) inset,
-    0 1px 0 rgba(29, 58, 79, 0.06) inset;
+  box-shadow: 0 1px 3px rgba(20, 34, 45, 0.3);
   transition:
     border-color 160ms ease,
     background-color 160ms ease,
@@ -2040,14 +2071,12 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 }
 
 #command-dock > :is(#control-panel):hover {
-  background: var(--glass-bg);
-  border-color: var(--glass-border-hover);
-  color: var(--accent);
-
+  background: var(--accent);
+  border-color: var(--band-accent);
 }
 
 #command-dock > :is(#control-panel).dock-pinned {
-  border-color: rgba(29, 58, 79, 0.55);
+  border-color: var(--band-accent);
 }
 
 /* One button, its label centred: the right-aligned label, the square left corners and the hairline under it were the

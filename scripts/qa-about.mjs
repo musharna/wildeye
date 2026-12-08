@@ -3,6 +3,10 @@
  * qa-about.mjs — real-browser check of the first screen's explanation (first-visitor review 2026-12-04: the page said
  * only "wildeye"). At desktop and phone sizes the About button is on screen, clear of the Layers/Species stack and the
  * globe actions, and takes a real click; the card opens centered and fully on screen; a backdrop click closes it.
+ * Critic 2026-12-07: the card's links were the browser's default blue, and it sent the reader to "What lives here" as if that
+ * were a top-level button, though it lives only inside the Species panel. So also: each link is the site's ink (--accent), not a
+ * browser default, underlined and at contrast >= 4.5 on the card; the sentence naming What lives here names the Species panel it
+ * sits in, and the page agrees: a button of that name is inside #species-panel and none is outside it (positive control).
  * Run: node scripts/qa-about.mjs [--url https://musharna.github.io/wildeye/]
  * One JSON line per check; exits 1 when any check fails.
  */
@@ -79,6 +83,35 @@ try {
     const offCentre = Math.abs((card.l + card.r) / 2 - card.vw / 2);
     const fits = card.l >= 0 && card.t >= 0 && card.r <= card.vw && card.b <= card.vh;
     report(`${name}: card opens centered and on screen`, fits && offCentre <= 2, { ...card, offCentre });
+
+    const words = await page.evaluate(() => {
+      const dialog = document.getElementById('about-dialog');
+      const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+      const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+      const contrast = (x, y) => { const [hi, lo] = [lum(x), lum(y)].sort((a, b) => b - a); return (hi + 0.05) / (lo + 0.05); };
+      // the site's ink, resolved by the browser, and the colors a browser gives a link of its own
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--accent)';
+      dialog.appendChild(probe);
+      const accent = getComputedStyle(probe).color;
+      probe.remove();
+      const bg = rgb(getComputedStyle(dialog).backgroundColor);
+      const links = [...dialog.querySelectorAll('a')].map((a) => {
+        const cs = getComputedStyle(a);
+        return { text: a.textContent, color: cs.color, underlined: cs.textDecorationLine.includes('underline'),
+          contrast: +contrast(rgb(cs.color), bg).toFixed(2) };
+      });
+      const sentence = (dialog.textContent.replace(/\s+/g, ' ').split(/(?<=\.)\s/).find((t) => t.includes('What lives here')) || '').trim();
+      const named = (root) => [...root.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'What lives here');
+      const species = document.getElementById('species-panel');
+      const outside = named(document).filter((b) => !species.contains(b));
+      return { accent, links, sentence, inSpecies: named(species).length, outside: outside.length };
+    });
+    const defaults = ['rgb(0, 0, 238)', 'rgb(85, 26, 139)', 'rgb(0, 0, 255)'];
+    const linksOk = words.links.length >= 3 && words.links.every((l) => l.color === words.accent && !defaults.includes(l.color) && l.underlined && l.contrast >= 4.5);
+    report(`${name}: links in the site's ink, underlined, readable`, linksOk, { accent: words.accent, links: words.links });
+    const placed = /Species panel/.test(words.sentence) && words.inSpecies === 1 && words.outside === 0;
+    report(`${name}: What lives here is placed in the Species panel, where it is`, placed, { sentence: words.sentence, inSpecies: words.inSpecies, outside: words.outside });
 
     // a backdrop point: the corner farthest from the card
     const x = card.l > card.vw - card.r ? 4 : card.vw - 4;
