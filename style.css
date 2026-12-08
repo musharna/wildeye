@@ -2384,8 +2384,8 @@ body.recording-mode #bio-card { display: none !important; }
    so a pill with a name is wider there. It grew to fit its row (max-content), which left "Pond Slider" 326 px wide beside the 176 px Layers
    pill, their right edges 150 px apart (critic 5 follow-up, 2026-12-08). Now both collapsed pills take the open panels' 320 px while the
    Species pill names a species: the pills end on one edge, as the open panels do. The name gets the 85 px left of the legend and wraps there
-   to at most 2 lines; only a name past 2 lines ends in an ellipsis. Cut to one line it read "Eastern Gray Sq…" (review of #241), and
-   "Eastern Gray Squirrel" (133 px on one line) and "Spotted Lanternfly" (117) show whole in 2 (qa-species-phone).
+   to at most 3 lines; only a name past 3 lines ends in an ellipsis. Cut to one line it read "Eastern Gray Sq…" (review of #241), and
+   "Eastern Gray Squirrel" (133 px on one line) and "Spotted Lanternfly" (117) show whole in 2, "Common Eastern Bumble Bee" in 3 (qa-species-phone).
    A short landscape window keeps the 176 px column clear of the globe's centre and its pills 38 px tall (fix rounds 3 and 4 below), so
    there the pill keeps its title and has no name. */
 .species-header-name { display: none; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--band-text); font: 600 13px var(--font-sans); }
@@ -2395,7 +2395,7 @@ body.recording-mode #bio-card { display: none !important; }
   #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .species-header-legend { margin-left: 0; flex: 0 0 auto; }
   @media (min-width: 721px) {
     #left-panel-stack:has(> #species-panel.collapsed .species-header-name:not([hidden])) { --left-collapsed-width: 320px; }
-    #species-panel.collapsed .species-header-name:not([hidden]) { flex: 1 1 auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; line-height: 1.2; }
+    #species-panel.collapsed .species-header-name:not([hidden]) { flex: 1 1 auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; white-space: normal; line-height: 1.2; }
     /* the name takes the room the hidden divider held, 8 px gaps (from 12), and the + keeps its 22 px: squeezed by a long name it was cut */
     #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) { gap: 8px; }
     #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .panel-divider { display: none; }

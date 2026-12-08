@@ -160,9 +160,9 @@ try {
     const nameOk = pill.name.shown && /maple/i.test(pill.name.text || '') && pill.name.inPill && pill.name.clearOfButton;
     report(`${w}x${h}: the folded pill names the species and its labels hold 4.5:1 on the band`, nameOk && pill.contrastOk, { ...pill, nameOk });
     // Desktop: the named Species pill and the Layers pill are one set, the same width with their right edges on one line (critic 5 follow-up,
-    // 2026-12-08: "Pond Slider" 326 px beside the 176 px Layers pill). The name is never cut: beside the legend it wraps to at most 2 lines,
-    // and only a name past 2 lines ends in an ellipsis, its whole name in the title (coordinator on #241: one line cut "Eastern Gray Sq…").
-    // Real names from Central Park's list must show whole: "Eastern Gray Squirrel" and "Spotted Lanternfly". Positive control in the same
+    // 2026-12-08: "Pond Slider" 326 px beside the 176 px Layers pill). The name is never cut: beside the legend it wraps to at most 3 lines,
+    // and only a name past 3 lines ends in an ellipsis, its whole name in the title (coordinator on #241: one line cut "Eastern Gray Sq…").
+    // Real names from Central Park's list must show whole: "Eastern Gray Squirrel", "Spotted Lanternfly" and "Common Eastern Bumble Bee" (3 lines; 2 cut it). Positive control in the same
     // check: the mapped name (Red Maple) shows whole, and a made-up name of 8 words is cut, so the cut test can fail.
     if (!phone) {
       await page.evaluate(() => {
@@ -200,14 +200,16 @@ try {
       const real = await show('mapped', null);
       const squirrel = await show('squirrel', 'Eastern Gray Squirrel');
       const lanternfly = await show('lanternfly', 'Spotted Lanternfly');
+      const bumblebee = await show('bumblebee', 'Common Eastern Bumble Bee');
       const LONG = 'Northern Rough-winged Swallow of the Eastern Seaboard';
       const long = await show('long', LONG);
       // the + keeps its width beside any name (a long name squeezed it to a sliver in a first branch run)
       const aligned = (s) => Math.abs(s.layers.right - s.species.right) <= 1 && Math.abs(s.layers.width - s.species.width) <= 1 && s.clearOfLegend && s.legendClearOfButton && Math.abs(s.btnWidth - real.btnWidth) <= 0.5 && real.btnWidth >= 20;
-      const whole = (s, re) => re.test(s.name) && !s.cut && s.lines <= 2 && s.title === s.name;
+      const whole = (s, re) => re.test(s.name) && !s.cut && s.lines <= 3 && s.title === s.name;
       const checks = { realAligned: aligned(real), realWhole: whole(real, /maple/i), squirrelWhole: whole(squirrel, /^Eastern Gray Squirrel$/) && aligned(squirrel),
-        lanternflyWhole: whole(lanternfly, /^Spotted Lanternfly$/) && aligned(lanternfly), longAligned: aligned(long), longCut: long.cut && long.lines <= 2 && long.title === LONG };
-      report(`${w}x${h}: the named Species pill and the Layers pill are one set; a real name shows whole in at most 2 lines, a longer one is cut, its title whole`, Object.values(checks).every(Boolean), { ...checks, real, squirrel, lanternfly, long });
+        lanternflyWhole: whole(lanternfly, /^Spotted Lanternfly$/) && aligned(lanternfly),
+        bumblebeeWhole: whole(bumblebee, /^Common Eastern Bumble Bee$/) && aligned(bumblebee), longAligned: aligned(long), longCut: long.cut && long.lines <= 3 && long.title === LONG };
+      report(`${w}x${h}: the named Species pill and the Layers pill are one set; a real name shows whole in at most 3 lines, a longer one is cut, its title whole`, Object.values(checks).every(Boolean), { ...checks, real, squirrel, lanternfly, bumblebee, long });
     }
     await page.close();
   }
