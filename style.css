@@ -2443,6 +2443,19 @@ body.recording-mode #bio-card { display: none !important; }
   }
   .bio-card-foot .dataset-list-rows:focus-within { -webkit-mask-image: none; mask-image: none; }
 }
+/* Critic 5 (2026-12-08): on an upright phone the 42vh card shared its list height equally between the species and the Top datasets rows, so
+   Central Park at 390x844 showed one whole species row above five dataset lines. There the rows hold one line (a dataset link's 12 px at
+   1.35 inside their 3 px insets, and 1 px to spare: clientHeight rounds 22.2 down to 22, and a one-line link then read as taller than its
+   view, qa-species card-foot-rest at 375x667) and scroll under their "more ↓" cue, and the species list takes the rest. Their fade is the bottom inset's
+   6 px, not 20: 20 px over a 22 px view dimmed the one line it shows, while a second line of a wrapped link shows at most its 3 px inset.
+   The share still holds on desktop and in the short landscape region, which has its own floors. */
+@keyframes bio-card-datasets-fade-line { from { --bio-card-datasets-fade: 6px; } to { --bio-card-datasets-fade: 0px; } }
+@media (max-width: 720px) {
+  .bio-card-foot .dataset-list-rows { max-height: calc(12px * 1.35 + 6px + 1px); animation-name: bio-card-datasets-fade-line; }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .bio-card-foot .dataset-list-rows { max-height: none; animation-name: bio-card-datasets-fade; }
+}
 /* Brief B S-1: the rows' "more below" cue is the SPECIES panel's: the same "more ↓" label and style (.species-more), shown by moreCue.js while
    more rows are below their view and hidden at the end, only its visibility changing. It sits on the heading's line at the right, so it
    covers no row and takes no height from the rows or the species list (at 667x375 the card has 4 px to spare). It replaces the 20 px fade,
