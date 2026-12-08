@@ -337,6 +337,13 @@ async function init() {
       groups: LAYER_GROUPS,
       onRestack: onDrapeRestack,
       observedTime,
+      // the divider's line stops short of these (and of the Compare panel) where it crosses them (critic 2026-12-07)
+      clearOf: () => [
+        ...['title-bar', 'top-center-actions', 'observed-time', 'command-dock', 'cesium-credits'].map((id) => document.getElementById(id)),
+        ...document.querySelectorAll('#left-panel-stack > *'),
+        // the captions hang below the top buttons' box (style.css: top: calc(100% + 3px))
+        ...document.querySelectorAll('#top-center-actions .action-label'),
+      ],
     });
     // Bottom-centre is one stack above the dock and the map credits: time bar, then compare pill | panel.
     // The details card (made below) sits beside it: its CSS bottom is a constant, the stack's is measured, so where
