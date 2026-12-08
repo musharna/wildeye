@@ -157,10 +157,11 @@ function fakeViewer() {
 }
 
 // R13-M1: the body and the foot are the two lists of .bio-card-main, the grid that shares the card's height between them (style.css), with the
-// list's "more ↓" cue between them, drawn over the body's first line (critic 2026-12-08). The groups overview (critic 2026-12-07) is a fixed line between the filter and the grid, so it shows however far the list scrolls.
+// list's "more species ↓" cue between them, drawn over the body's last line, where the list is cut, and named apart from the Top datasets
+// rows' "more ↓" (critic 2026-12-08: two identical cues, the list's on its first heading far from the cut). The groups overview (critic 2026-12-07) is a fixed line between the filter and the grid, so it shows however far the list scrolls.
 test('the card skeleton puts the body and the foot in the shared grid', () => {
   const card = createDetailsCard({ viewer: fakeViewer(), doc: cardDoc(), sanitize: (html) => html });
-  assert.ok(card.element.innerHTML.includes('<div class="bio-card-filter"></div><div class="bio-card-overview"></div><div class="bio-card-main"><div class="bio-card-body"></div><span class="bio-card-body-more" aria-hidden="true">more ↓</span><div class="bio-card-foot"></div></div>'), card.element.innerHTML);
+  assert.ok(card.element.innerHTML.includes('<div class="bio-card-filter"></div><div class="bio-card-overview"></div><div class="bio-card-main"><div class="bio-card-body"></div><span class="bio-card-body-more" aria-hidden="true">more species ↓</span><div class="bio-card-foot"></div></div>'), card.element.innerHTML);
 });
 
 test('detail mode renders only what the sanitizer returns', () => {
