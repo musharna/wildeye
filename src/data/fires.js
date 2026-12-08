@@ -320,9 +320,9 @@ export function createFiresLayer() {
       // the file keeps only cells at or over its FRP floor across the window (pipeline/fires.py --min-frp), so a weaker cell is never a dot;
       // the size of a dot grows with its detections (cellEntity). Both unsaid left a dense band's edge and the dot sizes unexplained (critic 2026-12-08).
       const minFrp = Number(_source.minFrp);
-      const floor = minFrp > 0 ? `, of the cells with ${minFrp}+ MW in the ${Number(_source.days) || "?"} days of data` : "";
+      const floor = minFrp > 0 ? `; only cells with ${minFrp}+ MW over the ${Number(_source.days) || "?"} days of data are shown` : "";
       legend.push({
-        label: `dot = ${deg}° cell with fire detections ${when}${floor}; color = their total fire radiative power, size = how many; thermal anomalies, not fire perimeters`,
+        label: `dot = ${deg}° cell with fire detections ${when}; color = their total fire radiative power; bigger dot = more detections${floor}; thermal anomalies, not fire perimeters`,
         color: "transparent",
         count: null,
       });
