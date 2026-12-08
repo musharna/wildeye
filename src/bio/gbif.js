@@ -377,7 +377,7 @@ export function parseInatSuggest(json) {
   return (json?.results || [])
     .filter((r) => r && typeof r.name === 'string' && r.name && typeof r.rank === 'string')
     // matched_term is the name iNaturalist matched, which can be another common name ("Hump-back Cicada" for Swamp Cicada)
-    .map((r) => ({ id: r.id ?? null, gbifKey: null, scientificName: r.name, commonName: r.preferred_common_name || null, rank: r.rank, matchedTerm: typeof r.matched_term === 'string' && r.matched_term ? r.matched_term : null }));
+    .map((r) => ({ id: r.id ?? null, gbifKey: null, scientificName: r.name, commonName: shownName(r.preferred_common_name || null), rank: r.rank, matchedTerm: typeof r.matched_term === 'string' && r.matched_term ? r.matched_term : null }));
 }
 
 /**
@@ -438,6 +438,24 @@ export function vernacularNamesUrl(key) {
  * maple, Water maple, Soft maple" for Acer rubrum; live 2026-12-08). The common name of the whole species is one name, with no qualifier.
  */
 export const QUALIFIED_NAME = /[()[\],;]/;
+
+/**
+ * A vernacular name of one bare word. The Backbone's pick is sometimes the genus-wide word a checklist lists the species under: "slider" for
+ * Trachemys scripta, which its checklists call "Pond Slider" 7 times and "slider" 4 (live 2026-12-08; critic 5: "slider" means nothing to a
+ * visitor). A real one-word name survives the same lookup: Procyon lotor "raccoon" → "Raccoon" (15 of 56), Pandion haliaetus "Osprey" (20 of 33).
+ * A hyphenated name ("Tree-of-Heaven") is not one bare word.
+ */
+export const BARE_WORD_NAME = /^\p{L}+$/u;
+
+/**
+ * The one rule for a common name on screen (card rows, the species panel and its folded pill, the suggestions): its first letter capital,
+ * the rest as the source gives it. GBIF's checklists write "eastern gray squirrel" and "House Sparrow" side by side (critic 5), and an
+ * official bird name keeps its capitals. Null stays null.
+ */
+export function shownName(name) {
+  if (typeof name !== 'string') return name ?? null;
+  return name.replace(/^\p{Ll}/u, (first) => first.toUpperCase());
+}
 
 /**
  * The English name most of the checklists use, compared without case and in its most used spelling, from a vernacularNames response;
@@ -667,19 +685,21 @@ export function createBioClient({
      */
     speciesName(key, { signal = null } = {}) {
       if (!names.has(key)) {
-        // A qualified Backbone name (QUALIFIED_NAME) is replaced by the English name most checklists use, one more lookup for those only. When
-        // that lookup fails or finds none, the Backbone's name stays, and the failure is logged with the key.
+        // A qualified Backbone name (QUALIFIED_NAME) or one bare word (BARE_WORD_NAME) is replaced by the English name most checklists use,
+        // one more lookup for those only. When that lookup fails, or finds none for a qualified name, the Backbone's name stays, and the
+        // failure is logged with the key. Every name comes out as shownName writes it.
         const pending = pool.run(() => get(speciesUrl(key), null)).then(parseSpeciesName).then(async (found) => {
-          if (!found.commonName || !QUALIFIED_NAME.test(found.commonName)) return found;
+          const qualified = Boolean(found.commonName) && QUALIFIED_NAME.test(found.commonName);
+          if (!qualified && !(found.commonName && BARE_WORD_NAME.test(found.commonName))) return found;
           try {
             const name = commonEnglishName(await pool.run(() => get(vernacularNamesUrl(key), null)));
             if (name) return { ...found, commonName: name };
-            console.error('[gbif] no unqualified English name for a qualified Backbone name', { key, commonName: found.commonName });
+            if (qualified) console.error('[gbif] no unqualified English name for a qualified Backbone name', { key, commonName: found.commonName });
           } catch (error) {
             console.error('[gbif] vernacular names lookup failed; keeping the Backbone name', { key, commonName: found.commonName, error });
           }
           return found;
-        });
+        }).then((found) => ({ ...found, commonName: shownName(found.commonName) }));
         names.set(key, pending);
         pending.catch(() => names.delete(key));
       }

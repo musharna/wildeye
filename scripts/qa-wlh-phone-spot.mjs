@@ -9,6 +9,8 @@
  *    on screen with the globe canvas on top there. Positive control in the same check: the list has species rows, every row and the
  *    gbif.org credit can be reached inside the card (scrolled into view, whole within its box), and Top datasets is listed with at least
  *    one whole line at rest.
+ * 2. Same taps, at rest (critic 5, 2026-12-08): the Top datasets rows hold one line and the species list takes the rest, with at least
+ *    MIN_WHOLE_ROWS species rows whole in its view.
  * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -26,6 +28,9 @@ const PHONES = [['390x844', { width: 390, height: 844 }], ['375x667', { width: 3
 // 62%, not 69%: at 375x667 the old app's armed "Tap a spot" card spans 433-508 px, so a 69% tap (460) landed on it and searched nothing
 const TAPS = [['centre', 0.5], ['lower', 0.62]];
 const MIN_DISC = 0.6;
+// Species rows whole at rest, before any scrolling (critic 5, 2026-12-08): 1 on the old card at 390x844, where five dataset lines took half
+// the list's height. At 375x667 the card is 280 px and one whole row under its group heading is what fits beside the fixed lines.
+const MIN_WHOLE_ROWS = { '390x844': 2, '375x667': 1 };
 
 const browser = await puppeteer.launch({ headless: 'new', protocolTimeout: 600000, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--disable-dev-shm-usage'] });
 let failed = 0;
@@ -115,7 +120,15 @@ const reachable = (page) => page.evaluate(() => {
   const view = datasets?.querySelector('.dataset-list-rows');
   const cs = view && getComputedStyle(view);
   const datasetsLine = Boolean(view) && view.clientHeight >= parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) - 0.5;
-  const out = { rows: rows.length, datasetsView: view?.clientHeight ?? null, datasetsLine, rowsReached: rows.filter(inside).length, credit: Boolean(credit) && inside(credit), datasets: Boolean(datasets) && getComputedStyle(datasets).display !== 'none' };
+  // at rest too: the species rows whole inside the list's view, and the Top datasets rows held to one line (critic 5, 2026-12-08: the phone
+  // card shared its list height equally with five dataset lines and showed one whole species row at Central Park)
+  const body = root.querySelector('.bio-card-body');
+  const bodyBox = body.getBoundingClientRect();
+  const bodyBottom = bodyBox.top + body.clientTop + body.clientHeight;
+  const wholeAtRest = rows.filter((e) => { const r = e.getBoundingClientRect(); return r.top >= bodyBox.top - 0.5 && r.bottom <= bodyBottom + 0.5; }).length;
+  const oneLine = Boolean(view) && view.clientHeight <= parseFloat(getComputedStyle(view.querySelector('.dataset-row')).lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 1 + 0.5; // the line, its insets and style.css's 1 px to spare
+  const overview = root.querySelector('.bio-card-overview');
+  const out = { rows: rows.length, wholeAtRest, bodyView: body.clientHeight, oneLine, overviewShown: Boolean(overview) && getComputedStyle(overview).display !== 'none' && overview.textContent !== '', datasetsView: view?.clientHeight ?? null, datasetsLine, rowsReached: rows.filter(inside).length, credit: Boolean(credit) && inside(credit), datasets: Boolean(datasets) && getComputedStyle(datasets).display !== 'none' };
   root.querySelector('.bio-card-body').scrollTop = 0;
   return out;
 });
@@ -167,6 +180,8 @@ try {
           discOk: s.disc >= MIN_DISC,
           // positive control: the list is there and all of it can be reached inside the card
           contentOk: reach.rows >= 3 && reach.rowsReached === reach.rows && reach.credit && reach.datasets && reach.datasetsLine,
+          // critic 5: the species list has the room, and the Top datasets rows hold one line under their "more ↓" cue
+          speciesFirst: reach.oneLine && reach.wholeAtRest >= MIN_WHOLE_ROWS[phone],
         };
         report({ check: `${phone} ${where}: the tapped spot and its circle show beside the list`, rest, tapped: { x: tap.x, y: tap.y }, ...s, reach, ...checks, ok: rest && Object.values(checks).every(Boolean) });
       } finally {

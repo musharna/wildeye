@@ -1062,10 +1062,13 @@ if (CHECKS.has('card-foot-rest')) {
     const rowsCut = Boolean(rows) && rows.scrollHeight - rows.clientHeight > 1;
     const floors = bodyFloorPx(viewport) - ROWS_FLOOR_PX;
     const listNotStarved = !bodyCut || !rows || rows.clientHeight <= s.body.clientHeight - floors + 2;
-    const rowsNotStarved = !rowsCut || s.body.clientHeight <= rows.clientHeight + floors + 2;
+    // Critic 5 (2026-12-08): on an upright phone the species list comes first, and the Top datasets rows hold one line (a 12 px link at 1.35
+    // inside their 3 px insets, and 1 px to spare, style.css) however long both lists are; elsewhere neither list is starved while the other has room.
+    const phone = Number(viewport.split('x')[0]) <= 720 && viewport !== LANDSCAPE;
+    const rowsNotStarved = phone ? !rows || rows.clientHeight <= 12 * 1.35 + 6 + 1 + 0.5 : !rowsCut || s.body.clientHeight <= rows.clientHeight + floors + 2;
     const speciesRowOk = s.speciesRowsWhole >= 1;
     const datasetLineOk = viewport === LANDSCAPE ? rowsCut : s.datasetFirstLinesWhole >= 1;
-    return { ok: listNotStarved && rowsNotStarved && speciesRowOk && datasetLineOk, bodyCut, rowsCut, listNotStarved, rowsNotStarved, speciesRowOk, datasetLineOk, speciesRowHeight: s.speciesRowHeight && +s.speciesRowHeight.toFixed(1), cardMaxHeight: s.cardMaxHeight };
+    return { ok: listNotStarved && rowsNotStarved && speciesRowOk && datasetLineOk, phone, bodyCut, rowsCut, listNotStarved, rowsNotStarved, speciesRowOk, datasetLineOk, speciesRowHeight: s.speciesRowHeight && +s.speciesRowHeight.toFixed(1), cardMaxHeight: s.cardMaxHeight };
   };
   // Fix round 3 (critic r2 S2): the species list as focus in the rows leaves it: its height, and every species text line its bottom edge cuts,
   // each of which must sit inside the list's fade (mask on, fade at least as tall as the part that shows).

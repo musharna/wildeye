@@ -555,10 +555,10 @@ test('dataset lookups go through the pool, cache per key, forget a failure, and 
 test('speciesName caches per key and forgets a failure so a retry can succeed', async () => {
   let calls = 0;
   let fail = true;
-  const client = createBioClient({ fetchImpl: async () => { calls += 1; return fail ? httpError(503) : ok({ key: 7, canonicalName: 'A b', vernacularName: 'Ab' }); } });
+  const client = createBioClient({ fetchImpl: async () => { calls += 1; return fail ? httpError(503) : ok({ key: 7, canonicalName: 'A b', vernacularName: 'Ab cd' }); } });
   await assert.rejects(client.speciesName(7), /HTTP\u00a0503/);
   fail = false;
-  assert.deepEqual(await client.speciesName(7), { key: 7, scientificName: 'A b', commonName: 'Ab', className: null, classKey: null, rank: null, lineage: [7] });
+  assert.deepEqual(await client.speciesName(7), { key: 7, scientificName: 'A b', commonName: 'Ab cd', className: null, classKey: null, rank: null, lineage: [7] });
   await client.speciesName(7);
   assert.equal(calls, 2);
 });
@@ -874,7 +874,7 @@ test('speciesName replaces a qualified Backbone name with the common English one
     } });
     assert.equal((await client.speciesName(5232437)).commonName, 'Canada Goose');
     assert.equal((await client.speciesName(5133088)).commonName, 'Monarch');
-    assert.equal((await client.speciesName(3189883)).commonName, 'red maple');
+    assert.equal((await client.speciesName(3189883)).commonName, 'Red maple'); // its most used spelling, "red maple", capitalized (shownName)
     // positive control: an unqualified name is kept, with one request
     assert.equal((await client.speciesName(5231190)).commonName, 'House Sparrow');
     assert.deepEqual(urls.filter((u) => u.includes('5231190')), ['https://api.gbif.org/v1/species/5231190']);
