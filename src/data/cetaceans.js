@@ -1,6 +1,6 @@
 import * as Cesium from "cesium";
 import { extentFromWeekDates, pluck } from "./observedExtent.js";
-import { sentenceCase } from "./textCase.js";
+import { titleCaseName } from "./textCase.js";
 
 /**
  * Whale detections from NOAA passive acoustics (site-series contract): one point per
@@ -102,11 +102,11 @@ const PLATFORM_TEXT = (s) =>
 export function describeStation(p, scope, sum, orgName = "", source = {}) {
   const rows = Object.entries(sum.n)
     .sort((a, b) => b[1] - a[1])
-    .map(([sp, c]) => `${esc(sp)}: ${c} day${c === 1 ? "" : "s"}`)
+    .map(([sp, c]) => `${esc(titleCaseName(sp))}: ${c} day${c === 1 ? "" : "s"}`)
     .join("<br>");
   const maybe = Object.entries(sum.m)
     .sort((a, b) => b[1] - a[1])
-    .map(([sp, c]) => `${esc(sp)} ${c}`)
+    .map(([sp, c]) => `${esc(titleCaseName(sp))} ${c}`)
     .join(", ");
   const qc = (p.qc || []).map((q) => PLATFORM_TEXT(q)).join(", ");
   return (
@@ -321,18 +321,20 @@ export function createCetaceansLayer() {
     },
     getRowControls() {
       const { c, active } = activeCounts();
+      // each species' name as shown, once for its chip, the chip's title and its legend entry
+      const shown = Object.fromEntries(_species.map((sp) => [sp, titleCaseName(sp)]));
       const chips = _species.map((sp) => ({
         id: sp,
-        label: sentenceCase(sp),
+        label: shown[sp],
         active: _visible[sp] !== false,
         state: _visible[sp] !== false ? "active" : "idle",
-        title: `${_visible[sp] !== false ? "Hide" : "Show"} ${sp}`,
+        title: `${_visible[sp] !== false ? "Hide" : "Show"} ${shown[sp]}`,
         params: { [sp]: !(_visible[sp] !== false) },
       }));
       const legend = _species
         .filter((sp) => _visible[sp] !== false)
         .map((sp) => ({
-          label: sp,
+          label: shown[sp],
           color: speciesColor(sp, _species),
           count: c[sp] ?? 0,
         }));

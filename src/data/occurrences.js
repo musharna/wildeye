@@ -1,7 +1,7 @@
 import * as Cesium from "cesium";
 import { loadIucn, iucnBadge } from "./iucn.js";
 import { extentFromDays, pluck } from "./observedExtent.js";
-import { sentenceCase } from "./textCase.js";
+import { sentenceCase, titleCaseName } from "./textCase.js";
 
 /**
  * Recent wildlife sightings from GBIF + OBIS (CC0 / CC-BY records only; Happywhale's under its datasets' CC BY-NC 4.0),
@@ -66,8 +66,14 @@ const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 /** GBIF basis codes (HUMAN_OBSERVATION) read better lowercased; free text (a recordist's name) must keep its case. */
 export const basisText = (b) => (/^[A-Z_]+$/.test(String(b || "")) ? String(b).toLowerCase().replace(/_/g, " ") : String(b || ""));
 
+// name and sci → the name as shown (titleCaseName): about 170 names over 7,700 sightings, each popup built at load
+const SHOWN_NAME = new Map();
+
 /** @param p feature properties  @param ds optional datasets map from the GeoJSON (dataset_key → meta) */
 export function describeOccurrence(p, ds = {}) {
+  const nameKey = `${p.name}\u0000${p.sci}`;
+  let name = SHOWN_NAME.get(nameKey);
+  if (name === undefined) SHOWN_NAME.set(nameKey, (name = titleCaseName(p.name, p.sci)));
   const src = p.source === "obis" ? "OBIS" : p.source === "npn" ? "USA-NPN" : p.source === "xc" ? "xeno-canto" : p.source === "nas" ? "USGS NAS" : "GBIF";
   const lic = p.license_label || licenceLabel(p.license);
   const meta = (p.dataset_key && ds[p.dataset_key]) || {};
@@ -81,7 +87,7 @@ export function describeOccurrence(p, ds = {}) {
   const publisher = meta.publisher ? ` — ${esc(meta.publisher)}` : "";
   const unc = Number.isFinite(p.uncertainty_m) ? ` · ±${Math.round(p.uncertainty_m)} m` : "";
   return (
-    `<b>${esc(p.icon ?? "")} ${esc(p.name)}</b> <i>${esc(p.sci)}</i>${iucnBadge(p.taxon) ? ` · ${iucnBadge(p.taxon)}` : ""}<br>` +
+    `<b>${esc(p.icon ?? "")} ${esc(name)}</b> <i>${esc(p.sci)}</i>${iucnBadge(p.taxon) ? ` · ${iucnBadge(p.taxon)}` : ""}<br>` +
     `${esc(p.date)} · ${esc(basisText(p.basis))}${unc}<br>` +
     `${esc(meta.title || p.dataset || "dataset unknown")}${publisher}${doi}<br>${link} · ${esc(lic)}`
   );

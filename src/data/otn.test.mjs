@@ -26,7 +26,10 @@ test('describeStation escapes, lists species by count, carries the citation and 
   const p = { station: '<S1>', project: 'P', sci: { 'striped bass': 'Morone saxatilis' } };
   const scope = binsAt(weeks, null, '2025-07-30');
   const html = describeStation(p, scope, { n: { 'striped bass': 41, 'atlantic cod': 9 }, total: 50, animals: 5 }, { project_name: 'Proj', project_citation: 'Cite & me', project_infourl: 'https://u' }, { name: 'OTN', licence: 'CC BY 4.0' });
-  assert.match(html, /&lt;S1&gt;.*Proj.*50 detections.*5 tagged animals.*striped bass <i>Morone saxatilis<\/i>: 41.*atlantic cod.*: 9.*fixed receiver.*Cite &amp; me.*https:\/\/u.*CC BY 4\.0/s);
+  assert.match(html, /&lt;S1&gt;.*Proj.*50 detections.*5 tagged animals.*Striped Bass <i>Morone saxatilis<\/i>: 41.*Atlantic Cod <i><\/i>: 9.*fixed receiver.*Cite &amp; me.*https:\/\/u.*CC BY 4\.0/s);
+  // with no vernacular name pipeline/otn.py keys the species by its binomial (species_index: `v or s`): the binomial keeps its case
+  const sciOnly = describeStation({ station: 'S2', project: 'P', sci: { 'Salvelinus fontinalis': 'Salvelinus fontinalis' } }, scope, { n: { 'Salvelinus fontinalis': 2 }, total: 2, animals: 1 });
+  assert.match(sciOnly, /<br>Salvelinus fontinalis <i>Salvelinus fontinalis<\/i>: 2<br>/);
 });
 
 test('stationEntity: size grows with detections, colour = dominant visible species, fades when nothing in scope', () => {
@@ -64,19 +67,20 @@ test('layer: contract, live window, observed-time bin, chips hide species, legen
     assert.equal(ds.entities.values.length, 2);
     assert.equal(l.getStats().active, 1, 'S2 only has a January bin, outside the live window');
     let rc = l.getRowControls();
-    assert.deepEqual(rc.chips.map((c) => c.label), ['Atlantic cod', 'Striped bass']);
-    assert.equal(rc.legend.find((i) => i.label === 'striped bass').count, 1);
+    assert.deepEqual(rc.chips.map((c) => c.label), ['Atlantic Cod', 'Striped Bass']);
+    assert.equal(rc.legend.find((i) => i.label === 'Striped Bass').count, 1);
     assert.match(rc.legend.at(-1).label, /ends 2025-07-30/);
     // the week of 2025-07-23: cod dominates S1
     assert.equal(l.setObservedTime('2025-07-20T12:00:00Z'), true);
     assert.equal(ds.entities.getById('otn:0').properties.dominant.getValue(), 'atlantic cod');
-    assert.equal(l.getRowControls().legend.find((i) => i.label === 'atlantic cod').count, 1);
+    assert.equal(l.getRowControls().legend.find((i) => i.label === 'Atlantic Cod').count, 1);
     // January week: S2 active, S1 active (1 bass)
     l.setObservedTime('2025-01-12T00:00:00Z');
     assert.equal(l.getStats().active, 2);
     assert.equal(l.setParams({ 'striped bass': false }), true);
     assert.equal(l.getStats().active, 1, 'hiding bass empties S1 that week');
-    assert.equal(l.getRowControls().legend.some((i) => i.label === 'striped bass'), false, 'hidden species leaves the legend');
+    assert.equal(l.getRowControls().legend.some((i) => /striped bass/i.test(i.label)), false, 'hidden species leaves the legend');
+    assert.equal(l.getRowControls().legend.some((i) => i.label === 'Atlantic Cod'), true, 'a shown species stays in it');
     assert.equal(l.setParams({ 'striped bass': false }), false);
     assert.equal(l.setObservedTime('bad'), false);
     assert.equal(l.setObservedTime(null), true);
@@ -84,5 +88,25 @@ test('layer: contract, live window, observed-time bin, chips hide species, legen
     const recs = l.getAnalystRecords();
     assert.equal(recs.length, 1);
     assert.equal(recs[0].detections, 9, 'bass hidden → cod only');
+  } finally { globalThis.fetch = saved; }
+});
+
+test('chips and legend name the species in Title Case, and a species keyed by its binomial keeps the binomial', async () => {
+  // live otn.geojson 2026-12-08 writes "american eel" (OTN vernacular names, lowercased by pipeline/otn.py); a species with no vernacular
+  // name is keyed by its scientific name, which the stations' `sci` map gives as itself
+  const gj = {
+    type: 'FeatureCollection', data_end: '2025-07-30', species: ['american eel', 'Salvelinus fontinalis'], projects: {}, source: {},
+    features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [-63, 44] }, properties: { station: 'S1', project: 'P', sci: { 'american eel': 'Anguilla rostrata', 'Salvelinus fontinalis': 'Salvelinus fontinalis' }, weeks: [] } }],
+  };
+  const saved = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => gj });
+  try {
+    const l = createOtnLayer();
+    l.init({ dataSources: { add() {}, remove() {} } });
+    assert.equal(await l.update(), true);
+    const rc = l.getRowControls();
+    assert.deepEqual(rc.chips.map((c) => c.label), ['American Eel', 'Salvelinus fontinalis']);
+    assert.deepEqual(rc.legend.slice(0, 2).map((i) => i.label), ['American Eel', 'Salvelinus fontinalis']);
+    assert.deepEqual(rc.chips.map((c) => Object.keys(c.params)[0]), ['american eel', 'Salvelinus fontinalis'], 'params keep the file keys');
   } finally { globalThis.fetch = saved; }
 });

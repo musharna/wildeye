@@ -1,6 +1,6 @@
 import * as Cesium from "cesium";
 import { extentFromWeekDates, pluck } from "./observedExtent.js";
-import { sentenceCase } from "./textCase.js";
+import { titleCaseName } from "./textCase.js";
 
 /**
  * OTN acoustic detections (site-series contract): one point per receiver station,
@@ -86,7 +86,7 @@ export function binsAt(weeks, iso, dataEnd) {
 export function describeStation(p, scope, sum, project = {}, source = {}) {
   const rows = Object.entries(sum.n)
     .sort((a, b) => b[1] - a[1])
-    .map(([sp, c]) => `${esc(sp)} <i>${esc(p.sci?.[sp] || "")}</i>: ${c}`)
+    .map(([sp, c]) => `${esc(titleCaseName(sp, p.sci?.[sp]))} <i>${esc(p.sci?.[sp] || "")}</i>: ${c}`)
     .join("<br>");
   return (
     `<b>Receiver ${esc(p.station || "(unnamed)")}</b> · ${esc(project.project_name || p.project)}<br>` +
@@ -147,6 +147,9 @@ export function createOtnLayer() {
   let _dataSource = null;
   let _features = [];
   let _species = [];
+  // species → its scientific name, from the stations' `sci` maps: with no vernacular name pipeline/otn.py keys a species by its binomial,
+  // which titleCaseName then returns as given
+  let _sciOf = {};
   let _visible = {};
   let _projects = {};
   let _source = {};
@@ -230,6 +233,7 @@ export function createOtnLayer() {
         }
         _features = gj.features;
         _species = Array.isArray(gj.species) ? gj.species : [];
+        _sciOf = Object.assign({}, ...gj.features.map((f) => f.properties?.sci || {}));
         for (const sp of _species) if (!(sp in _visible)) _visible[sp] = true;
         _projects = gj.projects || {};
         _source = gj.source || {};
@@ -298,18 +302,20 @@ export function createOtnLayer() {
     },
     getRowControls() {
       const { c, active } = activeCounts();
+      // each species' name as shown, once for its chip, the chip's title and its legend entry
+      const shown = Object.fromEntries(_species.map((sp) => [sp, titleCaseName(sp, _sciOf[sp])]));
       const chips = _species.map((sp) => ({
         id: sp,
-        label: sentenceCase(sp),
+        label: shown[sp],
         active: _visible[sp] !== false,
         state: _visible[sp] !== false ? "active" : "idle",
-        title: `${_visible[sp] !== false ? "Hide" : "Show"} ${sp}`,
+        title: `${_visible[sp] !== false ? "Hide" : "Show"} ${shown[sp]}`,
         params: { [sp]: !(_visible[sp] !== false) },
       }));
       const legend = _species
         .filter((sp) => _visible[sp] !== false)
         .map((sp) => ({
-          label: sp,
+          label: shown[sp],
           color: speciesColor(sp, _species),
           count: c[sp] ?? 0,
         }));
