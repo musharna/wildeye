@@ -2069,15 +2069,13 @@ export class DataLayerManager {
       text.textContent = item.count === null ? item.label : `${item.label} ${this._formatCount(item.count)}`;
       // A caption is the color "transparent": it keys no color, so it gets no swatch (its hairline ring drew an empty
       // circle beside every caption, critic 2026-12-07).
-      if (item.color === 'transparent') {
-        entry.className = 'data-toggle-legend-item is-caption';
-        entry.append(text);
-      } else {
+      if (item.color !== 'transparent') {
         const swatch = document.createElement('span');
         swatch.className = 'data-toggle-legend-swatch';
         swatch.style.background = item.color;
-        entry.append(swatch, text);
+        entry.append(swatch);
       }
+      entry.append(text);
       container.appendChild(entry);
     }
   }

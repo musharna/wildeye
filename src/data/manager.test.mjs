@@ -2886,6 +2886,8 @@ test('a legend entry with count: null shows its label alone; real counts still s
     // caption text (critic 2026-12-07). The class entries keep theirs, painted their class color (positive control).
     const swatchOf = (item) => collectByClass(item, 'data-toggle-legend-swatch').map((s) => s.style.background);
     assert.deepEqual(items.map(swatchOf), [[], ['#ffff00'], ['#fcd37f']]);
+    // one class for every entry: nothing reads a caption-only class (review #229 removed an unread `is-caption`)
+    assert.deepEqual(items.map((item) => item.className), Array(3).fill('data-toggle-legend-item'));
   } finally {
     await mgr.destroyAll();
     if (originalDocument === undefined) delete globalThis.document;
