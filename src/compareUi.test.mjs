@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { DataLayerManager } from './data/manager.js';
 import { installDrapeExclusivity } from './data/drapeExclusive.js';
 import { createCompare } from './compare.js';
-import { defaultPair, installCompareUi } from './compareUi.js';
+import { defaultPair, dividerBand, installCompareUi } from './compareUi.js';
+import { COMPARE_PARTNERS } from './data/comparePartners.js';
+import { LAYER_GROUPS } from './data/layerGroups.js';
 import { createObservedTime, attachObservedTime } from './observedTime.js';
 
 // A DOM stub: `style` is a plain object, so a test reads back exactly what the code assigned.
@@ -65,6 +67,7 @@ const time = {
 const error = { oisst: null, 'chlor-a': null, ndvi: null };
 const loading = { oisst: null, 'chlor-a': null, ndvi: null };
 const label = { oisst: undefined, 'chlor-a': undefined, ndvi: undefined };
+const PARTNERS = { oisst: 'chlor-a', 'chlor-a': 'oisst', ndvi: 'chlor-a' };
 function setup(extra = {}) {
   const mgr = new DataLayerManager({});
   for (const { id } of DRAPES)
@@ -105,6 +108,7 @@ function setup(extra = {}) {
     dataManager: mgr,
     drapes: DRAPES,
     groups: extra.groups,
+    partners: extra.partners ?? PARTNERS,
     container,
     onRestack: (fn) => {
       restack = fn;
@@ -128,7 +132,7 @@ test('the pill opens compare with the drape already on as the left side; panel a
     right: 'oisst',
     position: 0.5,
   });
-  assert.equal(ui.panel.style.display, 'flex');
+  assert.equal(ui.panel.style.display, 'grid');
   assert.equal(ui.divider.style.display, 'block');
   assert.equal(ui.divider.style.left, '50%');
   assert.equal(ui.toggle.style.display, 'none');
@@ -183,18 +187,95 @@ test('the hint sits 8 px above the pill and follows it when the layout moves the
   assert.equal(ui.hint.style.bottom, '158px');
 });
 
-test('the pill pairs the drape that is on with the next drape of its own group', async () => {
-  // the list's own order (oisst, chlor-a, ndvi) would pair chlor-a and ndvi with oisst: the group must win
-  const groups = [{ id: 'green', layers: ['birds', 'ndvi', 'chlor-a'] }, { id: 'sea', layers: ['oisst'] }];
+test('the pill pairs the drape that is on with its authored partner, not the next of its group (critic 2026-12-07)', async () => {
+  // group order would pair chlor-a with ndvi (wrapping round 'green'); the partner map says chlor-a goes with oisst
+  const groups = [{ id: 'green', label: 'Green', layers: ['birds', 'ndvi', 'chlor-a'] }, { id: 'sea', label: 'Sea', layers: ['oisst'] }];
   const { mgr, compare, ui } = setup({ groups });
   await mgr.setEnabled('chlor-a', true, { origin: 'user' });
   ui.toggle.handlers.click();
   await tick();
-  assert.deepEqual(compare.getState(), { left: 'chlor-a', right: 'ndvi', position: 0.5 }, 'wraps round its group; a non-drape member is skipped');
+  assert.deepEqual(compare.getState(), { left: 'chlor-a', right: 'oisst', position: 0.5 });
   const on = (id) => (x) => x === id;
-  assert.deepEqual(defaultPair(DRAPES, on('ndvi'), groups), { left: 'ndvi', right: 'chlor-a' });
-  assert.deepEqual(defaultPair(DRAPES, on('oisst'), groups), { left: 'oisst', right: 'chlor-a' }, 'alone in its group: the first other drape');
-  assert.equal(defaultPair(DRAPES, () => false, groups), null);
+  assert.deepEqual(defaultPair(DRAPES, on('ndvi'), PARTNERS), { left: 'ndvi', right: 'chlor-a' });
+  assert.equal(defaultPair(DRAPES, () => false, PARTNERS), null);
+  // the shipped map: Esri land cover opens against MODIS land cover, not GEDI forest biomass (the critic's pair)
+  assert.deepEqual(defaultPair([{ id: 'esri-lulc' }], on('esri-lulc')), { left: 'esri-lulc', right: 'gibs-landcover' });
+});
+
+test('install refuses a drape with no partner among the drapes, or paired with itself', () => {
+  assert.throws(() => setup({ partners: { oisst: 'chlor-a', 'chlor-a': 'oisst' } }), /no Compare partner among the drapes for ndvi \(/);
+  assert.throws(() => setup({ partners: { ...PARTNERS, ndvi: 'gibs-evi' } }), /for ndvi \(/, 'a partner that is not a drape here');
+  assert.throws(() => setup({ partners: { ...PARTNERS, oisst: 'oisst' } }), /for oisst \(/);
+  assert.ok(setup().ui.panel, 'positive control: every drape paired installs');
+});
+
+test('the shipped partner map pairs each layer with another layer of the Layers panel', () => {
+  const grouped = new Set(LAYER_GROUPS.flatMap((g) => g.layers));
+  const entries = Object.entries(COMPARE_PARTNERS);
+  assert.ok(entries.length >= 47, `positive control: the map is the full list (${entries.length})`);
+  for (const [id, mate] of entries) {
+    assert.ok(grouped.has(id), `${id} is a Layers-panel layer`);
+    assert.ok(grouped.has(mate) && mate !== id, `${id} → ${mate}`);
+    assert.ok(mate in COMPARE_PARTNERS, `${id}'s partner ${mate} has a partner too (it is a drape)`);
+  }
+});
+
+test('the pickers list the drapes under the Layers panel groups, in its order', () => {
+  const { ui } = setup();
+  const select = byClass(ui.panel, 'cmp-left');
+  const groups = select.children.map((g) => [g.tag, g.label, g.children.map((o) => o.value)]);
+  assert.deepEqual(groups, [
+    ['optgroup', 'Land conditions', ['ndvi']],
+    ['optgroup', 'Ocean conditions', ['chlor-a', 'oisst']], // by name: Chlorophyll before Sea surface temp
+  ]);
+  assert.deepEqual(byClass(ui.panel, 'cmp-right').children.map((g) => g.label), ['Land conditions', 'Ocean conditions']);
+});
+
+test('the panel says when Compare turned the right side on, and not when it was on already', async () => {
+  const { mgr, compare, ui } = setup();
+  await mgr.setEnabled('chlor-a', true, { origin: 'user' });
+  ui.toggle.handlers.click();
+  await tick();
+  const note = byClass(ui.panel, 'cmp-note');
+  assert.equal(note.style.display, '', 'shown: oisst was off and Compare turned it on');
+  assert.match(note.textContent, /turned the right side on; ✕ turns it off/);
+  byClass(ui.panel, 'cmp-close').handlers.click();
+  await tick();
+  assert.equal(mgr.isEnabled('oisst'), false, 'and ✕ does turn it off');
+  // a compare that found both sides on (a share link restores them) turned nothing on
+  await compare.set('oisst', 'chlor-a');
+  await tick();
+  assert.equal(note.style.display, 'none');
+});
+
+test('on a narrow screen each side takes a row of its own, named Left and Right', async () => {
+  const { compare, doc, ui } = setup();
+  doc.defaultView = { innerWidth: 390 };
+  await compare.set('oisst', 'chlor-a');
+  const L = byClass(ui.panel, 'cmp-left');
+  const R = byClass(ui.panel, 'cmp-right');
+  assert.equal(byClass(ui.panel, 'cmp-left-label').style.display, '');
+  assert.deepEqual([L.style.gridRow, L.style.gridColumn, R.style.gridRow, R.style.gridColumn], ['1', '2 / span 1', '2', '2 / span 1']);
+  assert.equal(ui.panel.style.gridTemplateColumns, 'auto minmax(0, 1fr) auto', 'the picker takes what the label and date leave');
+  doc.defaultView = { innerWidth: 1280 }; // positive control: wide, the sides sit beside each other
+  ui.render();
+  assert.equal(byClass(ui.panel, 'cmp-left-label').style.display, 'none');
+  assert.deepEqual([L.style.gridRow, R.style.gridRow, R.style.gridColumn], ['1', '1', '3 / span 1']);
+});
+
+test('the divider runs between the chrome it crosses, not through it (critic 2026-12-07)', () => {
+  const box = (left, top, right, bottom) => ({ left, top, right, bottom });
+  const chrome = [
+    box(500, 30, 800, 85), // the top buttons
+    box(50, 200, 230, 300), // a Layers pill at the left
+    box(300, 620, 1000, 670), // the Compare panel
+    box(160, 680, 1100, 715), // the time bar
+  ];
+  assert.deepEqual(dividerBand(640, 800, chrome), { top: 93, bottom: 612 });
+  assert.deepEqual(dividerBand(100, 800, chrome), { top: 308, bottom: 800 }, 'at the pill: below it, to the screen foot');
+  assert.deepEqual(dividerBand(1200, 800, chrome), { top: 0, bottom: 800 }, 'positive control: clear of all, full height');
+  assert.deepEqual(dividerBand(640, 800, [box(0, 0, 1280, 500), box(0, 450, 1280, 800)]), { top: 508, bottom: 508 }, 'never inverted');
+  assert.deepEqual(dividerBand(640, 800, [box(600, 0, 600, 900)]), { top: 0, bottom: 800 }, 'an empty box is no chrome');
 });
 
 test('each side is labelled with its own date; a side with no date or in error says so', async () => {

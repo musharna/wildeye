@@ -52,7 +52,7 @@ try {
     const d = inner && outer ? Math.round(dist(inner, outer)) : null;
     report(`${pole > 0 ? 'north' : 'south'} pole: 88° matches 83° under land cover`, d !== null && d <= 40, { inner, outer, distance: d, caps: spots.caps });
   }
-  // Compare: the pill pairs land cover with a drape of its group; each cap must draw on its drape's side only
+  // Compare: the pill pairs land cover with its partner (Esri land cover); each cap must draw on its drape's side only
   await page.waitForFunction(() => document.getElementById('compare-toggle')?.getAttribute('aria-disabled') === 'false', { timeout: 60000 });
   await page.click('#compare-toggle');
   await page.waitForFunction(() => window.__godsEyeView.drapeStack().some((e) => e.id === 'gibs-landcover' && e.onGlobe && e.splitDirection !== 0), { timeout: 120000 }).catch(() => {});
