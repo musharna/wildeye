@@ -14,7 +14,7 @@
  * picker groups its options under the Layers panel's group labels, in that order; each chosen name showed at least
  * 0.75 of its width; and the divider's box crosses no painted box of the fixed chrome (found on the page, not the app's
  * list).
- * Critic 5: that floor let "Land cover 10 m (Esri/Impact Observatory, y" pass on a 390 px phone (0.83 of the name), and a cut
+ * Critic 5: that floor let "Land cover 10 m (Esri/Impact Observatory, y" pass on a 390 px phone (0.87 of the name, measured on the live site), and a cut
  * name does not read as a name. So each chosen name must now show whole (`whole`), and every drape's name must fit whole in
  * at most MAX_LINES lines at the width the picker has (`allNames`: a name chosen later is drawn in the same box).
  * --shots <dir> saves the open panel at phone-390.
@@ -168,9 +168,9 @@ try {
             const whole = drawn.textContent === name && inside && drawn.scrollWidth <= drawn.clientWidth + 1 && getComputedStyle(face).visibility !== 'hidden';
             return { name, drawn: drawn.textContent, lines, whole, by: 'face' };
           }),
-          // every drape's name in the box the left picker draws in: whole (no cut), in at most maxLines lines
-          allNames: ((maxLines) => {
-            const sel = panel.querySelector('select');
+          // every drape's name in the box each picker draws in: whole (no cut), in at most maxLines lines. Both sides: beside each
+          // other each sits in its own grid track, so one side's box says nothing of the other's (review #239)
+          allNames: [...panel.querySelectorAll('select')].map((sel) => ((maxLines) => {
             const face = sel.parentElement.querySelector(`.${sel.className}-face`);
             const names = [...sel.options].map((o) => o.textContent);
             if (!face || Number(getComputedStyle(sel).opacity) > 0) {
@@ -178,7 +178,7 @@ try {
               const ctx = document.createElement('canvas').getContext('2d');
               ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
               const room = sel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 18;
-              return { n: names.length, by: 'select', bad: names.filter((t) => ctx.measureText(t).width > room) };
+              return { side: sel.className, n: names.length, by: 'select', bad: names.filter((t) => ctx.measureText(t).width > room) };
             }
             // a hidden copy of the face at its width, in the same cell (same font), given each name in turn
             const copy = face.cloneNode(true);
@@ -193,8 +193,8 @@ try {
               if (lines > maxLines || drawn.scrollWidth > drawn.clientWidth + 1) bad.push(`${t} (${lines} lines)`);
             }
             copy.remove();
-            return { n: names.length, by: 'face', bad };
-          })(MAX_LINES),
+            return { side: sel.className, n: names.length, by: 'face', bad };
+          })(MAX_LINES)),
           divider: (() => { const b = document.getElementById('compare-divider').getBoundingClientRect(); const h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { t: Math.round(b.top), b: Math.round(b.bottom), grabbable: h?.id === 'compare-divider' }; })(),
         };
       }, LAYER_GROUPS, MAX_LINES);
@@ -206,7 +206,7 @@ try {
         && m.covered.length === 0 && m.closeHit && ended
         && m.pair?.left === LAYER && m.pair?.right === PARTNER && /turned the right side on/.test(m.note ?? '')
         && m.optgroups.every((g) => g.n > 1 && g.grouped === g.options && g.wrong.length === 0 && g.ordered)
-        && m.shown.every((x) => x.whole) && m.allNames.bad.length === 0
+        && m.shown.every((x) => x.whole) && m.allNames.length === 2 && m.allNames.every((a) => a.bad.length === 0)
         // the line stops short of the chrome, and is still there to grab
         && m.crossings.length === 0 && m.divider.b - m.divider.t >= 100 && m.divider.grabbable
         // the case under test (desktop): the open panel comes down past the Compare bar's top
