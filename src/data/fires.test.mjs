@@ -93,6 +93,14 @@ test('layer: contract, observed-time recolour, only burning cells drawn, legend 
     // positive control for the end: a mid-day bin
     assert.equal(l.setObservedTime('2026-09-09T13:00:00Z'), true);
     assert.match(l.getRowControls().legend.at(-1).label, /from 2026-09-09 12:00 to 18:00 UTC;/);
+    // review #244: a bin that crosses midnight (not today's 6-h epoch bins, but the file's bin_hours is read, not assumed) names
+    // the next day's date, not "25:00"; the same-day form above is the positive control
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ...gj, bin_hours: 5 }) });
+    assert.equal(await l.update(), true);
+    assert.equal(l.setObservedTime('2026-09-06T21:00:00Z'), true);
+    assert.match(l.getRowControls().legend.at(-1).label, /from 2026-09-06 20:00 to 2026-09-07 01:00 UTC;/);
+    globalThis.fetch = async () => ({ ok: true, json: async () => gj });
+    assert.equal(await l.update(), true);
     assert.equal(l.setObservedTime('2026-09-09T20:00:00Z'), true);
     assert.equal(l.setObservedTime('bad'), false);
     assert.equal(l.getAnalystRecords().length, 0, 'hidden layer reports nothing');

@@ -299,12 +299,16 @@ export function createFiresLayer() {
       }));
       // the caption says what a dot is (a cell burning in the shown hours) and that those hours color it
       // A past bin names its end as well as its start, so the row's "showing 17:00" reads as inside "from 12:00 to 18:00"
-      // (critic 2026-12-08). The end is an hour of the start's day, 24:00 for the last bin, so the date is written once.
+      // (critic 2026-12-08). An end on the start's day, or at the midnight closing it ("24:00"), is written without its date;
+      // a bin crossing midnight names the next day's date (review #244: today's bins are 6 h from the epoch, but bin_hours is read).
       const startMs = _observed === null ? null : binStartMs(_observed, _geom);
       const binStart = startMs === null ? null : new Date(startMs).toISOString();
       const binEnd = () => {
-        const h = new Date(startMs).getUTCHours() + _geom.binMs / HOUR_MS;
-        return `${String(h).padStart(2, "0")}:${binStart.slice(14, 16)}`;
+        const end = new Date(startMs + _geom.binMs).toISOString();
+        const day = (iso) => iso.slice(0, 10);
+        if (day(end) === day(binStart)) return end.slice(11, 16);
+        const nextDay = new Date(Date.parse(day(binStart)) + 24 * HOUR_MS).toISOString();
+        return end === nextDay ? "24:00" : `${day(end)} ${end.slice(11, 16)}`;
       };
       const deg = Number(_source.cell_deg) || 0.5;
       const when =

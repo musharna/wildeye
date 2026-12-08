@@ -56,6 +56,8 @@ const state = (page) => page.evaluate(() => new Promise((res) => {
 // the manager's _formatCount, with its "—" for 0; the oracle is the entities' own colors, not the layer's class tally
 const shown = (n) => (n === 0 ? '—' : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
 const headerCountsBurning = (s) => Boolean(s) && s.header === shown(s.entities);
+// entities > 0 is the positive control: with no point to draw, drawn === entities holds for a layer that never rebuilt (review #244
+// noted a bin with no fire on Earth would fail here; the live file of 2026-12-08 had 596 to 1,807 burning cells in each of its 28 bins)
 const drawnAsBuilt = (s) => Boolean(s) && s.entities > 0 && s.drawn === s.entities && s.stale === 0 && s.drawnFaded === 0;
 const brief = (s) => s && { ...s, cells: undefined };
 
