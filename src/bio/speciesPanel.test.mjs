@@ -863,6 +863,10 @@ test('SPECIES panel and card text is ink on opaque paper, never the old transluc
   const shortBlock = cardQueries.find((block) => block.startsWith(`@media ${shortQuery}`)).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ');
   for (const declaration of ['top: var(--short-card-top, 76px);', 'bottom: auto;', 'width: min(560px, calc(100vw - 16px - var(--short-card-left)));', 'max-height: calc(100vh - var(--short-card-top, 76px) - 78px);']) assert.ok(shortBlock.includes(declaration), `short card: ${declaration}`);
   assert.doesNotMatch(shortBlock, /grid-template-rows/, 'no second share for the short card');
+  // Critic 4 (2026-12-08): a phone's card is capped lower so a What lives here circle has room above it; the cap is a width query (the phone
+  // composition's), sets no share, and comes before the short block, which overrides it in phone landscape.
+  const phoneCap = css.indexOf('@media (max-width: 720px) {\n  .bio-card { max-height: 42vh; }\n}');
+  assert.ok(phoneCap > 0 && phoneCap < css.indexOf(`@media ${shortQuery} {\n  .bio-card {`), 'the phone cap, before the short block');
   for (const declaration of ['grid-row: datasets-start / datasets-end;', 'grid-template-rows: subgrid;']) assert.ok(bodyOf('.bio-card-foot .dataset-list').includes(declaration), `.bio-card-foot .dataset-list has ${declaration}`);
   // R13-M2: the rows are inset by the focus ring's reach (padding taken back by the margin), so a focused link's ring is not cut by their scroll clip.
   for (const declaration of ['grid-row: datasets-rows;', 'margin: 0 -3px;', 'padding: 3px;', 'scroll-padding: 3px;', 'min-height: 0;', 'overflow-y: auto;']) assert.ok(bodyOf('.bio-card-foot .dataset-list-rows').includes(declaration), `the foot's dataset rows have ${declaration}`);

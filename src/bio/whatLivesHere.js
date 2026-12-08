@@ -188,7 +188,8 @@ export function createWhatLivesHere({
   // (windowPosition) → true when another layer opens its own popup for a bare-globe click there (a bird radar's drape):
   // not armed, the click is that layer's and no spot is read (review #211).
   groundClaimed = () => false,
-  // ({ lat, lon }) after the card shows a spot: pans the globe when the card covers it (revealSpot.js; critic 2026-12-05).
+  // ({ lat, lon, radiusKm? }) after the card shows a spot (and the searched circle's radius): pans the globe when the card covers it, and
+  // rises when the circle is wider than the room left (revealSpot.js; critics 2026-12-05, 2026-12-08).
   revealSpot = () => {},
   // A touch screen (no hover, coarse pointer) is told to tap, and that × cancels: it has no Escape key (critic 2026-12-05).
   touch = () => Boolean(doc.defaultView?.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches),
@@ -305,13 +306,13 @@ export function createWhatLivesHere({
       layerRows = readRows(items, { lat, lon, signal, onRows: (rows) => { layerRows = rows; card.setLayers(rows); } }).rows;
     }
     card.showStatus(withLayers({ heading: HEADING, message: `Searching GBIF within ${radiusKm} km…` }));
-    revealSpot({ lat, lon });
+    revealSpot({ lat, lon, radiusKm });
     try {
       const near = await client.speciesNear({ lat, lon, radiusKm, years }, { signal });
       // a total with no species listed (every record in no listed group, or every group's search failed) still lists: the overview says why
       if (near.total === 0) {
         card.showStatus(withLayers({ heading: HEADING, message: `No CC0/CC BY records within ${radiusKm} km for ${yearLabel(years)}. Try a larger radius or all years.` }));
-        revealSpot({ lat, lon }); // longer than the status it replaced (review #215)
+        revealSpot({ lat, lon, radiusKm }); // longer than the status it replaced (review #215)
         return near;
       }
       // Names and datasets are looked up together under the search's signal, so a newer search or a cancel aborts both. A failed lookup
@@ -344,13 +345,13 @@ export function createWhatLivesHere({
         onRow: (row) => onPickSpecies({ taxonKey: row.key, name: row.primary, scientificName: row.secondary || (row.note ? null : row.primary) }),
         // no common name: the primary name is the scientific one (unless its lookup failed), so no second lookup (review #216)
       }));
-      revealSpot({ lat, lon }); // the list is taller than the status it replaced
+      revealSpot({ lat, lon, radiusKm }); // the list is taller than the status it replaced
       return near;
     } catch (error) {
       if (error?.name === 'AbortError') return null;
       console.error('[what-lives-here] GBIF search failed', { lat, lon, radiusKm, years, error });
       card.showStatus(withLayers({ heading: HEADING, message: `GBIF search failed (${error.message})`, retry: () => run(lat, lon) }));
-      revealSpot({ lat, lon }); // longer, and a Retry below it (review #215)
+      revealSpot({ lat, lon, radiusKm }); // longer, and a Retry below it (review #215)
       return null;
     }
   }

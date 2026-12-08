@@ -2134,6 +2134,13 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
   font: 12px/1.45 var(--font-sans);
 }
 .bio-card[hidden] { display: none; }
+/* Critic 4 (2026-12-08): on an upright phone the globe between the folded panels and the bottom stack is 380-550 px, and the card at 52vh
+   took 439 of the 553 at 390x844 (347 of 380 at 375x667), so a What lives here circle had no room left above it (revealSpot.js). Lower
+   there, it leaves the circle the room above it; the list and the Top datasets rows scroll inside it, and the credit keeps its fixed track.
+   42vh, not 38: at 375x667 38vh left the Top datasets rows 10 px at rest, less than one whole line (qa-species card-foot-rest). A width query, the phone composition's (ui.js): the short landscape block below comes later and gives the card its own region there. */
+@media (max-width: 720px) {
+  .bio-card { max-height: 42vh; }
+}
 /* Brief B fix round 1 (critic S1): a short window (phone landscape: 195 px of card between the header and the bottom bar) has width to spare,
    and at 360 px the filter line and the gbif.org credit wrap to two lines each. Wider there, each is one line, which is the height one whole
    species row needs above the fixed parts (measured at 667x375: 1 whole row and the credit whole at 560 px, none at 360). Only the width

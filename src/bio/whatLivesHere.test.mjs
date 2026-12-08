@@ -987,6 +987,9 @@ test('the spot is revealed after a spot reading, after the search status and aga
   search.controller.arm();
   await search.controller.handleClick(CLICK);
   assert.equal(searched.length, 2, 'status, then list');
+  // a search names its circle's radius, so the circle is kept in view too (critic 4, 2026-12-08); a read spot is a cross, with no radius
+  assert.deepEqual(searched.map((p) => p.radiusKm), [10, 10]);
+  assert.equal(shown[0].radiusKm, undefined);
   // positive control: a marker click or no value layer reveals nothing
   const none = [];
   rig({ readLayers: () => [], revealSpot: (p) => none.push(p) }).controller.handleClick(CLICK);
