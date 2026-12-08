@@ -155,13 +155,15 @@ try {
             const ctx = document.createElement('canvas').getContext('2d');
             ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
             const name = sel.options[sel.selectedIndex]?.textContent ?? '';
-            const face = sel.parentElement.querySelector(`.${sel.className}-face`);
+            const side = [...sel.classList].find((c) => /^cmp-(left|right)$/.test(c)); // one picker's own class, whatever else it carries
+            if (!side) throw new Error(`compare picker without a cmp-left/right class: "${sel.className}"`);
+            const face = sel.parentElement.querySelector(`.${side}-face`);
             if (!face || Number(cs.opacity) > 0) {
               const room = sel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 18;
               const frac = Math.round(Math.min(1, room / ctx.measureText(name).width) * 100) / 100;
               return { name, frac, whole: frac >= 1, by: 'select' };
             }
-            const drawn = face.querySelector(`.${sel.className}-name`);
+            const drawn = face.querySelector(`.${side}-name`);
             const fb = face.getBoundingClientRect(), nb = drawn.getBoundingClientRect();
             const lines = Math.round(nb.height / parseFloat(getComputedStyle(drawn).lineHeight));
             const inside = nb.left >= fb.left - 0.5 && nb.right <= fb.right + 0.5 && nb.top >= fb.top - 0.5 && nb.bottom <= fb.bottom + 0.5;
@@ -171,20 +173,22 @@ try {
           // every drape's name in the box each picker draws in: whole (no cut), in at most maxLines lines. Both sides: beside each
           // other each sits in its own grid track, so one side's box says nothing of the other's (review #239)
           allNames: [...panel.querySelectorAll('select')].map((sel) => ((maxLines) => {
-            const face = sel.parentElement.querySelector(`.${sel.className}-face`);
+            const side = [...sel.classList].find((c) => /^cmp-(left|right)$/.test(c)); // one picker's own class, whatever else it carries
+            if (!side) throw new Error(`compare picker without a cmp-left/right class: "${sel.className}"`);
+            const face = sel.parentElement.querySelector(`.${side}-face`);
             const names = [...sel.options].map((o) => o.textContent);
             if (!face || Number(getComputedStyle(sel).opacity) > 0) {
               const cs = getComputedStyle(sel);
               const ctx = document.createElement('canvas').getContext('2d');
               ctx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
               const room = sel.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 18;
-              return { side: sel.className, n: names.length, by: 'select', bad: names.filter((t) => ctx.measureText(t).width > room) };
+              return { side, n: names.length, by: 'select', bad: names.filter((t) => ctx.measureText(t).width > room) };
             }
             // a hidden copy of the face at its width, in the same cell (same font), given each name in turn
             const copy = face.cloneNode(true);
             copy.style.cssText += `;position:absolute;visibility:hidden;box-sizing:border-box;width:${face.getBoundingClientRect().width}px`;
             face.parentElement.appendChild(copy);
-            const drawn = copy.querySelector(`.${sel.className}-name`);
+            const drawn = copy.querySelector(`.${side}-name`);
             const lh = parseFloat(getComputedStyle(drawn).lineHeight);
             const bad = [];
             for (const t of names) {
@@ -193,7 +197,7 @@ try {
               if (lines > maxLines || drawn.scrollWidth > drawn.clientWidth + 1) bad.push(`${t} (${lines} lines)`);
             }
             copy.remove();
-            return { side: sel.className, n: names.length, by: 'face', bad };
+            return { side, n: names.length, by: 'face', bad };
           })(MAX_LINES)),
           divider: (() => { const b = document.getElementById('compare-divider').getBoundingClientRect(); const h = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return { t: Math.round(b.top), b: Math.round(b.bottom), grabbable: h?.id === 'compare-divider' }; })(),
         };
