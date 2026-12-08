@@ -66,13 +66,19 @@ test('layer: contract, observed-time recolour, faded cells, legend counts, recor
     // the row header shows getStats().count: cells with detections in scope, not every cell in the 7-day file (critic 4: "3.9K" over a legend of zeros)
     assert.equal(l.getStats().count, 1, 'live: only cell 1 burned in the last 24 h');
     assert.equal(l.getStats().cells, 2);
-    assert.ok(ds.entities.getById('fires:1').point.color.getValue().alpha < 0.2, 'no-data cell faded');
+    // faded below 0.5 alpha, the line qa-time-redraws and qa-fires-faded-tint draw between faded and burning
+    assert.ok(ds.entities.getById('fires:1').point.color.getValue().alpha < 0.5, 'no-data cell faded');
     assert.ok(ds.entities.getById('fires:0').point.color.getValue().alpha > 0.8);
     // critic 2026-12-08: a faded cell's black ring was darker than its fill, so crowded faded cells drew hollow rings; a faded
     // cell is now a tint with no outline, while a burning cell keeps its ring (positive control)
     const ring = (i) => [ds.entities.getById(`fires:${i}`).point.outlineWidth.getValue(), ds.entities.getById(`fires:${i}`).point.outlineColor.getValue().alpha];
-    assert.deepEqual(ring(1), [0, 0], 'faded cell: no outline');
+    assert.deepEqual(ring(1), [0, 0.4], 'faded cell: no outline width');
     assert.deepEqual(ring(0), [1, 0.6], 'burning cell: its 1 px ring');
+    // critic 2026-12-08 (2): Cesium mixes the outline color into a point's anti-aliased edge even at width 0, so a faded cell's outline
+    // color is its fill, not TRANSPARENT (black at alpha 0, which drew a dark rim), and it is 5 px at 0.4 alpha, not 4 px at 0.15
+    const faded = ds.entities.getById('fires:1').point;
+    assert.ok(faded.outlineColor.getValue().equals(faded.color.getValue()), 'faded cell: its edge blends to its own fill');
+    assert.deepEqual([faded.pixelSize.getValue(), faded.color.getValue().alpha], [5, 0.4]);
     let pings = 0; l.setRowControlsListener(() => pings++);
     assert.equal(l.setObservedTime('2026-09-09T20:00:00Z'), true);
     assert.equal(pings, 1);
