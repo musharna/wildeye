@@ -7,7 +7,7 @@ import {
   inatSuggestUrl, parseInatSuggest, gbifSuggestUrl, parseGbifSuggest, gbifMatchUrl, parseGbifMatch,
   speciesUrl, parseSpeciesName, createRateLimiter, createPool, fetchJson, RequestError, createBioClient, circlePolygonWkt, RADII_KM,
   polygonRefusal, gbifPortalAnyLocationUrl, SPECIES_MAP_LEGEND, SPECIES_TILE_SIZE_PX,
-  RATE_LIMIT_RETRIES, datasetUrl, parseDataset, datasetHref, taxonDatasetsUrl, parseTaxonDatasets, gbifPortalTaxonUrl, GBIF_BACKBONE_CHECKLIST_KEY, SEARCH_POLYGON_VERTICES,
+  RATE_LIMIT_RETRIES, RATE_LIMIT_DEFAULT_WAIT_MS, datasetUrl, parseDataset, datasetHref, taxonDatasetsUrl, parseTaxonDatasets, gbifPortalTaxonUrl, GBIF_BACKBONE_CHECKLIST_KEY, SEARCH_POLYGON_VERTICES,
 } from './gbif.js';
 
 const NOW = new Date('2026-09-13T12:00:00Z');
@@ -703,23 +703,30 @@ test('speciesNear sends the area search and every group search at once, and retu
   assert.deepEqual(near.species, LIFE_GROUPS.map((g, i) => ({ key: 1000 + i, count: 50 - i, group: g.id })));
 });
 
-test('speciesNear: a failed group search is that group\'s error; a failed area search fails the whole at once and stops the groups', async () => {
+test('speciesNear: a failed group search is that group\'s error; a failed area search is areaError while a group answered, and fails the whole only with every group', async () => {
   const plants = LIFE_GROUPS.find((g) => g.id === 'plants');
   const isPlants = (url) => new URL(url).searchParams.get('kingdomKey') === String(plants.filter.kingdomKey[0]);
+  const isArea = (url) => new URL(url).searchParams.get('facet') === 'datasetKey';
   const partial = createBioClient({ fetchImpl: async (url) => (isPlants(url) ? httpError(503) : ok(groupBody(url))) });
   const near = await partial.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' });
   assert.deepEqual(near.groups.find((g) => g.id === 'plants'), { id: 'plants', label: 'Plants', short: 'plants', total: null, species: [], error: 'HTTP 503' });
-  // positive control: the other groups still list
+  // positive control: the other groups still list, and the area answered
   assert.equal(near.groups.filter((g) => g.error === null && g.species.length === 1).length, LIFE_GROUPS.length - 1);
-  // the area search failing rejects before the groups answer, and aborts them
-  const aborted = [];
-  const areaDown = createBioClient({ fetchImpl: (url, { signal }) => {
-    if (new URL(url).searchParams.get('facet') === 'datasetKey') return Promise.resolve(httpError(500));
-    return new Promise((resolve, reject) => signal.addEventListener('abort', () => { aborted.push(url); reject(signal.reason); }));
-  } });
-  await assert.rejects(areaDown.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' }), (e) => e instanceof RequestError && e.status === 500);
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(aborted.length, LIFE_GROUPS.length);
+  assert.deepEqual([near.total, near.areaError], [1000, null]);
+  // live 2026-12-08: GBIF answered the area search 429 while the groups answered, and the card failed. Now the groups list, with the
+  // area's failure as areaError and no total or datasets.
+  const areaBusy = createBioClient({ fetchImpl: async (url) => (isArea(url) ? httpError(429) : ok(groupBody(url))) });
+  const busy = await areaBusy.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' });
+  assert.deepEqual([busy.total, busy.datasets, busy.areaError], [null, [], 'HTTP\u00a0429']);
+  assert.deepEqual(busy.groups.map((g) => [g.id, g.total, g.error]), LIFE_GROUPS.map((g, i) => [g.id, 100 - i, null]));
+  assert.equal(busy.species.length, LIFE_GROUPS.length);
+  // one group answering is enough
+  const oneLeft = createBioClient({ fetchImpl: async (url) => (isArea(url) || !isPlants(url) ? httpError(503) : ok(groupBody(url))) });
+  const one = await oneLeft.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' });
+  assert.deepEqual(one.groups.filter((g) => !g.error).map((g) => g.id), ['plants']);
+  // every search failed: the area's error fails the whole, as before
+  const allDown = createBioClient({ fetchImpl: async (url) => httpError(isArea(url) ? 500 : 503) });
+  await assert.rejects(allDown.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' }), (e) => e instanceof RequestError && e.status === 500);
   // the caller's abort rejects with an AbortError, not a group error
   const ctl = new AbortController();
   const hanging = createBioClient({ fetchImpl: (url, { signal }) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason))) });
@@ -732,7 +739,7 @@ test('speciesNear: a failed group search is that group\'s error; a failed area s
 // wait as told and try again, up to RATE_LIMIT_RETRIES times; positive control in the same test: the retried search answers, and every other
 // kind of failure still fails at once.
 const tooMany = (retryAfter) => ({ ok: false, status: 429, headers: new Headers(retryAfter === null ? {} : { 'retry-after': retryAfter }), json: async () => ({}) });
-test('fetchJson: an HTTP 429 with a short Retry-After is tried again after it, up to rateLimitRetries times; a long one, none, or one more 429 fails', async () => {
+test('fetchJson: an HTTP 429 with a short Retry-After, or an unreadable one, is tried again after it, up to rateLimitRetries times; a long one or one more 429 fails', async () => {
   const warn = console.warn;
   const warned = [];
   console.warn = (...args) => warned.push(args);
@@ -748,13 +755,20 @@ test('fetchJson: an HTTP 429 with a short Retry-After is tried again after it, u
     calls.length = 0;
     assert.deepEqual(await fetchJson('https://x.test/j', { fetchImpl: answering([tooMany('3'), tooMany('3'), ok({ j: 1 })]), rateLimitRetries: 2, retryJitterMs: 1000, random: () => 0.25, sleep }), { j: 1 });
     assert.deepEqual(slept, [3250, 6250]);
-    // one 429 more than rateLimitRetries fails; so does a wait above retryAfterMaxMs, a 429 without a number of seconds, or the default (none)
+    // A browser cannot read GBIF's Retry-After (not in Access-Control-Expose-Headers: headless Chrome read null on 19 of 19 live 429s,
+    // 2026-12-08), so a 429 whose header is missing, or not a number of seconds, waits RATE_LIMIT_DEFAULT_WAIT_MS (GBIF's measured 3 s)
+    for (const header of [null, 'Wed, 21 Oct 2026 07:28:00 GMT']) {
+      slept.length = 0;
+      assert.deepEqual(await fetchJson('https://x.test/d', { fetchImpl: answering([tooMany(header), ok({ d: 1 })]), rateLimitRetries: 2, sleep }), { d: 1 });
+      assert.deepEqual(slept, [RATE_LIMIT_DEFAULT_WAIT_MS]);
+    }
+    assert.equal(RATE_LIMIT_DEFAULT_WAIT_MS, 3000);
+    // one 429 more than rateLimitRetries fails; so does a wait above retryAfterMaxMs, or the default (none)
     for (const [answers, options] of [
       [[tooMany('0'), tooMany('0'), tooMany('0')], { rateLimitRetries: 2 }],
       [[tooMany('6')], { rateLimitRetries: 2 }],
       [[tooMany('3')], { rateLimitRetries: 2, retryAfterMaxMs: 2000 }],
-      [[tooMany(null)], { rateLimitRetries: 2 }],
-      [[tooMany('Wed, 21 Oct 2026 07:28:00 GMT')], { rateLimitRetries: 2 }],
+      [[tooMany(null)], { rateLimitRetries: 2, retryAfterMaxMs: 2000 }],
       [[tooMany('0')], {}],
       [[httpError(503)], { rateLimitRetries: 2 }],
     ]) {

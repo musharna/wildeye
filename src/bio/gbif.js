@@ -22,6 +22,12 @@ export const FACET_TIMEOUT_MS = 25000;
  */
 export const RATE_LIMIT_RETRY_MAX_MS = 5000;
 export const RATE_LIMIT_RETRIES = 2;
+/**
+ * The wait when a 429's Retry-After cannot be read. GBIF does not list Retry-After in Access-Control-Expose-Headers, so a page on another
+ * origin reads null for it (headless Chrome on musharna.github.io, 2026-12-08: 19 of 24 burst searches answered 429, every Retry-After null),
+ * and the retry above never ran in a browser. GBIF sent "Retry-After: 3" on every 429 measured outside the browser.
+ */
+export const RATE_LIMIT_DEFAULT_WAIT_MS = 3000;
 /** Spread over the retries of the 8 searches (fetchJson): qa-species saw 3 groups throttled, retried together, and throttled again twice. */
 export const RATE_LIMIT_JITTER_MS = 2000;
 /**
@@ -537,9 +543,10 @@ function sleepUnlessAborted(ms, signal) {
   });
 }
 
+/** A 429's Retry-After in ms: its seconds where the header can be read, else RATE_LIMIT_DEFAULT_WAIT_MS (a browser cannot read it from GBIF). */
 function retryAfterMs(res) {
   const value = res.headers?.get?.('retry-after');
-  return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) * 1000 : null;
+  return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) * 1000 : RATE_LIMIT_DEFAULT_WAIT_MS;
 }
 
 async function fetchJsonOnce(url, { signal, timeoutMs, fetchImpl }) {
@@ -626,31 +633,31 @@ export function createBioClient({
      * → { total, datasets, groups: [{ id, label, short, total, species, error }] in LIFE_GROUPS order, species: every group's species in
      * that order, each with its `group` id }.
      */
+    /**
+     * The area search (total, datasets) and one search per life group, sent at once. A failed group search is that group's error. A failed
+     * area search is `areaError` (total null, no datasets) while any group search answered, so the card still lists what lives here (live
+     * 2026-12-08: GBIF answered the area search 429 and the card failed with its groups in hand); with every search failed it throws.
+     */
     async speciesNear(args, { signal = null } = {}) {
-      // the group searches stop with the caller's signal, or when the area search fails and the result is gone
-      const round = new AbortController();
-      const onCallerAbort = () => round.abort(signal.reason);
-      if (signal?.aborted) onCallerAbort();
-      else signal?.addEventListener('abort', onCallerAbort, { once: true });
-      const groupRuns = LIFE_GROUPS.map((group) => getNear(nearGroupUrl({ ...args, group }), round.signal).then(parseSpeciesNear).then(
-        ({ total, species }) => ({ total, species, error: null }),
-        (error) => {
-          if (error?.name === 'AbortError' || round.signal.aborted) throw error;
-          return { total: null, species: [], error: error?.message || String(error) };
-        },
-      ));
-      let area;
-      let found;
-      try {
-        [area, ...found] = await Promise.all([getNear(speciesNearUrl(args), signal).then(parseSpeciesNear), ...groupRuns]);
-      } catch (error) {
-        round.abort();
-        throw error;
-      } finally {
-        signal?.removeEventListener('abort', onCallerAbort);
-      }
-      const groups = LIFE_GROUPS.map(({ id, label, short }, i) => ({ id, label, short, ...found[i], species: found[i].species.map((s) => ({ ...s, group: id })) }));
-      return { total: area.total, datasets: area.datasets, groups, species: groups.flatMap((g) => g.species) };
+      const settle = (run) => run.then((value) => ({ value, error: null }), (error) => {
+        if (error?.name === 'AbortError' || signal?.aborted) throw error;
+        return { value: null, error };
+      });
+      const [area, ...found] = await Promise.all([
+        settle(getNear(speciesNearUrl(args), signal).then(parseSpeciesNear)),
+        ...LIFE_GROUPS.map((group) => settle(getNear(nearGroupUrl({ ...args, group }), signal).then(parseSpeciesNear))),
+      ]);
+      if (area.error && found.every((g) => g.error)) throw area.error;
+      const groups = LIFE_GROUPS.map(({ id, label, short }, i) => (found[i].error
+        ? { id, label, short, total: null, species: [], error: found[i].error.message || String(found[i].error) }
+        : { id, label, short, total: found[i].value.total, species: found[i].value.species.map((s) => ({ ...s, group: id })), error: null }));
+      return {
+        total: area.error ? null : area.value.total,
+        datasets: area.error ? [] : area.value.datasets,
+        areaError: area.error ? area.error.message || String(area.error) : null,
+        groups,
+        species: groups.flatMap((g) => g.species),
+      };
     },
     async taxonDatasets(args, { signal = null } = {}) {
       return parseTaxonDatasets(await getFacet(taxonDatasetsUrl(args), signal));
