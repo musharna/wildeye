@@ -372,6 +372,26 @@ test('the overview folds when the Top datasets rows show less than one whole lin
   assert.deepEqual([...classes], ['bio-card--fold-overview']);
 });
 
+// Live 2026-12-08 (What lives here, area search 429): a list can carry a notice under its filter line, for a part that did not load, with a
+// Retry that calls back; positive control: a list without one has nothing under the filter.
+test('a list notice sits under the filter line with a Retry that calls back; without a notice there is none', () => {
+  const doc = cardDoc();
+  const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });
+  const filter = card.element.querySelector('.bio-card-filter');
+  const base = { heading: 'What lives here', filterLine: 'CC0 and CC BY records · 2017–2026 · within 10 km', entries: [{ key: 1, count: 1, scientificName: 'A b', commonName: null }], onRow: () => {}, footer: 'f', footerHref: 'https://www.gbif.org/occurrence/search' };
+  card.showList(base);
+  assert.deepEqual(filter.children, []);
+  let retried = 0;
+  card.showList({ ...base, notice: { text: 'GBIF was busy: the record total and top datasets did not load (HTTP\u00a0429).', retry: () => { retried += 1; } } });
+  assert.equal(filter.textContent, 'CC0 and CC BY records · 2017–2026 · within 10 km');
+  const [notice] = filter.children;
+  assert.deepEqual([notice.tag, notice.className, notice.textContent], ['span', 'bio-card-notice', 'GBIF was busy: the record total and top datasets did not load (HTTP\u00a0429).']);
+  const [button] = notice.children;
+  assert.deepEqual([button.tag, button.type, button.className, button.textContent], ['button', 'button', 'bio-card-retry', 'Retry']);
+  button.listeners.click();
+  assert.equal(retried, 1);
+});
+
 test('a list footer can carry a plain-text note before its link; without one the footer is just the link', () => {
   const doc = cardDoc();
   const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });

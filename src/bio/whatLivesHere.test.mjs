@@ -389,6 +389,49 @@ test('Retry on a failed search sends a new search at the same point, with the ra
   assert.equal(r.calls.card.at(-1).filterLine, 'CC0 and CC BY records · all years · within 50 km · 2 records');
 });
 
+// Live 2026-12-08: GBIF answered the area search 429 while the 7 group searches answered, and the card said only "GBIF search failed". Now
+// the groups list; the filter line has no total, the card says the total and datasets did not load, and its Retry searches again. Positive
+// control in the same test: the Retry's full answer lists the total and no notice; and with every search failed the card fails as before.
+test('an area search that failed while groups answered lists the groups with a notice and a Retry; every search failed is a failure', async () => {
+  let attempts = 0;
+  const r = rig({
+    speciesNear: async () => {
+      attempts += 1;
+      const near = asNear({ total: 2, species: [{ key: 5232437, count: 2 }], datasets: [{ key: INAT_RG, count: 2 }] });
+      if (attempts === 1) return { ...near, total: null, datasets: [], areaError: 'HTTP\u00a0429', areaStatus: 429 };
+      if (attempts === 2) return { ...near, areaError: null, areaStatus: null };
+      if (attempts === 3) return { ...near, total: null, datasets: [], areaError: 'HTTP\u00a0500', areaStatus: 500 };
+      throw new Error('HTTP\u00a0429');
+    },
+  });
+  r.controller.arm();
+  const logged = await captureConsoleError(() => r.controller.handleClick(CLICK));
+  const busy = r.calls.card.at(-1);
+  assert.equal(busy.kind, 'list');
+  assert.equal(busy.filterLine, 'CC0 and CC BY records · 2017–2026 · within 10 km');
+  assert.equal(busy.notice.text, 'GBIF was busy: the record total and top datasets did not load (HTTP\u00a0429).');
+  assert.deepEqual(busy.datasets, []);
+  assert.equal(busy.overview, 'Records by group: birds 2', 'no "other" without the total');
+  assert.deepEqual(busy.sections.map((sct) => sct.heading), ['Birds · 2 records']);
+  assert.ok(logged.some((args) => /area search failed/.test(String(args[0])) && args[1].error === 'HTTP\u00a0429'));
+  assert.ok(!logged.some((args) => /count more records/.test(String(args[0]))), 'no "other" sum against a missing total');
+  await busy.notice.retry();
+  assert.equal(r.calls.near.length, 2, 'Retry sends a new search');
+  const full = r.calls.card.at(-1);
+  assert.deepEqual([full.kind, full.filterLine, full.notice], ['list', 'CC0 and CC BY records · 2017–2026 · within 10 km · 2 records', null]);
+  // review #234: "busy" is GBIF's 429; another failure is said as it is
+  r.controller.arm();
+  await captureConsoleError(() => r.controller.handleClick(CLICK));
+  assert.equal(r.calls.card.at(-1).notice.text, 'The record total and top datasets did not load (HTTP\u00a0500).');
+  // every search failed: speciesNear throws and the card fails, with its Retry
+  r.controller.arm();
+  await captureConsoleError(() => r.controller.handleClick(CLICK));
+  const failed = r.calls.card.at(-1);
+  assert.equal(failed.kind, 'status');
+  assert.equal(failed.message, 'GBIF search failed (HTTP\u00a0429)');
+  assert.equal(typeof failed.retry, 'function');
+});
+
 test('Escape while armed disarms (cursor back, onArmedChange(false)); other keys and Escape when not armed change nothing', () => {
   const r = rig();
   r.controller.arm();

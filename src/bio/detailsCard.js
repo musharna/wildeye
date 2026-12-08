@@ -358,10 +358,23 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
     },
     /** `datasets` ({ key, count, title, doi, error }, facet order) are named above the foot's gbif.org link (R-7u). */
     /** `overview` (one line under the filter) and `sections` ([{ heading, entries }], rendered in place of the flat `entries`) are optional. */
-    showList({ heading, filterLine, overview = null, entries, sections = null, datasets = [], datasetsHeading = null, footer, footerHref, footerNote = null, onRow, layers = [] }) {
+    /** `notice` ({ text, retry }) is a line under the filter, with a Retry, for a part of the list that did not load. */
+    showList({ heading, filterLine, overview = null, entries, sections = null, datasets = [], datasetsHeading = null, footer, footerHref, footerNote = null, onRow, layers = [], notice = null }) {
       showListContent(heading, () => {
         renderLayers(layers);
         filter.textContent = filterLine;
+        if (notice) {
+          const line = doc.createElement('span');
+          line.className = 'bio-card-notice';
+          line.textContent = notice.text;
+          const button = doc.createElement('button');
+          button.type = 'button';
+          button.className = 'bio-card-retry';
+          button.textContent = 'Retry';
+          button.addEventListener('click', () => notice.retry());
+          line.appendChild(button);
+          filter.appendChild(line);
+        }
         overviewEl.textContent = overview ?? '';
         // review #231: the flat rows are built only for a list without sections
         if (sections) renderSectionsInto(body, sections, doc, onRow);

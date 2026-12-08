@@ -2179,6 +2179,9 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 .bio-card-layers { list-style: none; margin: 0 0 6px; padding: 0; color: var(--text-primary); font-size: 12px; line-height: 1.45; }
 .bio-card-layers[hidden] { display: none; }
 .bio-card-filter:empty { display: none; }
+/* a part of the list that did not load (What lives here's area search), on its own line with its Retry */
+.bio-card-notice { display: block; margin-top: 3px; }
+.bio-card-notice .bio-card-retry { margin-left: 8px; padding: 2px 8px; }
 /* The groups of life the list names and their record counts (whatLivesHere.js groupsOverview): fixed above the list, so a phone that shows
    only the first group's rows still says what else lives here. */
 .bio-card-overview { color: var(--text-primary); font-size: 12px; line-height: 1.3; }

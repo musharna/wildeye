@@ -141,11 +141,11 @@ function shownGroups(near) {
  * ("other"): the list leads with whichever group has the most records, and on a phone only its first rows show, so this line is where a
  * visitor sees what else lives here (critic 2026-12-07: a list of 10 birds at Central Park). Record counts, not species counts: a group's
  * count says how much it is recorded, which the Top datasets heading explains. "other" is left out when a group's search failed, since
- * its records cannot be told apart then. Null when no group has records and none failed.
+ * its records cannot be told apart then, or when the area's total did not load. Null when no group has records and none failed.
  */
 export function groupsOverview(near) {
   const parts = shownGroups(near).map((g) => (g.error ? `${g.short}: search failed` : `${g.short} ${compactCount.format(g.total)}`));
-  if (near.groups.every((g) => !g.error)) {
+  if (near.total !== null && near.groups.every((g) => !g.error)) {
     const other = near.total - near.groups.reduce((sum, g) => sum + g.total, 0);
     if (other < 0) console.error('[what-lives-here] the groups count more records than the area', { total: near.total, groups: near.groups.map((g) => [g.id, g.total]) });
     if (other > 0) parts.push(`other ${compactCount.format(other)}`);
@@ -310,7 +310,7 @@ export function createWhatLivesHere({
     try {
       const near = await client.speciesNear({ lat, lon, radiusKm, years }, { signal });
       // a total with no species listed (every record in no listed group, or every group's search failed) still lists: the overview says why
-      if (near.total === 0) {
+      if (!near.areaError && near.total === 0) {
         card.showStatus(withLayers({ heading: HEADING, message: `No CC0/CC BY records within ${radiusKm} km for ${yearLabel(years)}. Try a larger radius or all years.` }));
         revealSpot({ lat, lon, radiusKm }); // longer than the status it replaced (review #215)
         return near;
@@ -331,9 +331,14 @@ export function createWhatLivesHere({
       const circleOnGbif = polygonRefusal({ lat, lon, radiusKm }) === null;
       const entries = near.species.map((s, i) => ({ key: s.key, count: s.count, scientificName: names[i].scientificName, commonName: names[i].commonName, error: names[i].error, group: s.group }));
       for (const g of near.groups) if (g.error) console.error('[what-lives-here] GBIF group search failed', { lat, lon, radiusKm, years, group: g.id, error: g.error });
+      // the area search failed and some group searches answered: the groups list, and the card says the total and datasets did not load
+      if (near.areaError) console.error('[what-lives-here] GBIF area search failed; listing the groups that answered', { lat, lon, radiusKm, years, error: near.areaError });
+      const base = `CC0 and CC BY records · ${yearLabel(years)} · within ${radiusKm} km`;
       card.showList(withLayers({
         heading: HEADING,
-        filterLine: `CC0 and CC BY records · ${yearLabel(years)} · within ${radiusKm} km · ${near.total.toLocaleString('en-US')} records`,
+        filterLine: near.areaError ? base : `${base} · ${near.total.toLocaleString('en-US')} records`,
+        // "busy" only for GBIF's 429 (review of PR 234): a 500 or a timeout is not GBIF saying it is busy
+        notice: near.areaError ? { text: `${near.areaStatus === 429 ? 'GBIF was busy: the' : 'The'} record total and top datasets did not load (${near.areaError}).`, retry: () => run(lat, lon) } : null,
         overview: groupsOverview(near),
         entries,
         sections: groupSections(near, entries),
