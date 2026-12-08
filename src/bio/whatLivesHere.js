@@ -4,8 +4,8 @@ import { EARTH_RADIUS_KM, SEARCH_POLYGON_VERTICES, gbifPortalAnyLocationUrl, gbi
 
 /**
  * "What lives here" (spec: docs/superpowers/specs/2026-09-13-species-search-design.md). The SPECIES panel
- * arms a one-shot click. A click on the ground lists the 20 species with the most CC0 and CC BY GBIF records
- * within the chosen radius, and names the 5 datasets with the most of those records, with DOI links (R-7u). A click on a marker is left to the normal click; a click on the sky stays armed. The searched
+ * arms a one-shot click. A click on the ground lists, for each group of life with records (gbif.js LIFE_GROUPS), the 3 species with the
+ * most CC0 and CC BY GBIF records within the chosen radius, and names the 5 datasets with the most of those records, with DOI links (R-7u). A click on a marker is left to the normal click; a click on the sky stays armed. The searched
  * circle is outlined on the ground with a small cross at the clicked point, neither pickable, while the card shows that search's
  * status or list: the outline goes when the card
  * stops showing it for any reason (closed, dismissed, or replaced by a marker's details), when WHAT LIVES HERE is armed again, and
@@ -126,6 +126,42 @@ export function datasetLean(near, titles) {
   if (share < LEAN_SHARE) return null;
   const from = top === 0 ? 'the first' : titles?.[top]?.title || 'one dataset';
   return `Top datasets · ${Math.round(share * 100)}% of records from ${from}`;
+}
+
+const compactCount = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+/** The groups with records or a failed search: most records first, failures last, ties in LIFE_GROUPS order. */
+function shownGroups(near) {
+  const shown = near.groups.filter((g) => g.error || g.total > 0);
+  return shown.map((g, i) => ({ g, i })).sort((a, b) => (b.g.total ?? -1) - (a.g.total ?? -1) || a.i - b.i).map(({ g }) => g);
+}
+
+/**
+ * One line under the filter naming every group of life with records here and how many, most first, then the records in none of them
+ * ("other"): the list leads with whichever group has the most records, and on a phone only its first rows show, so this line is where a
+ * visitor sees what else lives here (critic 2026-12-07: a list of 10 birds at Central Park). Record counts, not species counts: a group's
+ * count says how much it is recorded, which the Top datasets heading explains. "other" is left out when a group's search failed, since
+ * its records cannot be told apart then. Null when no group has records and none failed.
+ */
+export function groupsOverview(near) {
+  const parts = shownGroups(near).map((g) => (g.error ? `${g.short}: search failed` : `${g.short} ${compactCount.format(g.total)}`));
+  if (near.groups.every((g) => !g.error)) {
+    const other = near.total - near.groups.reduce((sum, g) => sum + g.total, 0);
+    if (other < 0) console.error('[what-lives-here] the groups count more records than the area', { total: near.total, groups: near.groups.map((g) => [g.id, g.total]) });
+    if (other > 0) parts.push(`other ${compactCount.format(other)}`);
+  }
+  return parts.length ? `Records by group: ${parts.join(' · ')}` : null;
+}
+
+/**
+ * The list's sections: per shown group (shownGroups order) a heading with its record count, or its failure, and its species' entries. A group
+ * whose records name no species (identified to genus only) is in the overview and has no section.
+ */
+export function groupSections(near, entries) {
+  return shownGroups(near).filter((g) => g.error || g.species.length).map((g) => ({
+    heading: g.error ? `${g.label}: GBIF search failed (${g.error})` : `${g.label} · ${g.total.toLocaleString('en-US')} records`,
+    entries: entries.filter((e) => e.group === g.id),
+  }));
 }
 
 export function createWhatLivesHere({
@@ -272,7 +308,8 @@ export function createWhatLivesHere({
     revealSpot({ lat, lon });
     try {
       const near = await client.speciesNear({ lat, lon, radiusKm, years }, { signal });
-      if (near.species.length === 0) {
+      // a total with no species listed (every record in no listed group, or every group's search failed) still lists: the overview says why
+      if (near.total === 0) {
         card.showStatus(withLayers({ heading: HEADING, message: `No CC0/CC BY records within ${radiusKm} km for ${yearLabel(years)}. Try a larger radius or all years.` }));
         revealSpot({ lat, lon }); // longer than the status it replaced (review #215)
         return near;
@@ -291,10 +328,14 @@ export function createWhatLivesHere({
       // gbif.org's location filter is a polygon. Where the circle cannot be one (the search used geoDistance), the card says
       // so and links the same licences and years with no location filter.
       const circleOnGbif = polygonRefusal({ lat, lon, radiusKm }) === null;
+      const entries = near.species.map((s, i) => ({ key: s.key, count: s.count, scientificName: names[i].scientificName, commonName: names[i].commonName, error: names[i].error, group: s.group }));
+      for (const g of near.groups) if (g.error) console.error('[what-lives-here] GBIF group search failed', { lat, lon, radiusKm, years, group: g.id, error: g.error });
       card.showList(withLayers({
         heading: HEADING,
         filterLine: `CC0 and CC BY records · ${yearLabel(years)} · within ${radiusKm} km · ${near.total.toLocaleString('en-US')} records`,
-        entries: near.species.map((s, i) => ({ key: s.key, count: s.count, scientificName: names[i].scientificName, commonName: names[i].commonName, error: names[i].error })),
+        overview: groupsOverview(near),
+        entries,
+        sections: groupSections(near, entries),
         datasets: near.datasets.map((d, i) => ({ key: d.key, count: d.count, title: datasets[i].title, doi: datasets[i].doi, error: datasets[i].error })),
         footer: circleOnGbif ? 'Occurrence data: GBIF.org, CC0 and CC BY records only' : 'Occurrence data: GBIF.org, CC0 and CC BY records, all locations',
         footerHref: circleOnGbif ? gbifPortalUrl({ lat, lon, radiusKm, years }) : gbifPortalAnyLocationUrl({ years }),

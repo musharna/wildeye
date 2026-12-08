@@ -187,27 +187,63 @@ export function effortTileTemplate({ classKey, years, now = new Date() }) {
   return `${GBIF_API}/v2/map/occurrence/adhoc/{z}/{x}/{y}.mvt?${params}`;
 }
 
-/** Species rows in a what-lives-here list, dataset rows under it, and dataset rows under the species map legend (R-7u). */
-export const NEAR_SPECIES_LIMIT = 20;
+/** Species rows per life group in a what-lives-here list, dataset rows under it, and dataset rows under the species map legend (R-7u). */
+export const NEAR_GROUP_SPECIES_LIMIT = 3;
 export const NEAR_DATASET_LIMIT = 5;
 export const TAXON_DATASET_LIMIT = 3;
 
 /**
- * The 20 species and the 5 datasets with the most CC0 / CC BY records within `radiusKm` of a point, as two facets of one search, each
- * with its own limit: the circlePolygonWkt polygon, or GBIF's geoDistance where the circle cannot be a polygon (polygonRefusal), as every
- * search did before the polygon.
+ * The groups of life a what-lives-here list names, each searched on its own beside the area search, in the same round (createBioClient
+ * speciesNear). One list of the most-recorded species was all birds wherever eBird records: at Central Park, 10 km, 99% of 3.7 million
+ * records are birds and eBird holds 98% (live 2026-12-07; critic 2026-12-07: "reads as only birds live in NYC"). `filter` is a GBIF
+ * occurrence-search parameter and its keys (Backbone; several values of one parameter are OR-ed). The groups do not overlap, so the
+ * records in none of them are the area's total less theirs. Reptiles: the Backbone splits Reptilia into Testudines, Squamata,
+ * Crocodylia and Sphenodontia classes beside it. Fish: ray-finned, cartilaginous and lobe-finned. Fungi include the lichens.
  */
-export function speciesNearUrl({ lat, lon, radiusKm, years, now = new Date() }) {
+export const LIFE_GROUPS = Object.freeze([
+  Object.freeze({ id: 'birds', label: 'Birds', short: 'birds', filter: Object.freeze({ classKey: Object.freeze([212]) }) }),
+  Object.freeze({ id: 'mammals', label: 'Mammals', short: 'mammals', filter: Object.freeze({ classKey: Object.freeze([359]) }) }),
+  Object.freeze({ id: 'herps', label: 'Reptiles and amphibians', short: 'reptiles & amphibians', filter: Object.freeze({ classKey: Object.freeze([358, 11418114, 11592253, 11493978, 11569602, 131]) }) }),
+  Object.freeze({ id: 'fish', label: 'Fish', short: 'fish', filter: Object.freeze({ classKey: Object.freeze([204, 121, 238]) }) }),
+  Object.freeze({ id: 'insects', label: 'Insects', short: 'insects', filter: Object.freeze({ classKey: Object.freeze([216]) }) }),
+  Object.freeze({ id: 'plants', label: 'Plants', short: 'plants', filter: Object.freeze({ kingdomKey: Object.freeze([6]) }) }),
+  Object.freeze({ id: 'fungi', label: 'Fungi and lichens', short: 'fungi & lichens', filter: Object.freeze({ kingdomKey: Object.freeze([5]) }) }),
+]);
+
+/** The area filter and the record filters every what-lives-here search shares, so the area total and each group count the same records. */
+function nearParams({ lat, lon, radiusKm, years, now }) {
   checkPoint(lat, lon, radiusKm);
   const area = polygonRefusal({ lat, lon, radiusKm }) === null
     ? { geometry: circlePolygonWkt({ lat, lon, radiusKm }) }
     : { geoDistance: `${lat.toFixed(4)},${lon.toFixed(4)},${radiusKm}km` };
   // checklistKey: the speciesKey facet answers in the keys of the checklist the search names (GBIF_BACKBONE_CHECKLIST_KEY).
-  const params = new URLSearchParams({ ...area, checklistKey: GBIF_BACKBONE_CHECKLIST_KEY, hasCoordinate: 'true', hasGeospatialIssue: 'false' });
-  params.append('facet', 'speciesKey');
+  return new URLSearchParams({ ...area, checklistKey: GBIF_BACKBONE_CHECKLIST_KEY, hasCoordinate: 'true', hasGeospatialIssue: 'false' });
+}
+
+/**
+ * The area search: the count of CC0 / CC BY records within `radiusKm` of a point and the 5 datasets with the most of them, in the
+ * circlePolygonWkt polygon, or GBIF's geoDistance where the circle cannot be a polygon (polygonRefusal), as every search did before the polygon.
+ */
+export function speciesNearUrl({ lat, lon, radiusKm, years, now = new Date() }) {
+  const params = nearParams({ lat, lon, radiusKm, years, now });
   params.append('facet', 'datasetKey');
-  params.set('speciesKey.facetLimit', String(NEAR_SPECIES_LIMIT));
   params.set('datasetKey.facetLimit', String(NEAR_DATASET_LIMIT));
+  params.set('limit', '0');
+  appendRecordFilters(params, years, now);
+  return `${GBIF_API}/v1/occurrence/search?${params}`;
+}
+
+/**
+ * One life group's search in the same area: its record count and its NEAR_GROUP_SPECIES_LIMIT most-recorded species. The limit is the
+ * search's `facetLimit`: GBIF never returns more than that for a field (default 10), whatever `<field>.facetLimit` asks, so the old
+ * `speciesKey.facetLimit=20` listed 10 (live 2026-12-07).
+ */
+export function nearGroupUrl({ lat, lon, radiusKm, years, group, now = new Date() }) {
+  if (!group?.filter || !Object.keys(group.filter).length) throw new Error(`nearGroupUrl: group ${group?.id} has no filter`);
+  const params = nearParams({ lat, lon, radiusKm, years, now });
+  for (const [name, keys] of Object.entries(group.filter)) for (const key of keys) params.append(name, String(key));
+  params.append('facet', 'speciesKey');
+  params.set('facetLimit', String(NEAR_GROUP_SPECIES_LIMIT));
   params.set('limit', '0');
   appendRecordFilters(params, years, now);
   return `${GBIF_API}/v1/occurrence/search?${params}`;
@@ -372,6 +408,41 @@ export function speciesUrl(key) {
   return `${GBIF_API}/v1/species/${key}`;
 }
 
+/** Every vernacular name GBIF holds for a taxon, from every checklist (a species has up to a few hundred). */
+export function vernacularNamesUrl(key) {
+  return `${GBIF_API}/v1/species/${key}/vernacularNames?limit=1000`;
+}
+
+/**
+ * A vernacular name with a qualifier in brackets: the Backbone's one `vernacularName` is a pick among the checklists' names, and for some
+ * species it is a name for part of the species or one written to tell homonyms apart ("Canada Goose (canadensis Group)", a Clements
+ * subspecies group; "Milkweed [butterfly]" for the monarch; live 2026-12-07). The common name of the whole species carries no qualifier.
+ */
+export const QUALIFIED_NAME = /[()[\]]/;
+
+/**
+ * The English name most of the checklists use, compared without case and in its most used spelling, from a vernacularNames response;
+ * names with a qualifier (QUALIFIED_NAME) are not candidates. Null when there is none. Live 2026-12-07: Branta canadensis "Canada Goose"
+ * (15 of its 34 English names), Danaus plexippus "Monarch" (13 of 41 with "monarch").
+ */
+export function commonEnglishName(json) {
+  if (!json || !Array.isArray(json.results)) throw new Error('GBIF vernacular names: response has no results');
+  const byName = new Map();
+  for (const r of json.results) {
+    if (r?.language !== 'eng' || typeof r.vernacularName !== 'string') continue;
+    const name = r.vernacularName.trim();
+    if (!name || QUALIFIED_NAME.test(name)) continue;
+    const entry = byName.get(name.toLowerCase()) ?? { total: 0, spellings: new Map() };
+    entry.total += 1;
+    entry.spellings.set(name, (entry.spellings.get(name) ?? 0) + 1);
+    byName.set(name.toLowerCase(), entry);
+  }
+  let best = null;
+  for (const entry of byName.values()) if (!best || entry.total > best.total) best = entry;
+  if (!best) return null;
+  return [...best.spellings].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+}
+
 export function parseSpeciesName(json) {
   if (!json || !Number.isInteger(json.key)) throw new Error('GBIF species: response has no key');
   const scientificName = json.canonicalName || json.scientificName;
@@ -499,8 +570,37 @@ export function createBioClient({
     async match(scientificName, { signal = null } = {}) {
       return parseGbifMatch(await get(gbifMatchUrl(scientificName), signal));
     },
+    /**
+     * The area search and one search per LIFE_GROUPS group, all sent at once (one round). The area search failing fails the whole (as soon as
+     * it fails); a group failing is that group's `error`, and the others still list. An abort rejects with the AbortError.
+     * → { total, datasets, groups: [{ id, label, short, total, species, error }] in LIFE_GROUPS order, species: every group's species in
+     * that order, each with its `group` id }.
+     */
     async speciesNear(args, { signal = null } = {}) {
-      return parseSpeciesNear(await getFacet(speciesNearUrl(args), signal));
+      // the group searches stop with the caller's signal, or when the area search fails and the result is gone
+      const round = new AbortController();
+      const onCallerAbort = () => round.abort(signal.reason);
+      if (signal?.aborted) onCallerAbort();
+      else signal?.addEventListener('abort', onCallerAbort, { once: true });
+      const groupRuns = LIFE_GROUPS.map((group) => getFacet(nearGroupUrl({ ...args, group }), round.signal).then(parseSpeciesNear).then(
+        ({ total, species }) => ({ total, species, error: null }),
+        (error) => {
+          if (error?.name === 'AbortError' || round.signal.aborted) throw error;
+          return { total: null, species: [], error: error?.message || String(error) };
+        },
+      ));
+      let area;
+      let found;
+      try {
+        [area, ...found] = await Promise.all([getFacet(speciesNearUrl(args), signal).then(parseSpeciesNear), ...groupRuns]);
+      } catch (error) {
+        round.abort();
+        throw error;
+      } finally {
+        signal?.removeEventListener('abort', onCallerAbort);
+      }
+      const groups = LIFE_GROUPS.map(({ id, label, short }, i) => ({ id, label, short, ...found[i], species: found[i].species.map((s) => ({ ...s, group: id })) }));
+      return { total: area.total, datasets: area.datasets, groups, species: groups.flatMap((g) => g.species) };
     },
     async taxonDatasets(args, { signal = null } = {}) {
       return parseTaxonDatasets(await getFacet(taxonDatasetsUrl(args), signal));
@@ -511,7 +611,19 @@ export function createBioClient({
      */
     speciesName(key, { signal = null } = {}) {
       if (!names.has(key)) {
-        const pending = pool.run(() => get(speciesUrl(key), null)).then(parseSpeciesName);
+        // A qualified Backbone name (QUALIFIED_NAME) is replaced by the English name most checklists use, one more lookup for those only. When
+        // that lookup fails or finds none, the Backbone's name stays, and the failure is logged with the key.
+        const pending = pool.run(() => get(speciesUrl(key), null)).then(parseSpeciesName).then(async (found) => {
+          if (!found.commonName || !QUALIFIED_NAME.test(found.commonName)) return found;
+          try {
+            const name = commonEnglishName(await pool.run(() => get(vernacularNamesUrl(key), null)));
+            if (name) return { ...found, commonName: name };
+            console.error('[gbif] no unqualified English name for a qualified Backbone name', { key, commonName: found.commonName });
+          } catch (error) {
+            console.error('[gbif] vernacular names lookup failed; keeping the Backbone name', { key, commonName: found.commonName, error });
+          }
+          return found;
+        });
         names.set(key, pending);
         pending.catch(() => names.delete(key));
       }

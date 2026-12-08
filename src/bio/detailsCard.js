@@ -80,9 +80,32 @@ export function listRows(entries) {
   }));
 }
 
-/** Render list rows with textContent only. */
-export function renderListInto(container, rows, doc, onRow) {
+/**
+ * Render list rows with textContent only. With `sections` ([{ heading, entries }]), each section's heading goes before its rows, and with none
+ * a line says every record is of other life.
+ */
+export function renderListInto(container, rows, doc, onRow, sections = null) {
   container.replaceChildren();
+  if (sections) {
+    for (const section of sections) {
+      const heading = doc.createElement('p');
+      heading.className = 'bio-card-group';
+      heading.textContent = section.heading;
+      container.appendChild(heading);
+      appendRows(container, listRows(section.entries), doc, onRow);
+    }
+    if (!sections.length) {
+      const none = doc.createElement('p');
+      none.className = 'bio-card-status';
+      none.textContent = 'None of these records names a species of the groups listed; gbif.org lists them all (link below).';
+      container.appendChild(none);
+    }
+    return;
+  }
+  appendRows(container, rows, doc, onRow);
+}
+
+function appendRows(container, rows, doc, onRow) {
   for (const row of rows) {
     const button = doc.createElement('button');
     button.type = 'button';
@@ -152,10 +175,11 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
   };
   // Static skeleton only; no data is interpolated here. The body and the foot share .bio-card-main, the grid that divides the card's height
   // between the species list and the Top datasets rows (style.css, R13-M1).
-  root.innerHTML = '<div class="bio-card-head"><span class="bio-card-title"></span><button type="button" class="bio-card-note-info" aria-label="Why all locations" aria-expanded="false" aria-controls="bio-card-note-pop" hidden>i</button><button type="button" class="bio-card-close" aria-label="Close details">×</button></div><ul class="bio-card-layers" hidden></ul><div class="bio-card-filter"></div><div class="bio-card-main"><div class="bio-card-body"></div><div class="bio-card-foot"></div></div><p id="bio-card-note-pop" class="bio-card-note-pop" role="note" hidden></p>';
+  root.innerHTML = '<div class="bio-card-head"><span class="bio-card-title"></span><button type="button" class="bio-card-note-info" aria-label="Why all locations" aria-expanded="false" aria-controls="bio-card-note-pop" hidden>i</button><button type="button" class="bio-card-close" aria-label="Close details">×</button></div><ul class="bio-card-layers" hidden></ul><div class="bio-card-filter"></div><div class="bio-card-overview"></div><div class="bio-card-main"><div class="bio-card-body"></div><div class="bio-card-foot"></div></div><p id="bio-card-note-pop" class="bio-card-note-pop" role="note" hidden></p>';
   const title = root.querySelector('.bio-card-title');
   title.id = 'bio-card-title';
   const filter = root.querySelector('.bio-card-filter');
+  const overviewEl = root.querySelector('.bio-card-overview');
   const body = root.querySelector('.bio-card-body');
   const foot = root.querySelector('.bio-card-foot');
   const main = root.querySelector('.bio-card-main');
@@ -232,6 +256,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
     noteInfo.hidden = true;
     title.textContent = heading;
     filter.textContent = '';
+    overviewEl.textContent = '';
     body.replaceChildren();
     foot.replaceChildren();
     renderLayers();
@@ -317,11 +342,13 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
       }, `${heading}: ${message}`);
     },
     /** `datasets` ({ key, count, title, doi, error }, facet order) are named above the foot's gbif.org link (R-7u). */
-    showList({ heading, filterLine, entries, datasets = [], datasetsHeading = null, footer, footerHref, footerNote = null, onRow, layers = [] }) {
+    /** `overview` (one line under the filter) and `sections` ([{ heading, entries }], rendered in place of the flat `entries`) are optional. */
+    showList({ heading, filterLine, overview = null, entries, sections = null, datasets = [], datasetsHeading = null, footer, footerHref, footerNote = null, onRow, layers = [] }) {
       showListContent(heading, () => {
         renderLayers(layers);
         filter.textContent = filterLine;
-        renderListInto(body, listRows(entries), doc, onRow);
+        overviewEl.textContent = overview ?? '';
+        renderListInto(body, listRows(entries), doc, onRow, sections);
         if (datasets.length) {
           const block = foot.appendChild(createDatasetList(doc, datasets, { heading: datasetsHeading || 'Top datasets in this area' }));
           // [heading, rows, cue] (createDatasetList): the panel's cue, shown while more rows are below the rows' view.

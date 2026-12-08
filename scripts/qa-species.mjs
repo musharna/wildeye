@@ -27,10 +27,15 @@ const page = await browser.newPage();
 const requests = [];
 const failed = [];
 page.on('request', (r) => requests.push(r.url()));
-// Every dataset-facet occurrence search the page sends, never reset: the panel reuses a finished list when the same taxon and years return
+// What lives here sends an area search (the record count and the dataset facet, in a geometry or geoDistance) and, beside it, one species
+// search per life group in the same area (src/bio/gbif.js speciesNearUrl, nearGroupUrl); the panel's taxon dataset search carries a taxonKey.
+const isAreaSearch = (u) => u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && (u.searchParams.has('geometry') || u.searchParams.has('geoDistance')) && u.searchParams.getAll('facet').join() === 'datasetKey';
+const isGroupSearch = (u) => u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && (u.searchParams.has('geometry') || u.searchParams.has('geoDistance')) && u.searchParams.getAll('facet').join() === 'speciesKey';
+const isTaxonDatasetSearch = (u) => u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && u.searchParams.has('taxonKey') && u.searchParams.getAll('facet').join() === 'datasetKey';
+// Every taxon dataset-facet search the page sends, never reset: the panel reuses a finished list when the same taxon and years return
 // (panel-layout maps the monarch before the search check chooses it again), so a check cannot rely on a request after its own start.
 const datasetSearches = [];
-page.on('request', (r) => { let u; try { u = new URL(r.url()); } catch { return; } if (u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && u.searchParams.getAll('facet').join() === 'datasetKey') datasetSearches.push(u); });
+page.on('request', (r) => { let u; try { u = new URL(r.url()); } catch { return; } if (isTaxonDatasetSearch(u)) datasetSearches.push(u); });
 const tileStatus = new Map(); // species map tile URL -> HTTP status, so the search check decodes only tiles GBIF drew (200, not 204)
 page.on('response', (r) => { if (r.url().includes('/v2/map/occurrence/')) tileStatus.set(r.url(), r.status()); });
 const upstreamTileErrors = [];
@@ -57,7 +62,7 @@ page.on('requestfailed', (r) => { pendingTiles.delete(r.url()); });
 const datasetSearchCounts = new Map();
 page.on('response', (r) => {
   let u; try { u = new URL(r.url()); } catch { return; }
-  if (u.hostname !== 'api.gbif.org' || u.pathname !== '/v1/occurrence/search' || u.searchParams.getAll('facet').join() !== 'datasetKey' || r.status() !== 200) return;
+  if (!isTaxonDatasetSearch(u) || r.status() !== 200) return;
   r.json().then((json) => { datasetSearchCounts.set(r.url(), json.count); }, (error) => { failed.push(`BODY ${r.url()} ${error}`); });
 });
 
@@ -849,7 +854,7 @@ if (CHECKS.has('contrast')) {
       const panel = await measureSurface(`panel-${size}`, { root: '#species-panel .species-panel-inner', scrollers: ['#species-body'], nonText: '.panel-collapse-btn' });
       surfaces.push({ ...panel, ok: panel.ok && panelForced.retry && panelForced.note === "shown as GBIF's Danaus plexippus" && Boolean(panel.classes['span#species-chosen-note.species-chosen-note']), viewport: size, forced: { ...panelForced, requests: await forcedCount() }, tiles: panelTiles.settled });
       // A status card: the what-lives-here search fails. The panel is collapsed, so the map is what shows behind the card.
-      await setFailures(['^https://api\\.gbif\\.org/v1/occurrence/search\\?(?=.*facet=speciesKey)']);
+      await setFailures(['^https://api\\.gbif\\.org/v1/occurrence/search\\?(?=.*(?:geometry|geoDistance)=)(?=.*facet=datasetKey)']);
       await page.evaluate(async () => { await window.__godsEyeView.dataManager.setEnabled('species', false, { origin: 'user' }); });
       await page.click('#species-what-lives-here');
       await collapseSpecies();
@@ -945,7 +950,8 @@ if (CHECKS.has('card-foot-rest')) {
         if (url.startsWith('https://api.gbif.org/v1/dataset/')) return Promise.resolve(new Response('{"qa":"forced failure"}', { status: 503, headers: { 'content-type': 'application/json' } }));
         let u = null;
         try { u = new URL(url); } catch { /* not a URL: passed through */ }
-        if (u && u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && u.searchParams.getAll('facet').includes('speciesKey')) {
+        // the what-lives-here area search, the one with the dataset facet (isAreaSearch, inlined: this runs in the page)
+        if (u && u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && (u.searchParams.has('geometry') || u.searchParams.has('geoDistance')) && u.searchParams.getAll('facet').join() === 'datasetKey') {
           return window.__qaRestFetch.call(window, input, init).then(async (res) => {
             if (!res.ok) return res;
             const json = await res.json();
@@ -1932,7 +1938,7 @@ if (CHECKS.has('panel-datasets')) {
 
 let hereSearch = null;
 let hereCard = null; // the here check's card: its gbif.org link and filter line, for portal-link
-const isHereSearch = (url) => { let u; try { u = new URL(url); } catch { return false; } return u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && u.searchParams.get('facet') === 'speciesKey'; };
+const isHereSearch = (url) => { let u; try { u = new URL(url); } catch { return false; } return isAreaSearch(u); };
 const AREA_OUTLINE_ROLE = 'what-lives-here-area'; // src/bio/whatLivesHere.js
 const countOutlines = () => page.evaluate((role) => {
   const scene = window.__godsEyeView.viewer.scene;
@@ -2017,10 +2023,12 @@ if (CHECKS.has('here')) {
   const outlineOk = outline.count === 1 && outline.inPrimitives === 0 && outline.allowPicking === false && outline.controlHit === true && outline.outlineHit === false && click?.selectedAfter === null && click?.cardUnchanged === true;
   hereCard = { href: result.link, filter: result.filter };
   report('here', mapTiles.settled && result.rows >= 1 && Boolean(result.link) && outlineOk, { mapTiles, ...result, outline, click, outlineOk });
-  // R-7u: after a real search the card foot names 1-5 top datasets, each a DOI or gbif.org dataset link, above the gbif.org link; the search
-  // asked for both facets with their own limits.
+  // R-7u: after a real search the card foot names 1-5 top datasets, each a DOI or gbif.org dataset link, above the gbif.org link; the area
+  // search asked for the dataset facet with its own limit, and the 7 life-group searches for 3 species each in the same circle.
   const hereUrl = hereSearch ? new URL(hereSearch) : null;
-  const facetsOk = Boolean(hereUrl) && hereUrl.searchParams.getAll('facet').join() === 'speciesKey,datasetKey' && hereUrl.searchParams.get('speciesKey.facetLimit') === '20' && hereUrl.searchParams.get('datasetKey.facetLimit') === '5' && !hereUrl.searchParams.has('facetLimit');
+  const groupUrls = requests.slice(hereRequestsFrom).map((href) => { try { return new URL(href); } catch { return null; } }).filter((u) => u && isGroupSearch(u));
+  const facetsOk = Boolean(hereUrl) && hereUrl.searchParams.getAll('facet').join() === 'datasetKey' && hereUrl.searchParams.get('datasetKey.facetLimit') === '5' && !hereUrl.searchParams.has('facetLimit')
+    && groupUrls.length === 7 && groupUrls.every((u) => u.searchParams.get('facetLimit') === '3' && u.searchParams.get('geometry') === hereUrl.searchParams.get('geometry'));
   const orderOk = result.footOrder.indexOf('dataset-list') === 0 && result.footOrder.at(-1) === 'a';
   // M3: the gbif.org link in the same foot opens with no opener and no referrer, like the dataset rows.
   const footRelOk = /\bnoopener\b/.test(result.footRel || '') && /\bnoreferrer\b/.test(result.footRel || '');
@@ -2029,7 +2037,7 @@ if (CHECKS.has('here')) {
   const lean = /^Top datasets · (\d+)% of records from .+$/.exec(result.cardHeading || '');
   const headingOk = result.cardHeading === 'Top datasets in this area' || Boolean(lean && Number(lean[1]) >= 50);
   const cueOk = Boolean(result.body) && (result.body.scrollHeight <= result.body.clientHeight ? result.body.fade === '0px' : result.body.fade !== '0px');
-  report('card-datasets', datasetRowsOk(cardDatasets, 5) && facetsOk && orderOk && footRelOk && headingOk && cueOk, { rows: cardDatasets, facetsOk, footOrder: result.footOrder, orderOk, footRel: result.footRel, footRelOk, cardHeading: result.cardHeading, headingOk, body: result.body, cueOk });
+  report('card-datasets', datasetRowsOk(cardDatasets, 5) && facetsOk && orderOk && footRelOk && headingOk && cueOk, { rows: cardDatasets, facetsOk, groupSearches: groupUrls.length, footOrder: result.footOrder, orderOk, footRel: result.footRel, footRelOk, cardHeading: result.cardHeading, headingOk, body: result.body, cueOk });
 }
 
 if (CHECKS.has('here')) {

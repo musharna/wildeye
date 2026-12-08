@@ -2143,6 +2143,13 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 .bio-card-layers { list-style: none; margin: 0 0 6px; padding: 0; color: var(--text-primary); font-size: 12px; line-height: 1.45; }
 .bio-card-layers[hidden] { display: none; }
 .bio-card-filter:empty { display: none; }
+/* The groups of life the list names and their record counts (whatLivesHere.js groupsOverview): fixed above the list, so a phone that shows
+   only the first group's rows still says what else lives here. */
+.bio-card-overview { color: var(--text-primary); font-size: 12px; line-height: 1.3; }
+.bio-card-overview:empty { display: none; }
+/* A group's heading in the list: its name and record count, between its species rows. */
+.bio-card-group { margin: 6px 0 3px; color: var(--accent); font-size: 12px; font-weight: 600; line-height: 1.3; }
+.bio-card-group:first-child { margin-top: 0; }
 /* R13-M1: the species list (the body) and the Top datasets rows share the card's height. .bio-card-main is a flex item of the card, so it takes
    what the card has left under its 52vh cap after the heading and the filter line, and that height is definite for its grid. The grid gives
    its two scrolling tracks their floors first and then the rest in equal steps, each track stopping at its
@@ -2167,6 +2174,8 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 .bio-card-body { grid-row: body; overflow-y: auto; min-height: 0; }
 /* One whole species row: its 12 px name (1.45) and 12 px secondary line (1.3; 11 px at 1.45 until 2026-10-20, 48 px either way) plus 15 px. */
 .bio-card-body:has(> .bio-card-row) { min-height: calc(12px * 1.45 + 12px * 1.3 + 15px); }
+/* A list in groups starts with a group's heading (12 px at 1.3, 3 px under it): the floor keeps it and the whole row under it. */
+.bio-card-body:has(> .bio-card-group:first-child + .bio-card-row) { min-height: calc(12px * 1.3 + 3px + 12px * 1.45 + 12px * 1.3 + 15px); }
 /* Fix round 5 (critic r4 S1): the list keeps its one whole row at every size. Where the card's content still overflows its box (a short
    window), detailsCard.js folds, in order, the Top datasets block and then the antimeridian note (its text goes to the credit link's title);
    the gbif.org credit is never folded. */

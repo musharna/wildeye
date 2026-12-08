@@ -156,10 +156,11 @@ function fakeViewer() {
   };
 }
 
-// R13-M1: the body and the foot are the two children of .bio-card-main, the grid that shares the card's height between them (style.css).
+// R13-M1: the body and the foot are the two children of .bio-card-main, the grid that shares the card's height between them (style.css). The
+// groups overview (critic 2026-12-07) is a fixed line between the filter and the grid, so it shows however far the list scrolls.
 test('the card skeleton puts the body and the foot in the shared grid', () => {
   const card = createDetailsCard({ viewer: fakeViewer(), doc: cardDoc(), sanitize: (html) => html });
-  assert.ok(card.element.innerHTML.includes('<div class="bio-card-filter"></div><div class="bio-card-main"><div class="bio-card-body"></div><div class="bio-card-foot"></div></div>'), card.element.innerHTML);
+  assert.ok(card.element.innerHTML.includes('<div class="bio-card-filter"></div><div class="bio-card-overview"></div><div class="bio-card-main"><div class="bio-card-body"></div><div class="bio-card-foot"></div></div>'), card.element.innerHTML);
 });
 
 test('detail mode renders only what the sanitizer returns', () => {
@@ -570,4 +571,28 @@ test('a list line names its failed name and dataset lookups', () => {
     datasets: [{ key: INAT_RG, count: 3, title: null, doi: null, error: 'HTTP\u00a0503' }, { key: '6ac3f774-d9fb-4796-b3e9-92bf6c81c084', count: 1, title: 'Other', doi: null }],
   });
   assert.equal(card.announcer.textContent, 'What lives here: 4 species listed; 3 name lookups failed (HTTP\u00a0503, timeout); 1 dataset lookup failed (HTTP\u00a0503)');
+});
+
+// Critic 2026-12-07: the list names its groups of life. The overview line and the group headings belong to the list on show: a status or
+// a flat list after it shows neither.
+test('a list in sections renders each heading before its rows, the overview above; the next status clears both', () => {
+  const card = createDetailsCard({ viewer: fakeViewer(), doc: cardDoc(), sanitize: (html) => html });
+  const root = card.element;
+  const goose = { key: 1, count: 3, scientificName: 'Branta canadensis', commonName: 'Canada Goose', group: 'birds' };
+  const oak = { key: 2, count: 2, scientificName: 'Quercus rubra', commonName: 'Red Oak', group: 'plants' };
+  const base = { heading: 'What lives here', filterLine: 'x', onRow: () => {}, footer: 'GBIF.org', footerHref: 'https://www.gbif.org/' };
+  card.showList({ ...base, overview: 'Records by group: birds 3 · plants 2', entries: [goose, oak], sections: [{ heading: 'Birds · 3 records', entries: [goose] }, { heading: 'Plants · 2 records', entries: [oak] }] });
+  const body = root.querySelector('.bio-card-body');
+  assert.equal(root.querySelector('.bio-card-overview').textContent, 'Records by group: birds 3 · plants 2');
+  assert.deepEqual(body.children.map((c) => [c.className, c.className === 'bio-card-row' ? c.children[0].textContent : c.textContent]), [
+    ['bio-card-group', 'Birds · 3 records'], ['bio-card-row', 'Canada Goose'], ['bio-card-group', 'Plants · 2 records'], ['bio-card-row', 'Red Oak'],
+  ]);
+  // no section at all: one line says the records are of other life, and the credit link lists them
+  card.showList({ ...base, overview: 'Records by group: other 12', entries: [], sections: [] });
+  assert.deepEqual(body.children.map((c) => c.className), ['bio-card-status']);
+  card.showStatus({ heading: 'What lives here', message: 'Searching GBIF within 10 km…' });
+  assert.equal(root.querySelector('.bio-card-overview').textContent, '', 'a status has no overview');
+  // positive control: a flat list renders rows only
+  card.showList({ ...base, entries: [goose] });
+  assert.deepEqual(body.children.map((c) => c.className), ['bio-card-row']);
 });

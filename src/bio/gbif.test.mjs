@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   LICENSES, yearRange, yearLabel, densityTileTemplate, effortTileTemplate, speciesNearUrl, gbifPortalUrl, parseSpeciesNear,
+  LIFE_GROUPS, NEAR_GROUP_SPECIES_LIMIT, nearGroupUrl, vernacularNamesUrl, commonEnglishName, QUALIFIED_NAME,
   inatSuggestUrl, parseInatSuggest, gbifSuggestUrl, parseGbifSuggest, gbifMatchUrl, parseGbifMatch,
   speciesUrl, parseSpeciesName, createRateLimiter, createPool, fetchJson, RequestError, createBioClient, circlePolygonWkt, RADII_KM,
   polygonRefusal, gbifPortalAnyLocationUrl, SPECIES_MAP_LEGEND, SPECIES_TILE_SIZE_PX,
@@ -16,11 +17,11 @@ const INAT_RG = '50c9509d-22c7-4a22-a47d-8c48425ef4a7'; // iNaturalist Research-
 const EBIRD_EOD = '4fa7b334-ce0d-4e88-aaae-2e0c138d049e';
 // R-7u: one what-lives-here search lists the top 20 species and the top 5 datasets, each facet with its own limit (live 2026-09-14:
 // SPECIES_KEY 20 counts and DATASET_KEY 5 counts from one request with the polygon).
+// The area search counts the records and names the datasets; the species come from one search per life group (nearGroupUrl).
 const assertNearFacets = (url, where) => {
-  assert.deepEqual(url.searchParams.getAll('facet'), ['speciesKey', 'datasetKey'], where);
-  assert.equal(url.searchParams.get('speciesKey.facetLimit'), '20', where);
+  assert.deepEqual(url.searchParams.getAll('facet'), ['datasetKey'], where);
   assert.equal(url.searchParams.get('datasetKey.facetLimit'), '5', where);
-  assert.equal(url.searchParams.has('facetLimit'), false, `${where}: per-facet limits only`);
+  assert.equal(url.searchParams.has('facetLimit'), false, `${where}: the dataset facet's own limit`);
 };
 
 test('years: recent is the last 10 calendar years including this one; all has no filter', () => {
@@ -111,7 +112,7 @@ test('the species map legend is the record-count classes of the style the tiles 
   assert.ok(Object.isFrozen(SPECIES_MAP_LEGEND) && Object.isFrozen(SPECIES_MAP_LEGEND.classes) && SPECIES_MAP_LEGEND.classes.every(Object.isFrozen));
 });
 
-test('species near a point: a polygon around it, both licences, years, clean coordinates, top-20 species facet', () => {
+test('species near a point: a polygon around it, both licences, years, clean coordinates, the dataset facet', () => {
   const url = new URL(speciesNearUrl({ lat: 44.46, lon: -110.83, radiusKm: 10, years: 'recent', now: NOW }));
   assert.equal(url.origin + url.pathname, 'https://api.gbif.org/v1/occurrence/search');
   // gbif.org has no distance filter (its location filter is `geometry`), so the search uses the polygon the gbif.org link uses (R-7b).
@@ -613,6 +614,7 @@ test('every api.gbif.org request that carries a taxon key or facets by species n
     'taxon datasets search': taxonDatasetsUrl({ taxonKey: 5133088, years: 'all', now: NOW }),
     'what-lives-here polygon facet search': speciesNearUrl({ lat: 44.46, lon: -110.83, radiusKm: 10, years: 'recent', now: NOW }),
     'what-lives-here geoDistance facet search': speciesNearUrl({ lat: 89, lon: 0, radiusKm: 50, years: 'recent', now: NOW }),
+    ...Object.fromEntries(LIFE_GROUPS.map((group) => [`what-lives-here ${group.id} species search`, nearGroupUrl({ lat: 44.46, lon: -110.83, radiusKm: 10, years: 'recent', group, now: NOW })])),
   };
   assert.equal(new URL(pinned['what-lives-here geoDistance facet search']).searchParams.has('geoDistance'), true, 'the fallback search is covered');
   for (const [name, href] of Object.entries(pinned)) {
@@ -644,4 +646,136 @@ test('the facet queries wait longer than a lookup by key', async () => {
   // and a facet query slower than its own limit still fails loud
   const slower = createBioClient({ fetchImpl: slow(300, facet), timeoutMs: 30, facetTimeoutMs: 100 });
   await assert.rejects(slower.taxonDatasets({ taxonKey: 5133088, years: 'recent' }), (e) => e instanceof RequestError && e.message === 'timeout');
+});
+
+// Critic 2026-12-07: at Central Park, 10 km, the list was 10 birds (99% of 3.7 million records are birds, eBird 98%). Each life group is
+// searched on its own in the same area, with the area search's filters, so the groups' counts and the area total count the same records.
+test('a life group search is the area search with its group filter, a species facet and a 3-row limit', () => {
+  const args = { lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent', now: NOW };
+  const area = new URL(speciesNearUrl(args));
+  assert.equal(NEAR_GROUP_SPECIES_LIMIT, 3);
+  assert.deepEqual(LIFE_GROUPS.map((g) => g.id), ['birds', 'mammals', 'herps', 'fish', 'insects', 'plants', 'fungi']);
+  const seen = new Set();
+  for (const group of LIFE_GROUPS) {
+    const url = new URL(nearGroupUrl({ ...args, group }));
+    assert.equal(url.origin + url.pathname, 'https://api.gbif.org/v1/occurrence/search', group.id);
+    for (const key of ['geometry', 'checklistKey', 'hasCoordinate', 'hasGeospatialIssue', 'year', 'limit']) assert.equal(url.searchParams.get(key), area.searchParams.get(key), `${group.id} ${key}`);
+    assert.deepEqual(url.searchParams.getAll('license'), LICENSES, group.id);
+    assert.deepEqual(url.searchParams.getAll('facet'), ['speciesKey'], group.id);
+    // GBIF caps a field's facet at the search's facetLimit (default 10), whatever <field>.facetLimit asks (live 2026-12-07: 20 gave 10)
+    assert.equal(url.searchParams.get('facetLimit'), '3', group.id);
+    assert.equal(url.searchParams.has('speciesKey.facetLimit'), false, group.id);
+    const [[name, keys]] = Object.entries(group.filter);
+    assert.deepEqual(url.searchParams.getAll(name).map(Number), [...keys], group.id);
+    for (const other of ['classKey', 'kingdomKey'].filter((n) => n !== name)) assert.equal(url.searchParams.has(other), false, `${group.id} ${other}`);
+    for (const key of keys) { assert.equal(seen.has(key), false, `${key} in two groups`); seen.add(key); }
+  }
+  // the geoDistance circle too
+  const far = new URL(nearGroupUrl({ lat: 89, lon: 0, radiusKm: 50, years: 'all', group: LIFE_GROUPS[0], now: NOW }));
+  assert.equal(far.searchParams.get('geoDistance'), '89.0000,0.0000,50km');
+  assert.throws(() => nearGroupUrl({ ...args, group: { id: 'none', filter: {} } }), /no filter/);
+  assert.throws(() => nearGroupUrl({ ...args, radiusKm: 5, group: LIFE_GROUPS[0] }), /radius/);
+});
+
+const groupBody = (url) => {
+  const u = new URL(url);
+  const facet = u.searchParams.get('facet');
+  if (facet === 'datasetKey') return { count: 1000, results: [], facets: [{ field: 'DATASET_KEY', counts: [{ name: EBIRD_EOD, count: 900 }] }] };
+  const group = LIFE_GROUPS.find((g) => Object.entries(g.filter).every(([name, keys]) => u.searchParams.getAll(name).map(Number).join() === keys.join()));
+  const i = LIFE_GROUPS.indexOf(group);
+  return { count: 100 - i, results: [], facets: [{ field: 'SPECIES_KEY', counts: [{ name: String(1000 + i), count: 50 - i }] }] };
+};
+
+test('speciesNear sends the area search and every group search at once, and returns the groups in order', async () => {
+  const sent = [];
+  const answers = [];
+  const client = createBioClient({ fetchImpl: (url) => { sent.push(url); return new Promise((resolve) => answers.push(() => resolve(ok(groupBody(url))))); } });
+  const pending = client.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' });
+  await new Promise((resolve) => setImmediate(resolve));
+  // one round: all 8 are in flight before any answers
+  assert.equal(sent.length, 1 + LIFE_GROUPS.length);
+  assert.equal(sent.filter((u) => new URL(u).searchParams.get('facet') === 'datasetKey').length, 1);
+  for (const answer of answers) answer();
+  const near = await pending;
+  assert.equal(near.total, 1000);
+  assert.deepEqual(near.datasets, [{ key: EBIRD_EOD, count: 900 }]);
+  assert.deepEqual(near.groups.map((g) => [g.id, g.label, g.total, g.error]), LIFE_GROUPS.map((g, i) => [g.id, g.label, 100 - i, null]));
+  assert.deepEqual(near.species, LIFE_GROUPS.map((g, i) => ({ key: 1000 + i, count: 50 - i, group: g.id })));
+});
+
+test('speciesNear: a failed group search is that group\'s error; a failed area search fails the whole at once and stops the groups', async () => {
+  const plants = LIFE_GROUPS.find((g) => g.id === 'plants');
+  const isPlants = (url) => new URL(url).searchParams.get('kingdomKey') === String(plants.filter.kingdomKey[0]);
+  const partial = createBioClient({ fetchImpl: async (url) => (isPlants(url) ? httpError(503) : ok(groupBody(url))) });
+  const near = await partial.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' });
+  assert.deepEqual(near.groups.find((g) => g.id === 'plants'), { id: 'plants', label: 'Plants', short: 'plants', total: null, species: [], error: 'HTTP 503' });
+  // positive control: the other groups still list
+  assert.equal(near.groups.filter((g) => g.error === null && g.species.length === 1).length, LIFE_GROUPS.length - 1);
+  // the area search failing rejects before the groups answer, and aborts them
+  const aborted = [];
+  const areaDown = createBioClient({ fetchImpl: (url, { signal }) => {
+    if (new URL(url).searchParams.get('facet') === 'datasetKey') return Promise.resolve(httpError(500));
+    return new Promise((resolve, reject) => signal.addEventListener('abort', () => { aborted.push(url); reject(signal.reason); }));
+  } });
+  await assert.rejects(areaDown.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' }), (e) => e instanceof RequestError && e.status === 500);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(aborted.length, LIFE_GROUPS.length);
+  // the caller's abort rejects with an AbortError, not a group error
+  const ctl = new AbortController();
+  const hanging = createBioClient({ fetchImpl: (url, { signal }) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason))) });
+  const run = hanging.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' }, { signal: ctl.signal });
+  ctl.abort();
+  await assert.rejects(run, (e) => e.name === 'AbortError');
+});
+
+// Critic 2026-12-07: "Canada Goose (canadensis Group)". The Backbone's vernacularName is one checklist's pick, here the Clements name of a
+// subspecies group; the monarch's is "Milkweed [butterfly]". Excerpts of the live vernacularNames responses, 2026-12-07.
+const GOOSE_NAMES = { results: [
+  ...Array(15).fill({ vernacularName: 'Canada Goose', language: 'eng' }), ...Array(5).fill({ vernacularName: 'Canada goose', language: 'eng' }),
+  ...Array(4).fill({ vernacularName: 'Greater Canada Goose', language: 'eng' }), ...Array(3).fill({ vernacularName: 'Canada Goose (canadensis Group)', language: 'eng' }),
+  { vernacularName: 'Canadagås', language: '' }, { vernacularName: 'bernache du Canada', language: 'fra' },
+] };
+const MONARCH_NAMES = { results: [
+  ...Array(9).fill({ vernacularName: 'Monarch', language: 'eng' }), ...Array(4).fill({ vernacularName: 'monarch', language: 'eng' }),
+  ...Array(4).fill({ vernacularName: 'Milkweed', language: 'eng' }), ...Array(4).fill({ vernacularName: 'Milkweed Butterfly', language: 'eng' }),
+  ...Array(4).fill({ vernacularName: 'Milkweed [butterfly]', language: 'eng' }), ...Array(20).fill({ vernacularName: 'Monarca', language: 'spa' }),
+] };
+
+test('commonEnglishName: the English name most checklists use, any case, in its most used spelling, never a qualified one', () => {
+  assert.equal(commonEnglishName(GOOSE_NAMES), 'Canada Goose');
+  assert.equal(commonEnglishName(MONARCH_NAMES), 'Monarch');
+  assert.equal(commonEnglishName({ results: [{ vernacularName: 'Ab (x Group)', language: 'eng' }, { vernacularName: 'Ab', language: 'fra' }] }), null);
+  assert.equal(commonEnglishName({ results: [] }), null);
+  assert.throws(() => commonEnglishName({}), /no results/);
+  assert.ok(QUALIFIED_NAME.test('Canada Goose (canadensis Group)') && QUALIFIED_NAME.test('Milkweed [butterfly]') && !QUALIFIED_NAME.test('Red-tailed Hawk'));
+  assert.equal(vernacularNamesUrl(5232437), 'https://api.gbif.org/v1/species/5232437/vernacularNames?limit=1000');
+});
+
+test('speciesName replaces a qualified Backbone name with the common English one; an unqualified name costs no second lookup', async () => {
+  const urls = [];
+  const backbone = { 5232437: 'Canada Goose (canadensis Group)', 5133088: 'Milkweed [butterfly]', 5231190: 'House Sparrow', 7: 'Ab (x Group)' };
+  const lists = { 5232437: GOOSE_NAMES, 5133088: MONARCH_NAMES };
+  const errors = [];
+  const original = console.error;
+  console.error = (...args) => errors.push(args);
+  try {
+    const client = createBioClient({ fetchImpl: async (url) => {
+      urls.push(url);
+      const [, key, tail] = url.match(/\/v1\/species\/(\d+)(\/vernacularNames)?/);
+      if (tail) return lists[key] ? ok(lists[key]) : httpError(503);
+      return ok({ key: Number(key), canonicalName: `Taxon ${key}`, vernacularName: backbone[key], rank: 'SPECIES' });
+    } });
+    assert.equal((await client.speciesName(5232437)).commonName, 'Canada Goose');
+    assert.equal((await client.speciesName(5133088)).commonName, 'Monarch');
+    // positive control: an unqualified name is kept, with one request
+    assert.equal((await client.speciesName(5231190)).commonName, 'House Sparrow');
+    assert.deepEqual(urls.filter((u) => u.includes('5231190')), ['https://api.gbif.org/v1/species/5231190']);
+    // a failed second lookup keeps the Backbone's name and says so with the key
+    assert.equal((await client.speciesName(7)).commonName, 'Ab (x Group)');
+    assert.equal(errors.length, 1);
+    assert.match(String(errors[0][0]), /vernacular names lookup failed/);
+    assert.equal(errors[0][1].key, 7);
+  } finally {
+    console.error = original;
+  }
 });
