@@ -208,7 +208,9 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
   // Fix round 5 (critic r4 S1): what a list's card gives up, in order, when its content does not fit its box (a short window): first the Top
   // datasets block (secondary, and the gbif.org credit link carries the records), then the antimeridian note (its text moves to the credit
   // link's title; the credit itself says "all locations"). The species list keeps its one whole row (its min-height), so it gives way last.
-  const FOLDS = ['bio-card--fold-datasets', 'bio-card--fold-note'];
+  // Before both, the "Records by group" line (critic 2026-12-07): the list's group headings carry the same counts, while the Top datasets
+  // heading carries the "% of records from the first" caveat, so the line gives way first (qa-species card-foot-rest, landscape-regions).
+  const FOLDS = ['bio-card--fold-overview', 'bio-card--fold-datasets', 'bio-card--fold-note'];
   let listFoot = null; // { hasDatasets, note, link } of the list showing
   const fitFoot = () => {
     root.classList?.remove(...FOLDS);
@@ -220,6 +222,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
       if (!overflows()) return;
       if (fold === 'bio-card--fold-datasets' && !listFoot.hasDatasets) continue;
       if (fold === 'bio-card--fold-note' && !listFoot.note) continue;
+      if (fold === 'bio-card--fold-overview' && !listFoot.overview) continue;
       root.classList?.add(fold);
       if (fold === 'bio-card--fold-note') {
         listFoot.link.title = listFoot.note.textContent;
@@ -368,7 +371,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
         link.rel = 'noopener noreferrer';
         link.textContent = footer;
         foot.appendChild(link);
-        listFoot = { hasDatasets: datasets.length > 0, note, link };
+        listFoot = { hasDatasets: datasets.length > 0, note, link, overview: Boolean(overview) };
       }, `${heading}: ${[`${entries.length} species listed`, failuresLine(entries, 'name lookup'), failuresLine(datasets, 'dataset lookup')].filter(Boolean).join('; ')}`);
     },
   };

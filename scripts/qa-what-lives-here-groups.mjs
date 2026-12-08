@@ -7,7 +7,8 @@
  *    - the card lists at least 4 groups of life under their own headings with a record count each, plants, insects and mammals among them,
  *      each heading with at least one species row under it;
  *    - an overview line names the groups and their counts, whole inside the card and the window (on the phone only the first rows show);
- *    - the search is one round: every GBIF occurrence search of the tap is sent before the first one answers, and there are 8;
+ *    - the search is one round: each of the 8 GBIF occurrence searches of the tap is first sent before any answers (a retry after HTTP 429
+ *      comes later);
  *    - no row's name carries a bracketed qualifier.
  *    Positive control in the same check: the filter line counts the area's records and the dataset credit is there, as on the old card.
  * 2. the panel names a species picked by key (a share link's path, which looks the name up on GBIF) by its common English name: Canada
@@ -51,10 +52,16 @@ try {
     const { ctx, page } = await open(viewport);
     try {
       const searches = []; // GBIF occurrence searches of the tap: { url, sentAt }, and when the first answered
+      const statuses = {}; // HTTP status (and Retry-After) of every answer to them, counted
       let firstAnswer = null;
       let tapAt = null;
       page.on('request', (r) => { if (tapAt !== null && r.url().startsWith('https://api.gbif.org/v1/occurrence/search')) searches.push({ url: r.url(), sentAt: Date.now() }); });
-      page.on('response', (r) => { if (tapAt !== null && firstAnswer === null && r.url().startsWith('https://api.gbif.org/v1/occurrence/search')) firstAnswer = Date.now(); });
+      page.on('response', (r) => {
+        if (tapAt === null || !r.url().startsWith('https://api.gbif.org/v1/occurrence/search')) return;
+        if (firstAnswer === null) firstAnswer = Date.now();
+        const key = `${r.status()}${r.headers()['retry-after'] ? ` retry-after ${r.headers()['retry-after']}` : ''}`;
+        statuses[key] = (statuses[key] ?? 0) + 1;
+      });
       await page.evaluate(() => {
         if (!window.__godsEyeView.dataManager.setLayerParams('species', { radiusKm: 10, years: 'recent' }, { origin: 'user' })) throw new Error('species params rejected');
         const panel = document.getElementById('species-panel');
@@ -90,6 +97,7 @@ try {
         }
         const overview = root.querySelector('.bio-card-overview');
         return {
+          status: root.querySelector('.bio-card-status')?.textContent ?? null,
           filter: root.querySelector('.bio-card-filter')?.textContent ?? null,
           overview: overview?.textContent ?? null, overviewBox: box(overview), cardBox: box(root), window: { width: innerWidth, height: innerHeight },
           groups, credit: root.querySelector('.bio-card-foot > a')?.textContent ?? null, datasetsHeading: root.querySelector('.bio-card-foot .dataset-list-heading')?.textContent ?? null,
@@ -103,12 +111,13 @@ try {
       const checks = {
         groupsOk: headed.length >= 4 && NON_BIRD.every((label) => headings.includes(label)),
         overviewOk: /^Records by group: /.test(card.overview || '') && (card.overview.match(/ · /g) || []).length >= 3 && Boolean(ob) && ob.height > 0 && ob.top >= card.cardBox.top && ob.bottom <= card.cardBox.bottom && ob.top >= 0 && ob.bottom <= card.window.height,
-        oneRoundOk: searches.length === 8 && firstAnswer !== null && searches.every((s) => s.sentAt <= firstAnswer),
+        // a search GBIF answers HTTP 429 is sent again after its Retry-After (src/bio/gbif.js): each of the 8 is first sent before any answer
+        oneRoundOk: new Set(searches.map((s) => s.url)).size === 8 && firstAnswer !== null && [...new Set(searches.map((s) => s.url))].every((url) => searches.find((s) => s.url === url).sentAt <= firstAnswer),
         namesOk: card.rowNames.length > 0 && card.rowNames.every((n) => !/[()[\]]/.test(n)),
         // positive control: what the old card had is still there
         controlOk: /^CC0 and CC BY records · \d{4}–\d{4} · within 10 km · [\d,]+ records$/.test(card.filter || '') && /^Occurrence data: GBIF\.org/.test(card.credit || ''),
       };
-      report({ check: `${name}: what lives here at Central Park names the groups of life there`, ...checks, headings, overview: card.overview, groups: card.groups, searches: searches.length, sentBeforeFirstAnswer: searches.filter((s) => firstAnswer !== null && s.sentAt <= firstAnswer).length, datasetsHeading: card.datasetsHeading, filter: card.filter, ok: Object.values(checks).every(Boolean) });
+      report({ check: `${name}: what lives here at Central Park names the groups of life there`, ...checks, headings, status: card.status, answers: statuses, overview: card.overview, groups: card.groups, searches: new Set(searches.map((s) => s.url)).size, sent: searches.length, sentBeforeFirstAnswer: searches.filter((s) => firstAnswer !== null && s.sentAt <= firstAnswer).length, datasetsHeading: card.datasetsHeading, filter: card.filter, ok: Object.values(checks).every(Boolean) });
     } finally {
       await ctx.close();
     }

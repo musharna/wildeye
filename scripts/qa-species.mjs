@@ -44,10 +44,17 @@ const upstreamTileErrors = [];
 // 5xx map tile from api.gbif.org carrying that marker is reported under upstreamTileErrors instead of failing
 // no-failed-requests (R-6c). The search check's stats.error === null still catches a run of tile failures.
 const isUpstreamTileError = (url, status, xError) => { let u; try { u = new URL(url); } catch { return false; } return u.hostname === 'api.gbif.org' && u.pathname.startsWith('/v2/map/occurrence/') && status >= 500 && status <= 599 && typeof xError === 'string' && xError.startsWith('Error from backend'); };
+// GBIF's search API answers a burst with HTTP 429 and a Retry-After, and what lives here's searches wait as told and try once more
+// (src/bio/gbif.js RATE_LIMIT_RETRY_MAX_MS). A 429 whose URL a later response answers 2xx is listed under throttled; one never answered is a
+// failure like any other (no-failed-requests).
+const throttled = [];
+const answeredOk = new Set();
 page.on('response', (r) => {
+  if (r.status() >= 200 && r.status() < 300) answeredOk.add(r.url());
   if (r.status() < 400 || /google|gstatic|cesium\.com/.test(r.url())) return;
   const xError = r.headers()['x-error'];
   if (isUpstreamTileError(r.url(), r.status(), xError)) upstreamTileErrors.push({ status: r.status(), url: r.url(), xError });
+  else if (r.status() === 429 && r.url().startsWith('https://api.gbif.org/v1/occurrence/search?') && /^\d+$/.test(r.headers()['retry-after'] ?? '')) throttled.push(r.url());
   else failed.push(`${r.status()} ${r.url()}`);
 });
 page.on('requestfailed', (r) => { if (!/google|gstatic|cesium\.com|tile/.test(r.url())) failed.push(`REQFAIL ${r.url()} ${r.failure()?.errorText}`); });
@@ -853,8 +860,10 @@ if (CHECKS.has('contrast')) {
       const panelTiles = await waitForMapTiles();
       const panel = await measureSurface(`panel-${size}`, { root: '#species-panel .species-panel-inner', scrollers: ['#species-body'], nonText: '.panel-collapse-btn' });
       surfaces.push({ ...panel, ok: panel.ok && panelForced.retry && panelForced.note === "shown as GBIF's Danaus plexippus" && Boolean(panel.classes['span#species-chosen-note.species-chosen-note']), viewport: size, forced: { ...panelForced, requests: await forcedCount() }, tiles: panelTiles.settled });
-      // A status card: the what-lives-here search fails. The panel is collapsed, so the map is what shows behind the card.
-      await setFailures(['^https://api\\.gbif\\.org/v1/occurrence/search\\?(?=.*(?:geometry|geoDistance)=)(?=.*facet=datasetKey)']);
+      // A status card: the what-lives-here searches fail, the area search and its group searches alike, so none reaches the network (a group
+      // search left to GBIF is aborted when the area search fails, a request no-failed-requests would count). The panel is collapsed, so the
+      // map is what shows behind the card.
+      await setFailures(['^https://api\\.gbif\\.org/v1/occurrence/search\\?(?=.*(?:geometry|geoDistance)=)(?=.*facet=(?:datasetKey|speciesKey))']);
       await page.evaluate(async () => { await window.__godsEyeView.dataManager.setEnabled('species', false, { origin: 'user' }); });
       await page.click('#species-what-lives-here');
       await collapseSpecies();
@@ -924,7 +933,7 @@ if (CHECKS.has('contrast')) {
 // bought by hiding the lists. qa contrast scrolls to find text and cannot see this.
 // R13-M1: also just above 850 px (1400x851), on tall phones (393x852, 412x915, 430x932) and in phone landscape (667x375), where a window-height
 // cap on the foot lost a species row. The species list and the dataset rows share the card from their floors up in equal steps: the list's
-// floor is one whole species row (BODY_FLOOR_PX), the rows' floor only their focus-ring inset (ROWS_FLOOR_PX), so on a short card the dataset
+// floor is one whole species row under its group heading (bodyFloorPx), the rows' floor only their focus-ring inset (ROWS_FLOOR_PX), so on a short card the dataset
 // rows give way to their heading and "more ↓" cue before the species list does (brief B fix round 1, critic S1). While the list is cut the
 // rows are no taller than the list minus the difference of the floors, and while the rows are cut the list is no taller than the rows plus it.
 // At least one whole species row at every size: no size and no measured quantity waives it (review I-1). At least one whole dataset line at
@@ -1038,18 +1047,22 @@ if (CHECKS.has('card-foot-rest')) {
     };
   });
   // R13-M1: the share between the list and the rows, and whether the card can hold a whole species row at all (see above).
-  // One species row (12 px and 11 px lines at line-height 1.45, 5 px padding and a 1 px border each side, a 3 px margin), and the rows' 3 px
-  // ring inset each side. Pinned here, not read from the page, so a build that changes the floors fails instead of moving the target.
-  const BODY_FLOOR_PX = 12 * 1.45 + 11 * 1.45 + 15;
-  const ROWS_FLOOR_PX = 6;
+  // One species row (12 px and 11 px lines at line-height 1.45, 5 px padding and a 1 px border each side, a 3 px margin) under its group's
+  // heading (one 12 px line at line-height 1.3 and a 3 px margin; critic 2026-12-07: what lives here lists its species by group of life), and
+  // the rows' 3 px ring inset each side. Pinned here, not read from the page, so a build that changes the floors fails instead of moving the target.
+  // A short landscape card shows no group headings (style.css), so its floor is the row alone.
   const LANDSCAPE = '667x375';
+  const ROW_FLOOR_PX = 12 * 1.45 + 11 * 1.45 + 15;
+  const bodyFloorPx = (viewport) => (viewport === LANDSCAPE ? ROW_FLOOR_PX : 12 * 1.3 + 3 + ROW_FLOOR_PX);
+  const ROWS_FLOOR_PX = 6;
   const share = (s, viewport) => {
     if (!s.body) return { ok: false, why: 'no body' };
     const bodyCut = s.body.scrollHeight - s.body.clientHeight > 1;
     const rows = s.datasetList;
     const rowsCut = Boolean(rows) && rows.scrollHeight - rows.clientHeight > 1;
-    const listNotStarved = !bodyCut || !rows || rows.clientHeight <= s.body.clientHeight - (BODY_FLOOR_PX - ROWS_FLOOR_PX) + 2;
-    const rowsNotStarved = !rowsCut || s.body.clientHeight <= rows.clientHeight + (BODY_FLOOR_PX - ROWS_FLOOR_PX) + 2;
+    const floors = bodyFloorPx(viewport) - ROWS_FLOOR_PX;
+    const listNotStarved = !bodyCut || !rows || rows.clientHeight <= s.body.clientHeight - floors + 2;
+    const rowsNotStarved = !rowsCut || s.body.clientHeight <= rows.clientHeight + floors + 2;
     const speciesRowOk = s.speciesRowsWhole >= 1;
     const datasetLineOk = viewport === LANDSCAPE ? rowsCut : s.datasetFirstLinesWhole >= 1;
     return { ok: listNotStarved && rowsNotStarved && speciesRowOk && datasetLineOk, bodyCut, rowsCut, listNotStarved, rowsNotStarved, speciesRowOk, datasetLineOk, speciesRowHeight: s.speciesRowHeight && +s.speciesRowHeight.toFixed(1), cardMaxHeight: s.cardMaxHeight };
@@ -2512,6 +2525,8 @@ if (CHECKS.has('phone-accordion')) {
   report('phone-accordion', error === null && only(steps.shareLink, 'species-panel') && pillsBack && only(steps.dataOpened, 'data-panel') && only(steps.landscapeData, 'data-panel') && reachable(steps.collapsed667x375) && reachable(steps.collapsed640x360), { steps, ...(error ? { error } : {}) });
 }
 
-report('no-failed-requests', failed.length === 0, { failed: [...new Set(failed)].slice(0, 10), upstreamTileErrors: upstreamTileErrors.slice(0, 10) });
+for (const url of throttled) if (!answeredOk.has(url)) failed.push(`429 (no 2xx after it) ${url}`);
+// an aborted request (REQFAIL) usually follows another failure, so the failures that answered come first
+report('no-failed-requests', failed.length === 0, { failed: [...new Set(failed)].sort((x, y) => Number(x.startsWith('REQFAIL')) - Number(y.startsWith('REQFAIL'))).slice(0, 10), upstreamTileErrors: upstreamTileErrors.slice(0, 10), throttledThenAnswered: throttled.filter((url) => answeredOk.has(url)).length });
 await browser.close();
 process.exit(bad ? 1 : 0);

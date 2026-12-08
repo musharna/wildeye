@@ -297,6 +297,35 @@ test('a list too tall for its card folds the Top datasets block, then the note, 
   assert.deepEqual([...classes], [], 'a status card never folds');
 });
 
+// qa-species landscape-regions, 568x320 (2026-12-08): with the "Records by group" line the card's credit link was cut and no species row
+// was whole after both folds. The line repeats the group headings' counts, so it folds first, before the Top datasets block (and its
+// "% of records from the first" caveat); with room it stays (positive control).
+test('a list with a groups overview folds it first, before the datasets and the note, and only when it does not fit', () => {
+  const doc = cardDoc();
+  const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });
+  const root = card.element;
+  const classes = new Set();
+  root.classList = { add: (c) => classes.add(c), remove: (...cs) => cs.forEach((c) => classes.delete(c)), contains: (c) => classes.has(c) };
+  const main = root.querySelector('.bio-card-main');
+  let room = 166;
+  const order = [];
+  Object.defineProperty(main, 'clientHeight', { get: () => room + (classes.has('bio-card--fold-overview') ? 31 : 0) });
+  Object.defineProperty(main, 'scrollHeight', { get: () => { order.push([...classes].join()); return 230 - (classes.has('bio-card--fold-datasets') ? 24 : 0) - (classes.has('bio-card--fold-note') ? 18 : 0); } });
+  const base = { heading: 'What lives here', filterLine: 'x', overview: 'Records by group: birds 3.7M · plants 22.7K · insects 6K', entries: [{ key: 1, count: 1, scientificName: 'A b', commonName: null }], onRow: () => {}, footer: 'Occurrence data: GBIF.org, CC0 and CC BY records, all locations', footerHref: 'https://www.gbif.org/occurrence/search', footerNote: "gbif.org can't show this area as a circle", datasets: [{ key: INAT_RG, count: 1, title: 't', doi: null }] };
+  card.showList(base);
+  assert.deepEqual([...classes].sort(), ['bio-card--fold-datasets', 'bio-card--fold-note', 'bio-card--fold-overview']);
+  assert.deepEqual(order.slice(0, 3), ['', 'bio-card--fold-overview', 'bio-card--fold-overview,bio-card--fold-datasets'], 'the overview folds first');
+  room = 200; // folding the overview is enough: the datasets and the note stay
+  card.showList(base);
+  assert.deepEqual([...classes], ['bio-card--fold-overview']);
+  room = 400; // positive control: room for everything
+  card.showList(base);
+  assert.deepEqual([...classes], []);
+  room = 166; // a list with no overview folds the datasets and the note, as before
+  card.showList({ ...base, overview: null });
+  assert.deepEqual([...classes].sort(), ['bio-card--fold-datasets', 'bio-card--fold-note']);
+});
+
 test('a list footer can carry a plain-text note before its link; without one the footer is just the link', () => {
   const doc = cardDoc();
   const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });

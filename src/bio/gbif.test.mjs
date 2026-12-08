@@ -7,7 +7,7 @@ import {
   inatSuggestUrl, parseInatSuggest, gbifSuggestUrl, parseGbifSuggest, gbifMatchUrl, parseGbifMatch,
   speciesUrl, parseSpeciesName, createRateLimiter, createPool, fetchJson, RequestError, createBioClient, circlePolygonWkt, RADII_KM,
   polygonRefusal, gbifPortalAnyLocationUrl, SPECIES_MAP_LEGEND, SPECIES_TILE_SIZE_PX,
-  datasetUrl, parseDataset, datasetHref, taxonDatasetsUrl, parseTaxonDatasets, gbifPortalTaxonUrl, GBIF_BACKBONE_CHECKLIST_KEY, SEARCH_POLYGON_VERTICES,
+  RATE_LIMIT_RETRIES, datasetUrl, parseDataset, datasetHref, taxonDatasetsUrl, parseTaxonDatasets, gbifPortalTaxonUrl, GBIF_BACKBONE_CHECKLIST_KEY, SEARCH_POLYGON_VERTICES,
 } from './gbif.js';
 
 const NOW = new Date('2026-09-13T12:00:00Z');
@@ -726,6 +726,82 @@ test('speciesNear: a failed group search is that group\'s error; a failed area s
   const run = hanging.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' }, { signal: ctl.signal });
   ctl.abort();
   await assert.rejects(run, (e) => e.name === 'AbortError');
+});
+
+// GBIF's cache answers a burst with HTTP 429 and "Retry-After: 3" (live 2026-12-08, 8 searches a click every 1.5 s). What lives here's searches
+// wait as told and try again, up to RATE_LIMIT_RETRIES times; positive control in the same test: the retried search answers, and every other
+// kind of failure still fails at once.
+const tooMany = (retryAfter) => ({ ok: false, status: 429, headers: new Headers(retryAfter === null ? {} : { 'retry-after': retryAfter }), json: async () => ({}) });
+test('fetchJson: an HTTP 429 with a short Retry-After is tried again after it, up to rateLimitRetries times; a long one, none, or one more 429 fails', async () => {
+  const warn = console.warn;
+  const warned = [];
+  console.warn = (...args) => warned.push(args);
+  try {
+    const calls = [];
+    const answering = (answers) => async (url) => { calls.push(url); return answers.shift(); };
+    assert.deepEqual(await fetchJson('https://x.test/a', { fetchImpl: answering([tooMany('0'), tooMany('0'), ok({ a: 1 })]), rateLimitRetries: 2 }), { a: 1 });
+    assert.equal(calls.length, 3);
+    assert.deepEqual(warned.map((w) => w[1]), [{ url: 'https://x.test/a', waitMs: 0, delayMs: 0, attempt: 1 }, { url: 'https://x.test/a', waitMs: 0, delayMs: 0, attempt: 2 }]);
+    // the n-th retry waits n times the Retry-After, plus jitter
+    const slept = [];
+    const sleep = async (ms) => { slept.push(ms); };
+    calls.length = 0;
+    assert.deepEqual(await fetchJson('https://x.test/j', { fetchImpl: answering([tooMany('3'), tooMany('3'), ok({ j: 1 })]), rateLimitRetries: 2, retryJitterMs: 1000, random: () => 0.25, sleep }), { j: 1 });
+    assert.deepEqual(slept, [3250, 6250]);
+    // one 429 more than rateLimitRetries fails; so does a wait above retryAfterMaxMs, a 429 without a number of seconds, or the default (none)
+    for (const [answers, options] of [
+      [[tooMany('0'), tooMany('0'), tooMany('0')], { rateLimitRetries: 2 }],
+      [[tooMany('6')], { rateLimitRetries: 2 }],
+      [[tooMany('3')], { rateLimitRetries: 2, retryAfterMaxMs: 2000 }],
+      [[tooMany(null)], { rateLimitRetries: 2 }],
+      [[tooMany('Wed, 21 Oct 2026 07:28:00 GMT')], { rateLimitRetries: 2 }],
+      [[tooMany('0')], {}],
+      [[httpError(503)], { rateLimitRetries: 2 }],
+    ]) {
+      calls.length = 0;
+      const expected = answers.length;
+      const status = answers.at(-1).status;
+      await assert.rejects(fetchJson('https://x.test/b', { fetchImpl: answering(answers), ...options }), (e) => e instanceof RequestError && e.status === status);
+      assert.equal(calls.length, expected);
+    }
+    // the caller's abort ends the wait with an AbortError, and nothing more is sent
+    calls.length = 0;
+    const ctl = new AbortController();
+    const waiting = fetchJson('https://x.test/c', { fetchImpl: answering([tooMany('3'), ok({})]), rateLimitRetries: 2, signal: ctl.signal });
+    await new Promise((resolve) => setImmediate(resolve));
+    ctl.abort();
+    await assert.rejects(waiting, (e) => e.name === 'AbortError');
+    assert.equal(calls.length, 1);
+  } finally {
+    console.warn = warn;
+  }
+});
+
+test('speciesNear: searches answered HTTP 429 with a short Retry-After list after the retries', async () => {
+  const insects = LIFE_GROUPS.find((g) => g.id === 'insects');
+  const isInsects = (url) => new URL(url).searchParams.get('classKey') === String(insects.filter.classKey[0]);
+  const isArea = (url) => new URL(url).searchParams.get('facet') === 'datasetKey';
+  let insectCalls = 0;
+  let areaCalls = 0;
+  const warn = console.warn;
+  const delays = [];
+  console.warn = (message, detail) => delays.push(detail.delayMs);
+  try {
+    // random 0.001 of RATE_LIMIT_JITTER_MS (2000): 2 ms of jitter on each retry
+    const client = createBioClient({ random: () => 0.001, fetchImpl: async (url) => {
+      if (isInsects(url) && insectCalls++ < RATE_LIMIT_RETRIES) return tooMany('0');
+      if (isArea(url) && areaCalls++ < 1) return tooMany('0');
+      return ok(groupBody(url));
+    } });
+    const near = await client.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' });
+    assert.deepEqual([insectCalls, areaCalls], [RATE_LIMIT_RETRIES + 1, 2]);
+    assert.deepEqual(delays, [2, 2, 2]);
+    assert.equal(near.total, 1000);
+    assert.deepEqual(near.groups.map((g) => g.error), LIFE_GROUPS.map(() => null));
+    assert.equal(near.groups.find((g) => g.id === 'insects').species.length, 1);
+  } finally {
+    console.warn = warn;
+  }
 });
 
 // Critic 2026-12-07: "Canada Goose (canadensis Group)". The Backbone's vernacularName is one checklist's pick, here the Clements name of a

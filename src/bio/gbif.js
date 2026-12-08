@@ -15,6 +15,16 @@ export const REQUEST_TIMEOUT_MS = 8000;
  */
 export const FACET_TIMEOUT_MS = 25000;
 /**
+ * GBIF's search API answers a burst with HTTP 429 and "Retry-After: 3" (its cache, Varnish; measured 2026-12-08: 8 searches a click every
+ * 1.5 s drew 429 on 2-4 of 8 from the 2nd click, every 8 s none; map tiles did not count). What lives here sends 8 searches at once, so
+ * those wait as told and try again, up to RATE_LIMIT_RETRIES times (qa-species, a card a few seconds for minutes on end, drew a second 429);
+ * a longer wait, or one more 429, fails as before.
+ */
+export const RATE_LIMIT_RETRY_MAX_MS = 5000;
+export const RATE_LIMIT_RETRIES = 2;
+/** Spread over the retries of the 8 searches (fetchJson): qa-species saw 3 groups throttled, retried together, and throttled again twice. */
+export const RATE_LIMIT_JITTER_MS = 2000;
+/**
  * The GBIF Backbone Taxonomy's checklist. The app's taxon keys are Backbone keys, the default of api.gbif.org v1 and the map tiles. Since
  * 2026-06-18 www.gbif.org reads taxon keys under Catalogue of Life XR unless a link names a checklist, and there a Backbone key matches
  * no record, so a gbif.org link that filters a taxon carries this key. The area links (gbifPortalUrl, gbifPortalAnyLocationUrl) carry it
@@ -28,11 +38,13 @@ export const FACET_TIMEOUT_MS = 25000;
 export const GBIF_BACKBONE_CHECKLIST_KEY = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
 
 export class RequestError extends Error {
-  constructor(message, { status = null, url = null } = {}) {
+  constructor(message, { status = null, url = null, retryAfterMs = null } = {}) {
     super(message);
     this.name = 'RequestError';
     this.status = status;
     this.url = url;
+    /** An HTTP 429's Retry-After in ms, when it gives a number of seconds; else null. */
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -494,8 +506,42 @@ export function createPool(limit = 4) {
 /**
  * GET JSON with a timeout. HTTP errors and timeouts become RequestError; a caller abort stays an AbortError. An HTTP error's message is
  * "HTTP" and the status joined by a no-break space: the status lines show it, and a narrow panel wrapped "HTTP" and "503" apart.
+ * With `rateLimitRetries` (default 0), an HTTP 429 whose Retry-After is at most `retryAfterMaxMs` is tried again (logged), up to that many
+ * times: the n-th time after n times the Retry-After plus up to `retryJitterMs`, so searches throttled together do not all come back at
+ * once. The wait ends with the caller's signal.
  */
-export async function fetchJson(url, { signal = null, timeoutMs = REQUEST_TIMEOUT_MS, fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
+export async function fetchJson(url, {
+  signal = null, timeoutMs = REQUEST_TIMEOUT_MS, fetchImpl = (...args) => globalThis.fetch(...args),
+  rateLimitRetries = 0, retryAfterMaxMs = RATE_LIMIT_RETRY_MAX_MS, retryJitterMs = 0, random = Math.random, sleep = sleepUnlessAborted,
+} = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchJsonOnce(url, { signal, timeoutMs, fetchImpl });
+    } catch (error) {
+      const waitMs = error instanceof RequestError && error.status === 429 ? error.retryAfterMs : null;
+      if (attempt >= rateLimitRetries || waitMs === null || waitMs > retryAfterMaxMs) throw error;
+      const delayMs = waitMs * (attempt + 1) + Math.floor(random() * retryJitterMs);
+      console.warn('[gbif] HTTP 429: trying again after Retry-After', { url, waitMs, delayMs, attempt: attempt + 1 });
+      await sleep(delayMs, signal);
+    }
+  }
+}
+
+function sleepUnlessAborted(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(abortError(signal)); return; }
+    const onAbort = () => { clearTimeout(timer); reject(abortError(signal)); };
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+function retryAfterMs(res) {
+  const value = res.headers?.get?.('retry-after');
+  return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) * 1000 : null;
+}
+
+async function fetchJsonOnce(url, { signal, timeoutMs, fetchImpl }) {
   const controller = new AbortController();
   const onCallerAbort = () => controller.abort(signal.reason);
   if (signal?.aborted) onCallerAbort();
@@ -503,7 +549,7 @@ export async function fetchJson(url, { signal = null, timeoutMs = REQUEST_TIMEOU
   const timer = setTimeout(() => controller.abort(new RequestError('timeout', { url })), timeoutMs);
   try {
     const res = await fetchImpl(url, { signal: controller.signal });
-    if (!res.ok) throw new RequestError(`HTTP\u00a0${res.status}`, { status: res.status, url });
+    if (!res.ok) throw new RequestError(`HTTP\u00a0${res.status}`, { status: res.status, url, retryAfterMs: res.status === 429 ? retryAfterMs(res) : null });
     return await res.json();
   } catch (error) {
     if (error instanceof RequestError) throw error;
@@ -537,11 +583,14 @@ export function createBioClient({
   pool = createPool(4),
   timeoutMs = REQUEST_TIMEOUT_MS,
   facetTimeoutMs = FACET_TIMEOUT_MS,
+  random = Math.random,
 } = {}) {
   const names = new Map();
   const datasets = new Map();
   const get = (url, signal) => fetchJson(url, { signal, timeoutMs, fetchImpl });
   const getFacet = (url, signal) => fetchJson(url, { signal, timeoutMs: facetTimeoutMs, fetchImpl });
+  // what lives here's 8 searches at once (RATE_LIMIT_RETRIES)
+  const getNear = (url, signal) => fetchJson(url, { signal, timeoutMs: facetTimeoutMs, fetchImpl, rateLimitRetries: RATE_LIMIT_RETRIES, retryJitterMs: RATE_LIMIT_JITTER_MS, random });
   return {
     /** Name suggestions: iNaturalist first; GBIF scientific names, with a notice, when iNaturalist fails. */
     async suggest(q, { signal = null } = {}) {
@@ -582,7 +631,7 @@ export function createBioClient({
       const onCallerAbort = () => round.abort(signal.reason);
       if (signal?.aborted) onCallerAbort();
       else signal?.addEventListener('abort', onCallerAbort, { once: true });
-      const groupRuns = LIFE_GROUPS.map((group) => getFacet(nearGroupUrl({ ...args, group }), round.signal).then(parseSpeciesNear).then(
+      const groupRuns = LIFE_GROUPS.map((group) => getNear(nearGroupUrl({ ...args, group }), round.signal).then(parseSpeciesNear).then(
         ({ total, species }) => ({ total, species, error: null }),
         (error) => {
           if (error?.name === 'AbortError' || round.signal.aborted) throw error;
@@ -592,7 +641,7 @@ export function createBioClient({
       let area;
       let found;
       try {
-        [area, ...found] = await Promise.all([getFacet(speciesNearUrl(args), signal).then(parseSpeciesNear), ...groupRuns]);
+        [area, ...found] = await Promise.all([getNear(speciesNearUrl(args), signal).then(parseSpeciesNear), ...groupRuns]);
       } catch (error) {
         round.abort();
         throw error;
