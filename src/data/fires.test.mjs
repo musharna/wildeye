@@ -85,10 +85,14 @@ test('layer: contract, observed-time recolour, only burning cells drawn, legend 
     assert.equal(legend.find((i) => i.label === '10 – 50 MW').count, 1);
     // no gray row: no gray dot is drawn; the four FRP classes and the caption
     assert.deepEqual(legend.map((i) => i.color === NO_DATA.color), [false, false, false, false, false]);
-    assert.equal(legend.at(-1).label, 'dot = 0.5° cell with fire detections in the 6 h from 2026-09-09 18:00 UTC; color = their total fire radiative power; thermal anomalies, not fire perimeters');
+    // the bin's end is named too, so the row's "showing 20:00" reads as inside it (critic 2026-12-08: "showing 17:00" over "the 6 h from 12:00")
+    assert.equal(legend.at(-1).label, 'dot = 0.5° cell with fire detections from 2026-09-09 18:00 to 24:00 UTC; color = their total fire radiative power; thermal anomalies, not fire perimeters');
     // 23:00 is late in the 18:00–24:00 bin: the caption names the bin's start, not the nearest bin edge
     assert.equal(l.setObservedTime('2026-09-09T23:00:00Z'), true);
-    assert.match(l.getRowControls().legend.at(-1).label, /in the 6 h from 2026-09-09 18:00 UTC;/);
+    assert.match(l.getRowControls().legend.at(-1).label, /from 2026-09-09 18:00 to 24:00 UTC;/);
+    // positive control for the end: a mid-day bin
+    assert.equal(l.setObservedTime('2026-09-09T13:00:00Z'), true);
+    assert.match(l.getRowControls().legend.at(-1).label, /from 2026-09-09 12:00 to 18:00 UTC;/);
     assert.equal(l.setObservedTime('2026-09-09T20:00:00Z'), true);
     assert.equal(l.setObservedTime('bad'), false);
     assert.equal(l.getAnalystRecords().length, 0, 'hidden layer reports nothing');

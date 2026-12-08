@@ -298,13 +298,21 @@ export function createFiresLayer() {
         count: counts[c.key] ?? 0,
       }));
       // the caption says what a dot is (a cell burning in the shown hours) and that those hours color it
+      // A past bin names its end as well as its start, so the row's "showing 17:00" reads as inside "from 12:00 to 18:00"
+      // (critic 2026-12-08). The end is an hour of the start's day, 24:00 for the last bin, so the date is written once.
       const startMs = _observed === null ? null : binStartMs(_observed, _geom);
       const binStart = startMs === null ? null : new Date(startMs).toISOString();
+      const binEnd = () => {
+        const h = new Date(startMs).getUTCHours() + _geom.binMs / HOUR_MS;
+        return `${String(h).padStart(2, "0")}:${binStart.slice(14, 16)}`;
+      };
       const deg = Number(_source.cell_deg) || 0.5;
       const when =
         _observed === null
           ? `over the last ${LIVE_HOURS} h (latest detection ${_latest ? describeObservedTime(_latest) : "?"})`
-          : `in the 6 h from ${binStart ? describeObservedTime(binStart) : "?"}`;
+          : binStart
+            ? `from ${binStart.slice(0, 10)} ${binStart.slice(11, 16)} to ${binEnd()} UTC`
+            : "in an unknown 6 h";
       legend.push({
         label: `dot = ${deg}° cell with fire detections ${when}; color = their total fire radiative power; thermal anomalies, not fire perimeters`,
         color: "transparent",
