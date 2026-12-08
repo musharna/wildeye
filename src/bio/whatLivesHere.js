@@ -138,17 +138,20 @@ function shownGroups(near) {
 
 /**
  * One line under the filter naming every group of life with records here and how many, most first, then the records in none of them
- * ("other"): the list leads with whichever group has the most records, and on a phone only its first rows show, so this line is where a
- * visitor sees what else lives here (critic 2026-12-07: a list of 10 birds at Central Park). Record counts, not species counts: a group's
- * count says how much it is recorded, which the Top datasets heading explains. "other" is left out when a group's search failed, since
- * its records cannot be told apart then, or when the area's total did not load. Null when no group has records and none failed.
+ * ("2.6K in no listed group"): the list leads with whichever group has the most records, and on a phone only its first rows show, so this
+ * line is where a visitor sees what else lives here (critic 2026-12-07: a list of 10 birds at Central Park). Record counts, not species
+ * counts: a group's count says how much it is recorded, which the Top datasets heading explains. The rest is said as records in no listed
+ * group, not as a group of its own: "other 2.6K" read as a group the list had no heading for (critic 5, 2026-12-08). At Central Park they
+ * are spiders, snails, crustaceans, bacteria and records named only to a kingdom or phylum (live facets 2026-12-08), and where the listed
+ * groups are few (a reef) they can be most of the records, so they stay in the line. Left out when a group's search failed, since its
+ * records cannot be told apart then, or when the area's total did not load. Null when no group has records and none failed.
  */
 export function groupsOverview(near) {
   const parts = shownGroups(near).map((g) => (g.error ? `${g.short}: search failed` : `${g.short} ${compactCount.format(g.total)}`));
   if (near.total !== null && near.groups.every((g) => !g.error)) {
     const other = near.total - near.groups.reduce((sum, g) => sum + g.total, 0);
     if (other < 0) console.error('[what-lives-here] the groups count more records than the area', { total: near.total, groups: near.groups.map((g) => [g.id, g.total]) });
-    if (other > 0) parts.push(`other ${compactCount.format(other)}`);
+    if (other > 0) parts.push(`${compactCount.format(other)} in no listed group`);
   }
   return parts.length ? `Records by group: ${parts.join(' · ')}` : null;
 }
