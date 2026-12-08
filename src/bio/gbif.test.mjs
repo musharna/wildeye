@@ -817,20 +817,29 @@ const MONARCH_NAMES = { results: [
   ...Array(4).fill({ vernacularName: 'Milkweed [butterfly]', language: 'eng' }), ...Array(20).fill({ vernacularName: 'Monarca', language: 'spa' }),
 ] };
 
-test('commonEnglishName: the English name most checklists use, any case, in its most used spelling, never a qualified one', () => {
+// Acer rubrum's Backbone name is a list, "Red maple, Swamp maple, Water maple, Soft maple" (live 2026-12-08; excerpt of its English names).
+const MAPLE_NAMES = { results: [
+  ...Array(5).fill({ vernacularName: 'red maple', language: 'eng' }), ...Array(4).fill({ vernacularName: 'Red Maple', language: 'eng' }),
+  ...Array(4).fill({ vernacularName: 'swamp maple', language: 'eng' }), ...Array(4).fill({ vernacularName: 'soft maple', language: 'eng' }),
+  ...Array(6).fill({ vernacularName: 'Red maple, Swamp maple, Water maple, Soft maple', language: 'eng' }),
+] };
+
+test('commonEnglishName: the English name most checklists use, any case, in its most used spelling, never a qualified one or a list', () => {
   assert.equal(commonEnglishName(GOOSE_NAMES), 'Canada Goose');
   assert.equal(commonEnglishName(MONARCH_NAMES), 'Monarch');
+  assert.equal(commonEnglishName(MAPLE_NAMES), 'red maple');
   assert.equal(commonEnglishName({ results: [{ vernacularName: 'Ab (x Group)', language: 'eng' }, { vernacularName: 'Ab', language: 'fra' }] }), null);
   assert.equal(commonEnglishName({ results: [] }), null);
   assert.throws(() => commonEnglishName({}), /no results/);
-  assert.ok(QUALIFIED_NAME.test('Canada Goose (canadensis Group)') && QUALIFIED_NAME.test('Milkweed [butterfly]') && !QUALIFIED_NAME.test('Red-tailed Hawk'));
+  assert.ok(QUALIFIED_NAME.test('Canada Goose (canadensis Group)') && QUALIFIED_NAME.test('Milkweed [butterfly]') && QUALIFIED_NAME.test('Red maple, Swamp maple'));
+  assert.ok(!QUALIFIED_NAME.test('Red-tailed Hawk') && !QUALIFIED_NAME.test("Cooper's Hawk"));
   assert.equal(vernacularNamesUrl(5232437), 'https://api.gbif.org/v1/species/5232437/vernacularNames?limit=1000');
 });
 
 test('speciesName replaces a qualified Backbone name with the common English one; an unqualified name costs no second lookup', async () => {
   const urls = [];
-  const backbone = { 5232437: 'Canada Goose (canadensis Group)', 5133088: 'Milkweed [butterfly]', 5231190: 'House Sparrow', 7: 'Ab (x Group)' };
-  const lists = { 5232437: GOOSE_NAMES, 5133088: MONARCH_NAMES };
+  const backbone = { 5232437: 'Canada Goose (canadensis Group)', 5133088: 'Milkweed [butterfly]', 3189883: 'Red maple, Swamp maple, Water maple, Soft maple', 5231190: 'House Sparrow', 7: 'Ab (x Group)' };
+  const lists = { 5232437: GOOSE_NAMES, 5133088: MONARCH_NAMES, 3189883: MAPLE_NAMES };
   const errors = [];
   const original = console.error;
   console.error = (...args) => errors.push(args);
@@ -843,6 +852,7 @@ test('speciesName replaces a qualified Backbone name with the common English one
     } });
     assert.equal((await client.speciesName(5232437)).commonName, 'Canada Goose');
     assert.equal((await client.speciesName(5133088)).commonName, 'Monarch');
+    assert.equal((await client.speciesName(3189883)).commonName, 'red maple');
     // positive control: an unqualified name is kept, with one request
     assert.equal((await client.speciesName(5231190)).commonName, 'House Sparrow');
     assert.deepEqual(urls.filter((u) => u.includes('5231190')), ['https://api.gbif.org/v1/species/5231190']);

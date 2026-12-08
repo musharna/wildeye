@@ -426,16 +426,17 @@ export function vernacularNamesUrl(key) {
 }
 
 /**
- * A vernacular name with a qualifier in brackets: the Backbone's one `vernacularName` is a pick among the checklists' names, and for some
- * species it is a name for part of the species or one written to tell homonyms apart ("Canada Goose (canadensis Group)", a Clements
- * subspecies group; "Milkweed [butterfly]" for the monarch; live 2026-12-07). The common name of the whole species carries no qualifier.
+ * A vernacular name with a qualifier in brackets, or a list of names: the Backbone's one `vernacularName` is a pick among the checklists'
+ * names, and for some species it is a name for part of the species or one written to tell homonyms apart ("Canada Goose (canadensis
+ * Group)", a Clements subspecies group; "Milkweed [butterfly]" for the monarch; live 2026-12-07), or several names in one ("Red maple, Swamp
+ * maple, Water maple, Soft maple" for Acer rubrum; live 2026-12-08). The common name of the whole species is one name, with no qualifier.
  */
-export const QUALIFIED_NAME = /[()[\]]/;
+export const QUALIFIED_NAME = /[()[\],;]/;
 
 /**
  * The English name most of the checklists use, compared without case and in its most used spelling, from a vernacularNames response;
- * names with a qualifier (QUALIFIED_NAME) are not candidates. Null when there is none. Live 2026-12-07: Branta canadensis "Canada Goose"
- * (15 of its 34 English names), Danaus plexippus "Monarch" (13 of 41 with "monarch").
+ * names with a qualifier or lists (QUALIFIED_NAME) are not candidates. Null when there is none. Live 2026-12-07: Branta canadensis "Canada
+ * Goose" (15 of its 34 English names), Danaus plexippus "Monarch" (13 of 41 with "monarch"); 2026-12-08: Acer rubrum "red maple" (9 of 35).
  */
 export function commonEnglishName(json) {
   if (!json || !Array.isArray(json.results)) throw new Error('GBIF vernacular names: response has no results');

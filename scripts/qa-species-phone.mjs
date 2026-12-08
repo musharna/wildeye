@@ -145,8 +145,16 @@ try {
     if (!phone) {
       await page.click('#species-panel .panel-collapse-btn');
       await page.waitForFunction(() => document.getElementById('species-panel').classList.contains('collapsed') && document.getElementById('species-header-legend')?.getBoundingClientRect().width > 0, { timeout: 10000 });
-      await page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res))));
     }
+    // measured once the pill's box and the band behind its text hold still for 10 frames: folding animates the panel, and a first branch run on
+    // the merged build read 1.2:1 at 1400x900, its text rects taken over the page behind a pill still moving (the screenshot showed it whole)
+    await page.waitForFunction(() => {
+      const r = document.querySelector('#species-panel .panel-header').getBoundingClientRect();
+      const t = document.getElementById('species-header-legend').getBoundingClientRect();
+      const key = [r.left, r.top, r.width, r.height, t.left, t.width].map(Math.round).join();
+      window.__qaPillRest = window.__qaPillRest?.key === key ? { key, n: window.__qaPillRest.n + 1 } : { key, n: 0 };
+      return window.__qaPillRest.n >= 10;
+    }, { polling: 'raf', timeout: 10000 });
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/pill-${w}x${h}.png`, clip: { x: 0, y: 0, width: w, height: Math.min(h, 360) } });
     const pill = await measurePill(page);
     const nameOk = pill.name.shown && /maple/i.test(pill.name.text || '') && pill.name.inPill && pill.name.clearOfButton;

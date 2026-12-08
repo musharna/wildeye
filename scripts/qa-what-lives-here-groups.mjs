@@ -9,10 +9,11 @@
  *    - an overview line names the groups and their counts, whole inside the card and the window (on the phone only the first rows show);
  *    - the search is one round: each of the 8 GBIF occurrence searches of the tap is first sent before any answers (a retry after HTTP 429
  *      comes later);
- *    - no row's name carries a bracketed qualifier.
+ *    - no row's name carries a bracketed qualifier or is a list of names.
  *    Positive control in the same check: the filter line counts the area's records and the dataset credit is there, as on the old card.
  * 2. the panel names a species picked by key (a share link's path, which looks the name up on GBIF) by its common English name: Canada
- *    goose and monarch, whose GBIF Backbone names are "Canada Goose (canadensis Group)" and "Milkweed [butterfly]"; positive control:
+ *    goose, monarch and red maple, whose GBIF Backbone names are "Canada Goose (canadensis Group)", "Milkweed [butterfly]" and "Red maple,
+ *    Swamp maple, Water maple, Soft maple"; positive control:
  *    House Sparrow, whose Backbone name is already plain, reads the same.
  * One JSON line per check; exits 1 when any fails.
  */
@@ -113,7 +114,7 @@ try {
         overviewOk: /^Records by group: /.test(card.overview || '') && (card.overview.match(/ · /g) || []).length >= 3 && Boolean(ob) && ob.height > 0 && ob.top >= card.cardBox.top && ob.bottom <= card.cardBox.bottom && ob.top >= 0 && ob.bottom <= card.window.height,
         // a search GBIF answers HTTP 429 is sent again after its Retry-After (src/bio/gbif.js): each of the 8 is first sent before any answer
         oneRoundOk: new Set(searches.map((s) => s.url)).size === 8 && firstAnswer !== null && [...new Set(searches.map((s) => s.url))].every((url) => searches.find((s) => s.url === url).sentAt <= firstAnswer),
-        namesOk: card.rowNames.length > 0 && card.rowNames.every((n) => !/[()[\]]/.test(n)),
+        namesOk: card.rowNames.length > 0 && card.rowNames.every((n) => !/[()[\],;]/.test(n)),
         // positive control: what the old card had is still there
         controlOk: /^CC0 and CC BY records · \d{4}–\d{4} · within 10 km · [\d,]+ records$/.test(card.filter || '') && /^Occurrence data: GBIF\.org/.test(card.credit || ''),
       };
@@ -127,7 +128,7 @@ try {
   const { ctx, page } = await open({ width: 1280, height: 800 });
   try {
     const names = {};
-    for (const [key, expected] of [[5232437, 'Canada Goose'], [5133088, 'Monarch'], [5231190, 'House Sparrow']]) {
+    for (const [key, expected] of [[5232437, 'Canada Goose'], [5133088, 'Monarch'], [3189883, 'red maple'], [5231190, 'House Sparrow']]) {
       await page.evaluate((key) => { if (!window.__godsEyeView.dataManager.setLayerParams('species', { taxonKey: key, name: null }, { origin: 'user' })) throw new Error('species params rejected'); }, key);
       await page.waitForFunction((key) => {
         const text = document.getElementById('species-chosen-name')?.textContent || '';
