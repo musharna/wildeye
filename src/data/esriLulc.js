@@ -8,15 +8,20 @@ import { decodePng } from "./pngDecode.js";
  * 4704–4707, doi:10.1109/IGARSS47720.2021.9553499), drawn live from Esri's image service: it has no tile cache, so
  * each tile is an exportImage of the tile's web-mercator box for the year, in the service's own nine colours, and
  * nothing is re-hosted (grill_wildeye_esri_lulc_2026-10-26). On the time bar: the year shown is the year scrubbed
- * to, the newest year when live or later. A point readout decodes the pixel of the finest tile, the same request
- * the drape made, against the published palette (exportImage is nearest-neighbour, so every opaque pixel is one
- * class); the service's getSamples is not used because a point with no data and a bad request both answer 400.
+ * to, the newest year when live or later. Below MAJORITY_BELOW_LEVEL each tile pixel is the service's majority class
+ * under it (see lulcTileUrl); from there in, one nearest 10 m cell. A point readout decodes the pixel of the finest
+ * tile, the same request the drape made, against the published palette (both resamplings return a class code, so
+ * every opaque pixel is one class); the service's getSamples is not used because a point with no data and a bad
+ * request both answer 400.
  */
 export const FIRST_YEAR = 2017;
 export const LAST_YEAR = 2025;
 export const TILE_SIZE = 256;
 export const MAX_LEVEL = 14; // 256 px at z14 ≈ 9.6 m at the equator, the data's 10 m
 export const TILE_FAILURE_LIMIT = 8;
+// z13 is 19 m a pixel at the equator, under two 10 m cells across: from here in, majority and nearest agreed on 99.6% (z13) and
+// 100% (z14) of a Des Moines tile's pixels (2026-12-08), so the close view and the readout stay one 10 m cell each
+export const MAJORITY_BELOW_LEVEL = 13;
 export const SERVICE =
   "https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer";
 const SOURCE = "Impact Observatory, Microsoft and Esri";
@@ -39,7 +44,7 @@ export const NONE_TEXT = "No land cover here (sea, or no data)";
  * and 2025, 9 (snow or ice) in 2017, 2019 and 2021, and 9 at 176.8° W in all five; exportImage shows the block in 2023–2025 and
  * not 2017–2022). Checked 2026-12-08, after a first-visitor critic read it as an app artifact.
  */
-const ROSS_NOTE = "the 2023–2025 maps show a strip of the Ross Ice Shelf at 180° as water, a source error";
+const ROSS_NOTE = "Source error: the 2023–2025 maps show a strip of the Ross Ice Shelf at 180° as water.";
 const BY_RGB = new Map(CLASSES.map((c) => [c.rgb.join(","), c]));
 const HALF = Math.PI * 6378137; // web-mercator half-width, m
 
@@ -64,9 +69,14 @@ export function lulcTileUrl(z, x, y, year) {
   // 192 sampled level-14 tiles and at zooms 1, 5, 9 and 14 in docs/analysis/esri_lulc_drawn_vs_source.md), and a JSON rule cannot get through Cesium, whose
   // Resource turns %7B/%7D back into braces that the service refuses with a 400 and no CORS header. A changed
   // default would read as an unrecognised colour, never as a wrong class: decodeLulcPixel does not snap.
+  // Zoomed out, the service's default nearest resampling drew one 10 m cell per tile pixel, a speckle (z1: 42% of land pixels
+  // differ from the one beside them). RSP_Majority returns the most common class among the cells with data under each pixel,
+  // still a class code in the same palette (z1: 12% differ; checked 2026-12-08). Cells with no data do not count, so a pixel
+  // over a coast or a small island with some sea classed water draws water.
+  const majority = z < MAJORITY_BELOW_LEVEL ? "&interpolation=RSP_Majority" : "";
   return (
     `${SERVICE}/exportImage?bbox=${tileBox(z, x, y).join(",")}&bboxSR=3857&imageSR=3857` +
-    `&size=${TILE_SIZE},${TILE_SIZE}&format=png32&time=${time}&f=image`
+    `&size=${TILE_SIZE},${TILE_SIZE}&format=png32&time=${time}${majority}&f=image`
   );
 }
 
@@ -236,7 +246,7 @@ export function createEsriLulcLayer({
     getRowControls() {
       const legend = CLASSES.map((c) => ({ label: c.label, color: `rgb(${c.rgb.join(",")})`, count: null }));
       legend.push({
-        label: `One map a year ${FIRST_YEAR}–${LAST_YEAR} from Sentinel-2 at 10 m, the year on the time bar (the newest when live), none south of 80° S; ${ROSS_NOTE}; zoomed out, each pixel is one 10 m sample, not the most common class · Impact Observatory, Microsoft, Esri; data CC BY 4.0`,
+        label: `One map a year on the time bar, ${FIRST_YEAR}–${LAST_YEAR}, from Sentinel-2 at 10 m; none south of 80° S. Zoomed out, each pixel shows the most common class under it (near-shore sea counts as water); close in, one 10 m cell. ${ROSS_NOTE} · Impact Observatory, Microsoft, Esri; data CC BY 4.0`,
         color: "transparent",
         count: null,
       });

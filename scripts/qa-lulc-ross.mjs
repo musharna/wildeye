@@ -76,8 +76,8 @@ try {
   });
   if (SHOT) await page.screenshot({ path: SHOT.replace(/\.png$/, '') + '-caption.png' });
   report('the land-cover caption names the Ross Ice Shelf strip as a source error, beside its 80° S note',
-    caption.shown && /none south of 80° S/.test(caption.text) && /2023–2025 maps show a strip of the Ross Ice Shelf at 180° as water, a source error/.test(caption.text),
-    { caption: caption.text.slice(0, 220), shown: caption.shown });
+    caption.shown && /none south of 80° S/.test(caption.text) && /Source error: the 2023–2025 maps show a strip of the Ross Ice Shelf at 180° as water\./.test(caption.text),
+    { caption: caption.text.slice(0, 320), shown: caption.shown });
 } catch (e) {
   report('qa-lulc-ross', false, { error: String(e?.message || e).slice(0, 300) });
 } finally {
