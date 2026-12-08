@@ -2064,13 +2064,20 @@ export class DataLayerManager {
       const entry = document.createElement('span');
       entry.className = 'data-toggle-legend-item';
       if (item.blurb) entry.title = item.blurb;
-      const swatch = document.createElement('span');
-      swatch.className = 'data-toggle-legend-swatch';
-      swatch.style.background = item.color;
       const text = document.createElement('span');
       // count: null marks a key-only entry (a raster class, a caption): label alone.
       text.textContent = item.count === null ? item.label : `${item.label} ${this._formatCount(item.count)}`;
-      entry.append(swatch, text);
+      // A caption is the color "transparent": it keys no color, so it gets no swatch (its hairline ring drew an empty
+      // circle beside every caption, critic 2026-12-07).
+      if (item.color === 'transparent') {
+        entry.className = 'data-toggle-legend-item is-caption';
+        entry.append(text);
+      } else {
+        const swatch = document.createElement('span');
+        swatch.className = 'data-toggle-legend-swatch';
+        swatch.style.background = item.color;
+        entry.append(swatch, text);
+      }
       container.appendChild(entry);
     }
   }

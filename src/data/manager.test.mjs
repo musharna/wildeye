@@ -2879,8 +2879,13 @@ test('a legend entry with count: null shows its label alone; real counts still s
     assert.equal(await mgr.setEnabled('drought', true), true);
     mgr._refreshTogglePanel();
     const controls = container.querySelector('[data-layer-id="drought"]').querySelector('.data-toggle-controls');
-    const texts = collectByClass(controls, 'data-toggle-legend-item').map((item) => item.children[1].textContent);
+    const items = collectByClass(controls, 'data-toggle-legend-item');
+    const texts = items.map((item) => item.children[item.children.length - 1].textContent);
     assert.deepEqual(texts, ['fill = USDM drought category', 'D0 0', 'D1 1.2K']);
+    // A caption (color "transparent") keys no color, so it has no swatch: its hairline ring drew an empty circle beside the
+    // caption text (critic 2026-12-07). The class entries keep theirs, painted their class color (positive control).
+    const swatchOf = (item) => collectByClass(item, 'data-toggle-legend-swatch').map((s) => s.style.background);
+    assert.deepEqual(items.map(swatchOf), [[], ['#ffff00'], ['#fcd37f']]);
   } finally {
     await mgr.destroyAll();
     if (originalDocument === undefined) delete globalThis.document;
