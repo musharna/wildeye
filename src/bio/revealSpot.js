@@ -23,13 +23,14 @@ export function spotShift({ spot, card, top, margin = 24, minRoom = 48 }) {
 
 /**
  * Where a searched circle's centre should go (window px) and how far the camera rises (`zoom`, the height's factor, 1 or more), or null when
- * the card leaves the circle be or there is no room above it. `radius` is the circle's radius on screen now (px), `width` the window's.
+ * the card leaves the circle be or there is no room above it. `radius` is the circle's radius on screen now (px); `globe` {left, right}
+ * is the globe canvas's span across the window (px), which the circle must fit.
  * The card is in the way when it covers the spot (as spotShift) or its top edge cuts the circle within half the radius below the spot,
  * which hides a fifth of the disc or more. Then the circle goes midway into the room between the chrome above (`top`) and the card, and
  * when it is wider than that room the camera rises until it fits (never lower): on a 390x844 phone the 10 km circle at 40 km up was 360 px
  * across and the room above the list 114 px, so the spot showed and half its circle did not (critic 4, 2026-12-08).
  */
-export function circleShift({ spot, radius, card, top, width, margin = 24, pad = 8, minRoom = 48 }) {
+export function circleShift({ spot, radius, card, top, globe, margin = 24, pad = 8, minRoom = 48 }) {
   if (!spot || !card || !(radius > 0)) return null;
   const across = spot.x >= card.left - margin && spot.x <= card.right + margin;
   const covered = across && spot.y <= card.bottom + margin && spot.y >= Math.min(card.top - margin, card.top - radius / 2);
@@ -37,10 +38,10 @@ export function circleShift({ spot, radius, card, top, width, margin = 24, pad =
   const roomTop = top + pad;
   const roomBottom = card.top - pad;
   if (roomBottom - roomTop < minRoom) return null;
-  const fit = Math.min((roomBottom - roomTop) / 2, width / 2 - pad);
+  const fit = Math.min((roomBottom - roomTop) / 2, (globe.right - globe.left) / 2 - pad);
   const zoom = Math.max(1, radius / fit);
   const r = radius / zoom;
-  return { x: Math.round(Math.min(Math.max(spot.x, pad + r), width - pad - r)), y: Math.round((roomTop + roomBottom) / 2), zoom };
+  return { x: Math.round(Math.min(Math.max(spot.x, globe.left + pad + r), globe.right - pad - r)), y: Math.round((roomTop + roomBottom) / 2), zoom };
 }
 
 /**
@@ -97,7 +98,7 @@ export function createRevealSpot({ viewer, cardElement, topOf, nextFrame = (fn) 
       const rim = radiusKm > 0 ? circleOutline({ lat, lon, radiusKm, vertices: 4 }).map(toWindow) : [];
       const radius = rim.length && rim.every(Boolean) ? Math.max(...rim.map((p) => Math.hypot(p.x - spot.x, p.y - spot.y))) : null;
       const target = radius
-        ? circleShift({ spot, radius, card: cardBox, top: topOf(spot), width: canvasBox.right })
+        ? circleShift({ spot, radius, card: cardBox, top: topOf(spot), globe: canvasBox })
         : spotShift({ spot, card: cardBox, top: topOf(spot) });
       if (!target) return;
       const c = viewer.camera.positionCartographic;
