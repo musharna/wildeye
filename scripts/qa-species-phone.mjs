@@ -160,16 +160,19 @@ try {
     const nameOk = pill.name.shown && /maple/i.test(pill.name.text || '') && pill.name.inPill && pill.name.clearOfButton;
     report(`${w}x${h}: the folded pill names the species and its labels hold 4.5:1 on the band`, nameOk && pill.contrastOk, { ...pill, nameOk });
     // Desktop: the named Species pill and the Layers pill are one set, the same width with their right edges on one line (critic 5 follow-up,
-    // 2026-12-08: "Pond Slider" 326 px beside the 176 px Layers pill). A name longer than its room is cut with an ellipsis, the pills keep
-    // their edge, and the whole name stays in the title. Positive control in the same check: the real name shows whole, its title the same.
+    // 2026-12-08: "Pond Slider" 326 px beside the 176 px Layers pill). The name is never cut: beside the legend it wraps to at most 2 lines,
+    // and only a name past 2 lines ends in an ellipsis, its whole name in the title (coordinator on #241: one line cut "Eastern Gray Sq…").
+    // Real names from Central Park's list must show whole: "Eastern Gray Squirrel" and "Spotted Lanternfly". Positive control in the same
+    // check: the mapped name (Red Maple) shows whole, and a made-up name of 8 words is cut, so the cut test can fail.
     if (!phone) {
       await page.evaluate(() => {
         const data = document.getElementById('data-panel');
         if (!data.classList.contains('collapsed')) data.querySelector('[data-collapse-target="data-panel"]').click();
       });
       const pillsAtRest = () => page.waitForFunction(() => {
-        const key = ['data-panel', 'species-panel'].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.left, b.right, b.width].map(Math.round).join(); }).join('|')
-          + `|${Math.round(document.getElementById('species-header-name').getBoundingClientRect().width)}`;
+        const n = document.getElementById('species-header-name').getBoundingClientRect();
+        const key = ['data-panel', 'species-panel'].map((id) => { const b = document.getElementById(id).getBoundingClientRect(); return [b.left, b.right, b.width, b.height].map(Math.round).join(); }).join('|')
+          + `|${Math.round(n.width)},${Math.round(n.height)}`;
         window.__qaPillsRest = window.__qaPillsRest?.key === key ? { key, n: window.__qaPillsRest.n + 1 } : { key, n: 0 };
         return document.getElementById('data-panel').classList.contains('collapsed') && window.__qaPillsRest.n >= 10;
       }, { polling: 'raf', timeout: 10000 });
@@ -179,26 +182,32 @@ try {
         const legend = document.getElementById('species-header-legend').getBoundingClientRect();
         const btn = document.querySelector('#species-panel .panel-collapse-btn').getBoundingClientRect();
         const nb = name.getBoundingClientRect();
-        // cut: the text's laid-out width (a range measures it whole; the ellipsis is painted) is wider than the name's box
+        // cut: the text overflows the name's box either way, wider (one line with an ellipsis) or taller (a line clamp); lines: the distinct
+        // tops of its line boxes that start inside the box (a clamp lays out the hidden lines too, below it)
         const range = document.createRange();
         range.selectNodeContents(name);
-        const textWidth = range.getBoundingClientRect().width;
-        const btnWidth = btn.width;
-        return { layers: box('data-panel'), species: box('species-panel'), name: name.textContent, title: name.title, cut: textWidth > nb.width + 0.5, textWidth: +textWidth.toFixed(1), btnWidth: +btnWidth.toFixed(1),
-          nameWidth: +nb.width.toFixed(1), clearOfLegend: nb.right <= legend.left + 0.5, legendClearOfButton: legend.right <= btn.left + 0.5 };
+        const lines = new Set([...range.getClientRects()].filter((r) => r.top < nb.bottom - 1).map((r) => Math.round(r.top))).size;
+        return { layers: box('data-panel'), species: box('species-panel'), name: name.textContent, title: name.title,
+          cut: name.scrollWidth > name.clientWidth || name.scrollHeight > name.clientHeight, scroll: [name.scrollWidth, name.scrollHeight], client: [name.clientWidth, name.clientHeight], lines,
+          btnWidth: +btn.width.toFixed(1), nameWidth: +nb.width.toFixed(1), clearOfLegend: nb.right <= legend.left + 0.5, legendClearOfButton: legend.right <= btn.left + 0.5 };
       });
-      await pillsAtRest();
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/pills-${w}x${h}.png`, clip: { x: 0, y: 0, width: 520, height: 360 } });
-      const real = await readSet();
+      const show = async (label, text) => {
+        if (text !== null) await page.evaluate((t) => { const n = document.getElementById('species-header-name'); n.textContent = t; n.title = t; }, text);
+        await pillsAtRest();
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/pills-${label}-${w}x${h}.png`, clip: { x: 0, y: 0, width: 520, height: 360 } });
+        return readSet();
+      };
+      const real = await show('mapped', null);
+      const squirrel = await show('squirrel', 'Eastern Gray Squirrel');
+      const lanternfly = await show('lanternfly', 'Spotted Lanternfly');
       const LONG = 'Northern Rough-winged Swallow of the Eastern Seaboard';
-      await page.evaluate((long) => { const n = document.getElementById('species-header-name'); n.textContent = long; n.title = long; }, LONG);
-      await pillsAtRest();
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/pills-long-${w}x${h}.png`, clip: { x: 0, y: 0, width: 520, height: 360 } });
-      const long = await readSet();
+      const long = await show('long', LONG);
       // the + keeps its width beside any name (a long name squeezed it to a sliver in a first branch run)
       const aligned = (s) => Math.abs(s.layers.right - s.species.right) <= 1 && Math.abs(s.layers.width - s.species.width) <= 1 && s.clearOfLegend && s.legendClearOfButton && Math.abs(s.btnWidth - real.btnWidth) <= 0.5 && real.btnWidth >= 20;
-      const checks = { realAligned: aligned(real), realWhole: /maple/i.test(real.name) && !real.cut && real.title === real.name, longAligned: aligned(long), longCut: long.cut && long.title === LONG };
-      report(`${w}x${h}: the named Species pill and the Layers pill are one set; a long name is cut, its title whole`, Object.values(checks).every(Boolean), { ...checks, real, long });
+      const whole = (s, re) => re.test(s.name) && !s.cut && s.lines <= 2 && s.title === s.name;
+      const checks = { realAligned: aligned(real), realWhole: whole(real, /maple/i), squirrelWhole: whole(squirrel, /^Eastern Gray Squirrel$/) && aligned(squirrel),
+        lanternflyWhole: whole(lanternfly, /^Spotted Lanternfly$/) && aligned(lanternfly), longAligned: aligned(long), longCut: long.cut && long.lines <= 2 && long.title === LONG };
+      report(`${w}x${h}: the named Species pill and the Layers pill are one set; a real name shows whole in at most 2 lines, a longer one is cut, its title whole`, Object.values(checks).every(Boolean), { ...checks, real, squirrel, lanternfly, long });
     }
     await page.close();
   }
