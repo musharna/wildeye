@@ -277,7 +277,7 @@ export function createEsriLulcLayer({
     getRowControls() {
       const legend = CLASSES.map((c) => ({ label: c.label, color: `rgb(${c.rgb.join(",")})`, count: null }));
       legend.push({
-        label: `One map a year, ${FIRST_YEAR}–${LAST_YEAR}; none south of 80° S. Zoomed out, each pixel shows the most common class under it. ${ROSS_NOTE} · Impact Observatory, Microsoft, Esri; data CC BY 4.0`,
+        label: `One map a year, ${FIRST_YEAR}–${LAST_YEAR}; none south of 80° S. Zoomed out, each pixel shows the most common class under it. ${ROSS_NOTE}`,
         color: "transparent",
         count: null,
       });

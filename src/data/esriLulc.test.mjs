@@ -224,7 +224,7 @@ test('tile failures: the limit marks the layer failing, an update retries with a
   assert.equal(errs.length, 1);
 });
 
-test('legend: a swatch per class in the service colours, then the note with the years, sampling and credit', () => {
+test('legend: a swatch per class in the service colours, then a short note with the years and sampling; the credit on the row', () => {
   const { layer } = harness();
   const { legend } = layer.getRowControls();
   assert.equal(legend.length, CLASSES.length + 1);
@@ -232,15 +232,16 @@ test('legend: a swatch per class in the service colours, then the note with the 
   const note = legend.at(-1).label;
   assert.match(note, /2017–2025/);
   assert.match(note, /Zoomed out, each pixel shows the most common class under it\./);
-  // critic 2026-12-08: "one long run-on sentence" (~70 words, the parts joined by semicolons); now short sentences, then the credit
-  const parts = note.split(/(?<=\.) | · /);
-  assert.ok(parts.length >= 4, `sentences and the credit: ${JSON.stringify(parts)}`);
+  // critic 2026-12-08: "one long run-on sentence" (~70 words, the parts joined by semicolons); now short sentences
+  const parts = note.split(/(?<=\.) /);
+  assert.ok(parts.length >= 3, `sentences: ${JSON.stringify(parts)}`);
   for (const p of parts) assert.ok(p.split(/\s+/).length <= 22, `a sentence a reader takes in at once: ${p}`);
-  // critic 2026-12-08: at 67 words it ran 10 lines and pushed the next row past the Layers panel's edge; with the ocean masked
-  // there is no near-shore rim to explain, and the 10 m is in the layer's name
-  assert.ok(note.split(/\s+/).length <= 48, `the caption in at most 48 words: ${note.split(/\s+/).length}`);
-  assert.doesNotMatch(note, /near-shore/);
-  assert.match(note, /Impact Observatory, Microsoft, Esri; data CC BY 4\.0/);
+  // critic 2026-12-08: at 67 words it ran 10 lines and pushed the next row past the Layers panel's edge. With the ocean masked
+  // there is no near-shore rim to explain; the 10 m is in the layer's name; the credit and licence are the row's source line,
+  // drawn just above the legend, so the caption does not repeat them
+  assert.ok(note.split(/\s+/).length <= 40, `the caption in at most 40 words: ${note.split(/\s+/).length}`);
+  assert.doesNotMatch(note, /near-shore|CC BY/);
+  assert.equal(layer.source, 'Impact Observatory, Microsoft and Esri via Esri · data CC BY 4.0', 'positive control: the row credits the source');
 });
 
 test('wired in main.js: registered, a drape, read on click, on the time bar; Habitats beside MODIS land cover; token lu', () => {
