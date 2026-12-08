@@ -93,6 +93,7 @@ export function createSpeciesPanel({
   const chosenNote = el('species-chosen-note');
   const chosenLatin = el('species-chosen-latin');
   const headerLegend = el('species-header-legend');
+  const headerName = el('species-header-name');
   const toggle = el('species-toggle');
   const legend = el('species-legend');
   const datasetsBox = el('species-datasets');
@@ -168,6 +169,11 @@ export function createSpeciesPanel({
     const mapped = Boolean(on && p.taxonKey);
     legend.hidden = !mapped; // below the action, outside the chosen-species block
     headerLegend.hidden = !mapped; // shown only while the panel is folded (style.css)
+    // the folded pill names what its legend counts (critic 2026-12-07: a phone saw orange dots and five sizes, and no species); the whole
+    // name is its title where the pill cuts it
+    headerName.textContent = mapped ? chosenName.textContent : '';
+    headerName.title = headerName.textContent;
+    headerName.hidden = !mapped;
     datasetsBox.hidden = !mapped; // the datasets behind the map show and hide with its legend
     if (mapped) void showDatasets(p);
     else stopDatasets();

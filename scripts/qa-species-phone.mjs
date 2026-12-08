@@ -6,6 +6,10 @@
  * Folded, the header pill carries the record-count legend (5 classes, on screen, clear of its + button) while mapped: the legend inside
  * went with the panel and the map read as a beige blob (critic 2026-12-05). Open on the desktop, the chosen species shows its scientific
  * name and the header legend is hidden.
+ * Folded (the phone's own fold; the desktop's folded by its button), the pill names the species and its legend labels and the name hold 4.5:1
+ * over the navy band they are drawn on (critic 2026-12-07: dark labels on the band, and no name for the orange dots). Measured as
+ * qa-species.mjs contrast does: the text made transparent, the page captured, the text colour composited over each pixel under its line
+ * boxes, the lowest ratio kept. Positive control in the same measurement: each label at 0.3 alpha over the same pixels is under 4.5:1.
  * Drives the real search (iNaturalist suggest, GBIF match). One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -15,6 +19,62 @@ const argv = process.argv.slice(2);
 const SITE = argv.includes('--url') ? argv[argv.indexOf('--url') + 1] : 'https://musharna.github.io/wildeye/';
 const results = [];
 const report = (check, ok, detail = {}) => { const row = { check, ...detail, ok }; results.push(row); console.log(JSON.stringify(row)); };
+const SHOTS = argv.includes('--shots') ? argv[argv.indexOf('--shots') + 1] : null;
+const PILL_TEXT = '#species-header-legend .species-legend-label, #species-header-name';
+
+/** The folded pill: its name, and the worst contrast of every label and the name over the pixels under them (and of the 0.3-alpha control). */
+async function measurePill(page) {
+  const items = await page.evaluate((selector) => {
+    const pill = document.querySelector('#species-panel .species-panel-inner').getBoundingClientRect();
+    const btn = document.querySelector('#species-panel .panel-collapse-btn').getBoundingClientRect();
+    const nameEl = document.getElementById('species-header-name');
+    const nb = nameEl?.getBoundingClientRect();
+    const name = { present: Boolean(nameEl), text: nameEl?.textContent ?? null, shown: Boolean(nb && nb.width > 0 && nb.height > 0),
+      inPill: Boolean(nb) && nb.top >= pill.top && nb.bottom <= pill.bottom && nb.left >= pill.left, clearOfButton: Boolean(nb) && nb.right <= btn.left,
+      title: document.querySelector('#species-panel .panel-title')?.getBoundingClientRect().width > 0 ? 'shown' : 'hidden' };
+    const texts = [...document.querySelectorAll(selector)].filter((e) => e.getClientRects().length && e.textContent.trim()).map((e) => {
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      const color = (getComputedStyle(e).color.match(/[\d.]+/g) || []).map(Number);
+      return { text: e.textContent, color, rects: [...range.getClientRects()].map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })) };
+    });
+    return { name, texts };
+  }, PILL_TEXT);
+  await page.evaluate((selector) => { const st = document.createElement('style'); st.id = 'qa-pill-hide-text'; st.textContent = `${selector.split(', ').map((x) => `${x}, ${x} *`).join(', ')} { color: transparent !important; -webkit-text-fill-color: transparent !important; transition: none !important; }`; document.head.appendChild(st); }, PILL_TEXT);
+  await page.evaluate(() => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res))));
+  const png = await page.screenshot({ encoding: 'base64' });
+  await page.evaluate(() => document.getElementById('qa-pill-hide-text')?.remove());
+  const measured = await page.evaluate(async (png, texts) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${png}`;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width; canvas.height = img.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, img.width, img.height);
+    const scale = img.width / innerWidth;
+    const lin = (c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    const lum = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    const worst = (rgb, alpha, rects) => {
+      let min = null;
+      let pixels = 0;
+      for (const r of rects) for (let y = Math.ceil(r.top * scale); y < Math.floor(r.bottom * scale); y += 1) for (let x = Math.ceil(r.left * scale); x < Math.floor(r.right * scale); x += 1) {
+        const i = (y * img.width + x) * 4;
+        const bg = [data[i], data[i + 1], data[i + 2]];
+        const fg = rgb.map((c, k) => alpha * c + (1 - alpha) * bg[k]);
+        const [a, b] = [lum(...fg), lum(...bg)];
+        const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        pixels += 1;
+        if (min === null || ratio < min) min = ratio;
+      }
+      return { ratio: min === null ? null : +min.toFixed(2), pixels };
+    };
+    return texts.map((t) => ({ text: t.text, color: t.color.slice(0, 3), ...worst(t.color.slice(0, 3), t.color[3] ?? 1, t.rects), control: worst(t.color.slice(0, 3), 0.3, t.rects).ratio }));
+  }, png, items.texts);
+  const contrastOk = measured.length >= 5 && measured.every((m) => m.pixels > 0 && m.ratio >= 4.5) && measured.every((m) => m.control !== null && m.control < 4.5);
+  return { name: items.name, contrast: measured, contrastOk };
+}
 
 const browser = await puppeteer.launch({ headless: 'new', protocolTimeout: 600000,
   args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--disable-dev-shm-usage'] });
@@ -81,9 +141,27 @@ try {
       ? m.collapsed && m.panelBottom < m.vh * 0.2 && m.focus === 'panel-pill' && legendOk
       : !m.collapsed && !m.headLegend.shown && m.latin === 'Acer rubrum' && rowOk(m.row);
     report(`${w}x${h}: ${phone ? 'species mapped folds the panel, its legend in the pill' : 'species mapped leaves the panel open, scientific name shown'}`, ok, m);
+    // the folded pill: the desktop is folded by its own button here
+    if (!phone) {
+      await page.click('#species-panel .panel-collapse-btn');
+      await page.waitForFunction(() => document.getElementById('species-panel').classList.contains('collapsed') && document.getElementById('species-header-legend')?.getBoundingClientRect().width > 0, { timeout: 10000 });
+    }
+    // measured once the pill's box and the band behind its text hold still for 10 frames: folding animates the panel, and a first branch run on
+    // the merged build read 1.2:1 at 1400x900, its text rects taken over the page behind a pill still moving (the screenshot showed it whole)
+    await page.waitForFunction(() => {
+      const r = document.querySelector('#species-panel .panel-header').getBoundingClientRect();
+      const t = document.getElementById('species-header-legend').getBoundingClientRect();
+      const key = [r.left, r.top, r.width, r.height, t.left, t.width].map(Math.round).join();
+      window.__qaPillRest = window.__qaPillRest?.key === key ? { key, n: window.__qaPillRest.n + 1 } : { key, n: 0 };
+      return window.__qaPillRest.n >= 10;
+    }, { polling: 'raf', timeout: 10000 });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/pill-${w}x${h}.png`, clip: { x: 0, y: 0, width: w, height: Math.min(h, 360) } });
+    const pill = await measurePill(page);
+    const nameOk = pill.name.shown && /maple/i.test(pill.name.text || '') && pill.name.inPill && pill.name.clearOfButton;
+    report(`${w}x${h}: the folded pill names the species and its labels hold 4.5:1 on the band`, nameOk && pill.contrastOk, { ...pill, nameOk });
     await page.close();
   }
 } finally {
   await browser.close();
 }
-process.exit(results.length === 2 && results.every((r) => r.ok) ? 0 : 1);
+process.exit(results.length === 4 && results.every((r) => r.ok) ? 0 : 1);

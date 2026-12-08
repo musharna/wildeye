@@ -19,7 +19,7 @@ function fakeElement() {
   };
 }
 
-const PANEL_IDS = ['species-search', 'species-suggestions', 'species-status', 'species-chosen', 'species-chosen-name', 'species-chosen-note', 'species-chosen-latin', 'species-header-legend', 'species-toggle', 'species-legend', 'species-datasets', 'species-datasets-heading', 'species-datasets-status', 'species-datasets-content', 'species-years', 'species-radius', 'species-what-lives-here', 'species-body', 'species-more'];
+const PANEL_IDS = ['species-search', 'species-suggestions', 'species-status', 'species-chosen', 'species-chosen-name', 'species-chosen-note', 'species-chosen-latin', 'species-header-legend', 'species-header-name', 'species-toggle', 'species-legend', 'species-datasets', 'species-datasets-heading', 'species-datasets-status', 'species-datasets-content', 'species-years', 'species-radius', 'species-what-lives-here', 'species-body', 'species-more'];
 const INAT_RG = '50c9509d-22c7-4a22-a47d-8c48425ef4a7';
 const OTHER_DATASET = '6ac3f774-d9fb-4796-b3e9-92bf6c81c084';
 const settle = async (turns = 20) => { for (let i = 0; i < turns; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
@@ -1048,11 +1048,24 @@ test('the folded header carries the record-count classes while a species is mapp
   assert.equal(head.children.length, 1, 'no caption in the header');
   assert.equal(list.attrs['aria-label'], 'Records per circle');
   assert.deepEqual(list.children.map((li) => li.children[0].style.width), SPECIES_MAP_LEGEND.classes.map((c) => `${Math.max(4, Math.round(c.widthPx / 2))}px`));
+  const name = els['species-header-name'];
+  assert.equal(name.hidden, true, 'no name with nothing mapped');
   await panel.choose({ gbifKey: 5133088, scientificName: 'Danaus plexippus', commonName: 'Monarch', rank: 'species' });
   assert.equal(head.hidden, false, 'mapped');
+  // the pill names what its legend counts (critic 2026-12-07), its whole name in its title
+  assert.equal(name.hidden, false, 'the name shows while mapped');
+  assert.equal(name.textContent, 'Monarch');
+  assert.equal(name.title, 'Monarch');
   els['species-toggle'].listeners.click();
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(head.hidden, true, 'map off again');
+  assert.equal(name.hidden, true, 'the name goes with the legend');
+  assert.equal(name.textContent, '');
   const css = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
   assert.match(css, /#species-panel:not\(\.collapsed\) \.species-header-legend \{ display: none; \}|#species-panel:not\(\.collapsed\) \.species-header-legend[^{]*\{ display: none; \}/, 'shown only while folded');
+  // the name shows only folded, outside a short landscape window (no room in its 176 px column)
+  assert.match(css, /\.species-header-name \{ display: none;/, 'hidden unless folded');
+  assert.match(css, /@media not all and \(max-height: 600px\) and \(orientation: landscape\) \{\s*#species-panel\.collapsed \.species-header-name:not\(\[hidden\]\) \{ display: block; \}/, 'shown folded');
+  // the header is the navy band: its legend labels are band text, never ink (critic 2026-12-07; qa-species-phone.mjs measures the contrast)
+  assert.match(css, /\.species-header-legend \.species-legend-label \{[^}]*color: var\(--band-text\)/);
 });

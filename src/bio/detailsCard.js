@@ -83,6 +83,31 @@ export function listRows(entries) {
 /** Render list rows with textContent only. */
 export function renderListInto(container, rows, doc, onRow) {
   container.replaceChildren();
+  appendRows(container, rows, doc, onRow);
+}
+
+/**
+ * Render sections ([{ heading, entries }]) the same way, each section's heading before its rows; with none, a line says every record is of
+ * other life.
+ */
+function renderSectionsInto(container, sections, doc, onRow) {
+  container.replaceChildren();
+  for (const section of sections) {
+    const heading = doc.createElement('p');
+    heading.className = 'bio-card-group';
+    heading.textContent = section.heading;
+    container.appendChild(heading);
+    appendRows(container, listRows(section.entries), doc, onRow);
+  }
+  if (!sections.length) {
+    const none = doc.createElement('p');
+    none.className = 'bio-card-status';
+    none.textContent = 'None of these records names a species of the groups listed; gbif.org lists them all (link below).';
+    container.appendChild(none);
+  }
+}
+
+function appendRows(container, rows, doc, onRow) {
   for (const row of rows) {
     const button = doc.createElement('button');
     button.type = 'button';
@@ -152,10 +177,11 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
   };
   // Static skeleton only; no data is interpolated here. The body and the foot share .bio-card-main, the grid that divides the card's height
   // between the species list and the Top datasets rows (style.css, R13-M1).
-  root.innerHTML = '<div class="bio-card-head"><span class="bio-card-title"></span><button type="button" class="bio-card-note-info" aria-label="Why all locations" aria-expanded="false" aria-controls="bio-card-note-pop" hidden>i</button><button type="button" class="bio-card-close" aria-label="Close details">×</button></div><ul class="bio-card-layers" hidden></ul><div class="bio-card-filter"></div><div class="bio-card-main"><div class="bio-card-body"></div><div class="bio-card-foot"></div></div><p id="bio-card-note-pop" class="bio-card-note-pop" role="note" hidden></p>';
+  root.innerHTML = '<div class="bio-card-head"><span class="bio-card-title"></span><button type="button" class="bio-card-note-info" aria-label="Why all locations" aria-expanded="false" aria-controls="bio-card-note-pop" hidden>i</button><button type="button" class="bio-card-close" aria-label="Close details">×</button></div><ul class="bio-card-layers" hidden></ul><div class="bio-card-filter"></div><div class="bio-card-overview"></div><div class="bio-card-main"><div class="bio-card-body"></div><div class="bio-card-foot"></div></div><p id="bio-card-note-pop" class="bio-card-note-pop" role="note" hidden></p>';
   const title = root.querySelector('.bio-card-title');
   title.id = 'bio-card-title';
   const filter = root.querySelector('.bio-card-filter');
+  const overviewEl = root.querySelector('.bio-card-overview');
   const body = root.querySelector('.bio-card-body');
   const foot = root.querySelector('.bio-card-foot');
   const main = root.querySelector('.bio-card-main');
@@ -184,7 +210,9 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
   // Fix round 5 (critic r4 S1): what a list's card gives up, in order, when its content does not fit its box (a short window): first the Top
   // datasets block (secondary, and the gbif.org credit link carries the records), then the antimeridian note (its text moves to the credit
   // link's title; the credit itself says "all locations"). The species list keeps its one whole row (its min-height), so it gives way last.
-  const FOLDS = ['bio-card--fold-datasets', 'bio-card--fold-note'];
+  // Before both, the "Records by group" line (critic 2026-12-07): the list's group headings carry the same counts, while the Top datasets
+  // heading carries the "% of records from the first" caveat, so the line gives way first (qa-species card-foot-rest, landscape-regions).
+  const FOLDS = ['bio-card--fold-overview', 'bio-card--fold-datasets', 'bio-card--fold-note'];
   let listFoot = null; // { hasDatasets, note, link } of the list showing
   const fitFoot = () => {
     root.classList?.remove(...FOLDS);
@@ -196,6 +224,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
       if (!overflows()) return;
       if (fold === 'bio-card--fold-datasets' && !listFoot.hasDatasets) continue;
       if (fold === 'bio-card--fold-note' && !listFoot.note) continue;
+      if (fold === 'bio-card--fold-overview' && !listFoot.overview) continue;
       root.classList?.add(fold);
       if (fold === 'bio-card--fold-note') {
         listFoot.link.title = listFoot.note.textContent;
@@ -232,6 +261,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
     noteInfo.hidden = true;
     title.textContent = heading;
     filter.textContent = '';
+    overviewEl.textContent = '';
     body.replaceChildren();
     foot.replaceChildren();
     renderLayers();
@@ -317,11 +347,15 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
       }, `${heading}: ${message}`);
     },
     /** `datasets` ({ key, count, title, doi, error }, facet order) are named above the foot's gbif.org link (R-7u). */
-    showList({ heading, filterLine, entries, datasets = [], datasetsHeading = null, footer, footerHref, footerNote = null, onRow, layers = [] }) {
+    /** `overview` (one line under the filter) and `sections` ([{ heading, entries }], rendered in place of the flat `entries`) are optional. */
+    showList({ heading, filterLine, overview = null, entries, sections = null, datasets = [], datasetsHeading = null, footer, footerHref, footerNote = null, onRow, layers = [] }) {
       showListContent(heading, () => {
         renderLayers(layers);
         filter.textContent = filterLine;
-        renderListInto(body, listRows(entries), doc, onRow);
+        overviewEl.textContent = overview ?? '';
+        // review #231: the flat rows are built only for a list without sections
+        if (sections) renderSectionsInto(body, sections, doc, onRow);
+        else renderListInto(body, listRows(entries), doc, onRow);
         if (datasets.length) {
           const block = foot.appendChild(createDatasetList(doc, datasets, { heading: datasetsHeading || 'Top datasets in this area' }));
           // [heading, rows, cue] (createDatasetList): the panel's cue, shown while more rows are below the rows' view.
@@ -341,7 +375,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
         link.rel = 'noopener noreferrer';
         link.textContent = footer;
         foot.appendChild(link);
-        listFoot = { hasDatasets: datasets.length > 0, note, link };
+        listFoot = { hasDatasets: datasets.length > 0, note, link, overview: Boolean(overview) };
       }, `${heading}: ${[`${entries.length} species listed`, failuresLine(entries, 'name lookup'), failuresLine(datasets, 'dataset lookup')].filter(Boolean).join('; ')}`);
     },
   };

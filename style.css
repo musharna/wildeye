@@ -2172,6 +2172,13 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 .bio-card-layers { list-style: none; margin: 0 0 6px; padding: 0; color: var(--text-primary); font-size: 12px; line-height: 1.45; }
 .bio-card-layers[hidden] { display: none; }
 .bio-card-filter:empty { display: none; }
+/* The groups of life the list names and their record counts (whatLivesHere.js groupsOverview): fixed above the list, so a phone that shows
+   only the first group's rows still says what else lives here. */
+.bio-card-overview { color: var(--text-primary); font-size: 12px; line-height: 1.3; }
+.bio-card-overview:empty { display: none; }
+/* A group's heading in the list: its name and record count, between its species rows. */
+.bio-card-group { margin: 6px 0 3px; color: var(--accent); font-size: 12px; font-weight: 600; line-height: 1.3; }
+.bio-card-group:first-child { margin-top: 0; }
 /* R13-M1: the species list (the body) and the Top datasets rows share the card's height. .bio-card-main is a flex item of the card, so it takes
    what the card has left under its 52vh cap after the heading and the filter line, and that height is definite for its grid. The grid gives
    its two scrolling tracks their floors first and then the rest in equal steps, each track stopping at its
@@ -2196,11 +2203,22 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 .bio-card-body { grid-row: body; overflow-y: auto; min-height: 0; }
 /* One whole species row: its 12 px name (1.45) and 12 px secondary line (1.3; 11 px at 1.45 until 2026-10-20, 48 px either way) plus 15 px. */
 .bio-card-body:has(> .bio-card-row) { min-height: calc(12px * 1.45 + 12px * 1.3 + 15px); }
+/* A list in groups starts with a group's heading (12 px at 1.3, 3 px under it): the floor keeps it and the whole row under it. */
+.bio-card-body:has(> .bio-card-group:first-child + .bio-card-row) { min-height: calc(12px * 1.3 + 3px + 12px * 1.45 + 12px * 1.3 + 15px); }
+/* A short landscape card (166-221 px) has no room for the group headings (a 19 px line over the one-row floor) or the "Records by group"
+   line (2 lines): at 568x320 the credit link was cut, and at 667x375 the Top datasets rows rested at 8 px instead of 25, so a focused dataset
+   link no longer got a whole line (qa-species landscape-regions, card-foot-rest). There the list is flat, in the same group order, with the
+   one-row floor. */
+@media (max-height: 600px) and (orientation: landscape) {
+  .bio-card-group, .bio-card-overview { display: none; }
+  .bio-card-body:has(> .bio-card-group:first-child + .bio-card-row) { min-height: calc(12px * 1.45 + 12px * 1.3 + 15px); }
+}
 /* Fix round 5 (critic r4 S1): the list keeps its one whole row at every size. Where the card's content still overflows its box (a short
    window), detailsCard.js folds, in order, the Top datasets block and then the antimeridian note (its text goes to the credit link's title);
    the gbif.org credit is never folded. */
 .bio-card--fold-datasets .bio-card-foot .dataset-list { display: none; }
 .bio-card--fold-note .bio-card-foot-note { display: none; }
+.bio-card--fold-overview .bio-card-overview { display: none; }
 /* A list longer than the card fades out at the bottom while more is below, like the species suggestions; with nothing to scroll the
    timeline is inactive and the fade stays 0 px. */
 @property --bio-card-body-fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
@@ -2340,7 +2358,22 @@ body.recording-mode #bio-card { display: none !important; }
 .species-header-legend[hidden], #species-panel:not(.collapsed) .species-header-legend { display: none; }
 .species-header-legend .species-legend-classes { display: flex; gap: 6px; max-width: none; }
 .species-header-legend .species-legend-class { flex-direction: row; align-items: center; gap: 2px; }
-.species-header-legend .species-legend-label { font-size: 10px; color: var(--text-primary); }
+/* The header is the navy band (#left-panel-stack ... .panel-header): its labels are band text, as the title is. Ink there measured about
+   1.1:1 (critic 2026-12-07, qa-species-phone.mjs). */
+.species-header-legend .species-legend-label { font-size: 10px; color: var(--band-text); }
+/* The mapped species' name in the folded pill, in the title's place (critic 2026-12-07: a phone saw orange dots and no species). One row:
+   name, legend, +; the name is cut with an ellipsis, its whole name in its title. The desktop pill is 176 px and the legend alone needs 167,
+   so a pill with a name grows to fit its row there (the stack is 360 px). A short landscape window keeps the 176 px column clear of the
+   globe's centre and its pills 38 px tall (fix rounds 3 and 4 below), so there the pill keeps its title and has no name. */
+.species-header-name { display: none; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--band-text); font: 600 13px var(--font-sans); }
+@media not all and (max-height: 600px) and (orientation: landscape) {
+  #species-panel.collapsed .species-header-name:not([hidden]) { display: block; }
+  #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .panel-title { display: none; }
+  #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .species-header-legend { margin-left: 0; flex: 0 0 auto; }
+  @media (min-width: 721px) {
+    #species-panel.collapsed:has(.species-header-name:not([hidden])) { width: max-content; max-width: 100%; }
+  }
+}
 /* Modeled range (spec 2026-09-30-modeled-range-design.md): the switch when the geomodel range may be shown, and always one line saying
    what it is or why there is none. Its own row under the species name. */
 /* Under WHAT LIVES HERE, not in the chosen row: there it pushed the action below the fold on a phone held landscape (qa-species panel-fold). */

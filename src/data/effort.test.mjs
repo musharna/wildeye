@@ -13,11 +13,16 @@ import { SPECIES_ZRANK, TILE_FAILURE_LIMIT } from './species.js';
 
 const NOW = new Date('2026-09-30T12:00:00Z');
 
-test('effortClassName: a geomodel collection\'s class in plain words, any other class by its GBIF name', () => {
+test('effortClassName: a geomodel collection\'s class or a major class in plain words, any other class by its GBIF name', () => {
   assert.equal(effortClassName('Arachnida'), 'spiders and other arachnids');
   assert.equal(effortClassName('Aves'), 'birds');
   assert.equal(effortClassName('Insecta'), 'insects');
-  assert.equal(effortClassName('Magnoliopsida'), 'class Magnoliopsida');
+  // a major class by its common name (critic 2026-12-07: "fewer records of class Magnoliopsida"); an unlisted one by its GBIF name
+  assert.equal(effortClassName('Magnoliopsida'), 'flowering plants (dicots)');
+  assert.equal(effortClassName('Liliopsida'), 'flowering plants (monocots)');
+  assert.equal(effortClassName('Gastropoda'), 'snails and slugs');
+  assert.equal(effortNote({ state: 'shown', className: 'Magnoliopsida', years: 'recent', now: NOW }), 'Darker = fewer records of flowering plants (dicots), darkest = none · GBIF CC0/CC BY, 2017–2026');
+  assert.equal(effortClassName('Sipuncula'), 'class Sipuncula');
   assert.throws(() => effortClassName(null), /class name/);
 });
 
