@@ -1091,14 +1091,19 @@ const CENTRAL_PARK = (() => {
   return { total: 3745233, datasets: [], groups, species: groups.flatMap((g) => g.species) };
 })();
 
-test('groupsOverview names each group with records, most first, then the records in none of them', () => {
-  assert.equal(groupsOverview(CENTRAL_PARK), 'Records by group: birds 3.7M · plants 23.4K · insects 6.1K · mammals 980 · fungi & lichens 600 · reptiles & amphibians 292 · other 2.7K');
-  // a failed group is named as failed, and "other" cannot be told apart then
+test('groupsOverview names each group with records, most first, then the records in none of them, said as records in no listed group', () => {
+  // critic 5 (2026-12-08): "other 2.6K" read as a group named Other, which the list has no heading for
+  assert.equal(groupsOverview(CENTRAL_PARK), 'Records by group: birds 3.7M · plants 23.4K · insects 6.1K · mammals 980 · fungi & lichens 600 · reptiles & amphibians 292 · 2.7K in no listed group');
+  // a failed group is named as failed, and the rest cannot be told apart then
   const failed = { ...CENTRAL_PARK, groups: CENTRAL_PARK.groups.map((g) => (g.id === 'plants' ? { ...g, total: null, species: [], error: 'timeout' } : g)) };
   assert.equal(groupsOverview(failed), 'Records by group: birds 3.7M · insects 6.1K · mammals 980 · fungi & lichens 600 · reptiles & amphibians 292 · plants: search failed');
-  // nothing in any group: only the other records
+  // nothing in any group: only the records in none
   const none = { total: 12, datasets: [], groups: LIFE_GROUPS.map(({ id, label, short }) => ({ id, label, short, total: 0, species: [], error: null })), species: [] };
-  assert.equal(groupsOverview(none), 'Records by group: other 12');
+  assert.equal(groupsOverview(none), 'Records by group: 12 in no listed group');
+  // every part of the line but that one is a listed group's short name: nothing else reads as a group
+  const shorts = new Set(LIFE_GROUPS.map((g) => g.short));
+  const parts = groupsOverview(CENTRAL_PARK).replace('Records by group: ', '').split(' · ');
+  assert.deepEqual(parts.filter((part) => !shorts.has(part.replace(/ [\d.]+[KM]?$/, ''))), ['2.7K in no listed group']);
 });
 
 test('groupSections: a heading per group with species, most records first, each with its own entries', () => {
