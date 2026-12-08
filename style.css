@@ -2311,7 +2311,22 @@ body.recording-mode #bio-card { display: none !important; }
 .species-header-legend[hidden], #species-panel:not(.collapsed) .species-header-legend { display: none; }
 .species-header-legend .species-legend-classes { display: flex; gap: 6px; max-width: none; }
 .species-header-legend .species-legend-class { flex-direction: row; align-items: center; gap: 2px; }
-.species-header-legend .species-legend-label { font-size: 10px; color: var(--text-primary); }
+/* The header is the navy band (#left-panel-stack ... .panel-header): its labels are band text, as the title is. Ink there measured about
+   1.1:1 (critic 2026-12-07, qa-species-phone.mjs). */
+.species-header-legend .species-legend-label { font-size: 10px; color: var(--band-text); }
+/* The mapped species' name in the folded pill, in the title's place (critic 2026-12-07: a phone saw orange dots and no species). One row:
+   name, legend, +; the name is cut with an ellipsis, its whole name in its title. The desktop pill is 176 px and the legend alone needs 167,
+   so a pill with a name grows to fit its row there (the stack is 360 px). A short landscape window keeps the 176 px column clear of the
+   globe's centre and its pills 38 px tall (fix rounds 3 and 4 below), so there the pill keeps its title and has no name. */
+.species-header-name { display: none; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--band-text); font: 600 13px var(--font-sans); }
+@media not all and (max-height: 600px) and (orientation: landscape) {
+  #species-panel.collapsed .species-header-name:not([hidden]) { display: block; }
+  #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .panel-title { display: none; }
+  #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .species-header-legend { margin-left: 0; flex: 0 0 auto; }
+  @media (min-width: 721px) {
+    #species-panel.collapsed:has(.species-header-name:not([hidden])) { width: max-content; max-width: 100%; }
+  }
+}
 /* Modeled range (spec 2026-09-30-modeled-range-design.md): the switch when the geomodel range may be shown, and always one line saying
    what it is or why there is none. Its own row under the species name. */
 /* Under WHAT LIVES HERE, not in the chosen row: there it pushed the action below the fold on a phone held landscape (qa-species panel-fold). */
