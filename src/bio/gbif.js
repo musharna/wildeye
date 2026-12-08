@@ -628,15 +628,13 @@ export function createBioClient({
       return parseGbifMatch(await get(gbifMatchUrl(scientificName), signal));
     },
     /**
-     * The area search and one search per LIFE_GROUPS group, all sent at once (one round). The area search failing fails the whole (as soon as
-     * it fails); a group failing is that group's `error`, and the others still list. An abort rejects with the AbortError.
-     * → { total, datasets, groups: [{ id, label, short, total, species, error }] in LIFE_GROUPS order, species: every group's species in
-     * that order, each with its `group` id }.
-     */
-    /**
-     * The area search (total, datasets) and one search per life group, sent at once. A failed group search is that group's error. A failed
-     * area search is `areaError` (total null, no datasets) while any group search answered, so the card still lists what lives here (live
-     * 2026-12-08: GBIF answered the area search 429 and the card failed with its groups in hand); with every search failed it throws.
+     * The area search (total, datasets) and one search per LIFE_GROUPS group, all sent at once (one round). A failed group search is that
+     * group's `error`, and the others still list. A failed area search is `areaError` and `areaStatus` (its HTTP status, or null), with total
+     * null and no datasets, while any group search answered, so the card still lists what lives here (live 2026-12-08: GBIF answered the
+     * area search 429 and the card failed with its groups in hand); with every search failed it throws the area's error. An abort rejects
+     * with the AbortError.
+     * → { total, datasets, areaError, areaStatus, groups: [{ id, label, short, total, species, error }] in LIFE_GROUPS order, species: every
+     * group's species in that order, each with its `group` id }.
      */
     async speciesNear(args, { signal = null } = {}) {
       const settle = (run) => run.then((value) => ({ value, error: null }), (error) => {
@@ -655,6 +653,7 @@ export function createBioClient({
         total: area.error ? null : area.value.total,
         datasets: area.error ? [] : area.value.datasets,
         areaError: area.error ? area.error.message || String(area.error) : null,
+        areaStatus: area.error?.status ?? null,
         groups,
         species: groups.flatMap((g) => g.species),
       };

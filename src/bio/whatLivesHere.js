@@ -337,7 +337,8 @@ export function createWhatLivesHere({
       card.showList(withLayers({
         heading: HEADING,
         filterLine: near.areaError ? base : `${base} · ${near.total.toLocaleString('en-US')} records`,
-        notice: near.areaError ? { text: `GBIF was busy: the record total and top datasets did not load (${near.areaError}).`, retry: () => run(lat, lon) } : null,
+        // "busy" only for GBIF's 429 (review of PR 234): a 500 or a timeout is not GBIF saying it is busy
+        notice: near.areaError ? { text: `${near.areaStatus === 429 ? 'GBIF was busy: the' : 'The'} record total and top datasets did not load (${near.areaError}).`, retry: () => run(lat, lon) } : null,
         overview: groupsOverview(near),
         entries,
         sections: groupSections(near, entries),

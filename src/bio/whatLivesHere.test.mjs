@@ -398,8 +398,9 @@ test('an area search that failed while groups answered lists the groups with a n
     speciesNear: async () => {
       attempts += 1;
       const near = asNear({ total: 2, species: [{ key: 5232437, count: 2 }], datasets: [{ key: INAT_RG, count: 2 }] });
-      if (attempts === 1) return { ...near, total: null, datasets: [], areaError: 'HTTP\u00a0429' };
-      if (attempts === 2) return { ...near, areaError: null };
+      if (attempts === 1) return { ...near, total: null, datasets: [], areaError: 'HTTP\u00a0429', areaStatus: 429 };
+      if (attempts === 2) return { ...near, areaError: null, areaStatus: null };
+      if (attempts === 3) return { ...near, total: null, datasets: [], areaError: 'HTTP\u00a0500', areaStatus: 500 };
       throw new Error('HTTP\u00a0429');
     },
   });
@@ -418,6 +419,10 @@ test('an area search that failed while groups answered lists the groups with a n
   assert.equal(r.calls.near.length, 2, 'Retry sends a new search');
   const full = r.calls.card.at(-1);
   assert.deepEqual([full.kind, full.filterLine, full.notice], ['list', 'CC0 and CC BY records · 2017–2026 · within 10 km · 2 records', null]);
+  // review #234: "busy" is GBIF's 429; another failure is said as it is
+  r.controller.arm();
+  await captureConsoleError(() => r.controller.handleClick(CLICK));
+  assert.equal(r.calls.card.at(-1).notice.text, 'The record total and top datasets did not load (HTTP\u00a0500).');
   // every search failed: speciesNear throws and the card fails, with its Retry
   r.controller.arm();
   await captureConsoleError(() => r.controller.handleClick(CLICK));

@@ -712,12 +712,20 @@ test('speciesNear: a failed group search is that group\'s error; a failed area s
   assert.deepEqual(near.groups.find((g) => g.id === 'plants'), { id: 'plants', label: 'Plants', short: 'plants', total: null, species: [], error: 'HTTP 503' });
   // positive control: the other groups still list, and the area answered
   assert.equal(near.groups.filter((g) => g.error === null && g.species.length === 1).length, LIFE_GROUPS.length - 1);
-  assert.deepEqual([near.total, near.areaError], [1000, null]);
+  assert.deepEqual([near.total, near.areaError, near.areaStatus], [1000, null, null]);
   // live 2026-12-08: GBIF answered the area search 429 while the groups answered, and the card failed. Now the groups list, with the
   // area's failure as areaError and no total or datasets.
-  const areaBusy = createBioClient({ fetchImpl: async (url) => (isArea(url) ? httpError(429) : ok(groupBody(url))) });
-  const busy = await areaBusy.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' });
-  assert.deepEqual([busy.total, busy.datasets, busy.areaError], [null, [], 'HTTP\u00a0429']);
+  // (Retry-After 0 and no jitter: the area's 3 tries take no wall-clock time; review #234)
+  const warn = console.warn;
+  console.warn = () => {};
+  let busy;
+  try {
+    const areaBusy = createBioClient({ random: () => 0, fetchImpl: async (url) => (isArea(url) ? tooMany('0') : ok(groupBody(url))) });
+    busy = await areaBusy.speciesNear({ lat: 40.7812, lon: -73.9665, radiusKm: 10, years: 'recent' });
+  } finally {
+    console.warn = warn;
+  }
+  assert.deepEqual([busy.total, busy.datasets, busy.areaError, busy.areaStatus], [null, [], 'HTTP\u00a0429', 429]);
   assert.deepEqual(busy.groups.map((g) => [g.id, g.total, g.error]), LIFE_GROUPS.map((g, i) => [g.id, 100 - i, null]));
   assert.equal(busy.species.length, LIFE_GROUPS.length);
   // one group answering is enough
