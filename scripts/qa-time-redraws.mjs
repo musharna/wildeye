@@ -9,6 +9,9 @@
  * 2. One real click back on the bar, once the rows say "showing" and the entities' faded count has changed (the step rebuilt).
  * At both, the fire row's header number must count the unfaded entities (cells burning in scope), as the manager formats it;
  * it read "3.9K", every cell in the file, over a legend of zeros (critic 4).
+ * 3. The step must put a new frame on screen by itself: with nothing animating the scene renders only on request, and the
+ *    globe kept Live's dots under a past label while every state read above was right (critic 5). Nothing here forces a
+ *    render; the scene's frame number must advance after the step, with the scene idle (requestRenderMode) before it.
  * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -20,13 +23,13 @@ const browser = await puppeteer.launch({ headless: 'new', protocolTimeout: 60000
 let failed = 0;
 const report = (row) => { if (!row.ok) failed++; console.log(JSON.stringify(row)); };
 
-// entities the layer holds vs points its visualizer draws, after a few frames so the visualizer has run
+// entities the layer holds vs points its visualizer draws, after a few animation frames so the visualizer has run (the
+// clock ticks the visualizers every animation frame; nothing here asks the scene to render)
 const state = (page) => page.evaluate(() => new Promise((res) => {
   const v = window.__godsEyeView.viewer;
   let n = 0;
   const tick = () => {
-    v.scene.requestRender();
-    if (++n < 10) return requestAnimationFrame(tick);
+    if (++n < 30) return requestAnimationFrame(tick);
     const ds = [...Array(v.dataSources.length).keys()].map((i) => v.dataSources.get(i)).find((d) => d.entities.values.some((e) => String(e.id).startsWith('fires:')));
     if (!ds) return res(null);
     const now = v.clock.currentTime;
@@ -41,6 +44,8 @@ const state = (page) => page.evaluate(() => new Promise((res) => {
       drawnFaded: items.filter((it) => faded(it.pointPrimitive.color)).length,
       stale: items.filter((it) => ds.entities.getById(it.entity.id) !== it.entity).length,
       header: document.querySelector('[data-layer-id="fires"] .data-count')?.textContent ?? null,
+      frame: v.scene.frameState.frameNumber,
+      idle: v.scene.requestRenderMode === true,
     });
   };
   requestAnimationFrame(tick);
@@ -76,6 +81,8 @@ try {
   const label = await page.$eval('#observed-time .ot-label', (e) => e.textContent);
   report({ check: 'step-back-redraws-dots', label, live: { entitiesFaded: live?.entitiesFaded, drawnFaded: live?.drawnFaded }, ...past,
     ok: drawnAsBuilt(past) && past.entitiesFaded !== live.entitiesFaded });
+  report({ check: 'step-back-renders-a-frame', idleBefore: live?.idle, frameBefore: live?.frame, frameAfter: past?.frame,
+    ok: Boolean(live && past) && live.idle === true && past.frame > live.frame });
   report({ check: 'past-header-counts-burning', header: past?.header, expected: past && shown(past.entities - past.entitiesFaded), ok: headerCountsBurning(past) });
 } catch (e) {
   report({ check: 'run', error: String(e?.message || e).slice(0, 300), ok: false });

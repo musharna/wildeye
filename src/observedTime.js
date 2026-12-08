@@ -229,18 +229,20 @@ export function createObservedTime(opts = {}) {
  * is actually on. Returns an unsubscribe function. `dataManager` needs
  * `isEnabled(id)` and `subscribe(fn)`.
  */
-export function attachObservedTime(store, dataManager, layers) {
+export function attachObservedTime(store, dataManager, layers, { requestRender } = {}) {
   const samplers = layers.filter(
     (l) => l && typeof l.setObservedTime === "function",
   );
   // What each layer was last told. A layer switched off misses every push until it is back on, so
   // one last told a past instant must be told LIVE on re-enable or it draws that past under a LIVE bar.
   const told = new Map();
+  // A layer redraws its entities or drapes for the new instant, but with nothing animating the scene renders only on request
+  // (renderGovernor.js): without one, the globe kept Live's dots under a past label (critic 5). Asked once the layer is done.
   const push = (layer, iso) => {
     told.set(layer.id, iso ?? null);
-    return Promise.resolve(layer.setObservedTime(iso, store.playState())).catch((e) =>
-      console.warn(`[observedTime] ${layer.id}:`, e),
-    );
+    return Promise.resolve(layer.setObservedTime(iso, store.playState()))
+      .catch((e) => console.warn(`[observedTime] ${layer.id}:`, e))
+      .finally(() => requestRender?.(`observed-time:${layer.id}`));
   };
   // An extent may need a fetch (birds reads its archive manifest), so this is async and the store is
   // told when the answer lands. The store notifies on the change, which is what re-renders the bar —

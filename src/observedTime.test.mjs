@@ -147,6 +147,26 @@ test('bridge: a layer is told whether play is running, with the step and the tic
   off();
 });
 
+test('bridge: a render is requested once a layer has redrawn for the new time, not before (critic 5: Live dots under a past label)', async () => {
+  const s = createObservedTime({ now: () => NOW });
+  const pending = []; // fires' redraws, each resolved by the test
+  const fires = { id: 'fires', setObservedTime: () => new Promise((res) => { pending.push(res); }), getObservedExtent: () => ({ rollingDays: 2 }) };
+  const failing = { id: 'oisst', setObservedTime: () => Promise.reject(new Error('boom')), getObservedExtent: () => ({ rollingDays: 2 }) };
+  const dm = { isEnabled: () => true, subscribe: () => () => {} };
+  const asked = [];
+  const off = attachObservedTime(s, dm, [fires, failing], { requestRender: (why) => asked.push(why) });
+  await Promise.resolve(); await Promise.resolve();
+  s.set('2026-09-11T10:00:00Z');
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.ok(pending.length > 0, 'fires was told the time');
+  assert.ok(asked.includes('observed-time:oisst'), 'a layer whose redraw failed still gets a frame');
+  assert.ok(!asked.includes('observed-time:fires'), 'no frame for fires before its redraw is done');
+  pending.forEach((res) => res(true));
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(asked.filter((w) => w === 'observed-time:fires').length, pending.length, 'positive control: one frame per finished fires redraw');
+  off();
+});
+
 test('bridge: only enabled sampling layers receive the time; a layer enabled later is caught up', async () => {
   const s = createObservedTime({ now: () => NOW });
   const calls = [];
