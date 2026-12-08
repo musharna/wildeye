@@ -2890,10 +2890,10 @@ test('a legend entry with count: null shows its label alone; real counts still s
     assert.deepEqual(items.map(swatchOf), [[], ['#ffff00'], ['#fcd37f']]);
     // one class for every entry: nothing reads a caption-only class (review #229 removed an unread `is-caption`)
     assert.deepEqual(items.map((item) => item.className), Array(3).fill('data-toggle-legend-item'));
-    // critic 2026-12-08: a light fill (D0 yellow 1.07:1, D1 1.36:1 on the panel) gets the visible edge; the satellites test above
-    // holds the positive control, fills that show on their own and keep the plain swatch.
+    // critic 2026-12-08: one swatch class for light and dark fills alike, so one ring (style.css); an edge only on fills under a contrast
+    // cutoff read as random. The ring and size are measured in the browser by scripts/qa-legend-swatch-contrast.mjs.
     const classOf = (item) => collectByClass(item, 'data-toggle-legend-swatch').map((s) => s.className);
-    assert.deepEqual(items.map(classOf), [[], ['data-toggle-legend-swatch is-light'], ['data-toggle-legend-swatch is-light']]);
+    assert.deepEqual(items.map(classOf), [[], ['data-toggle-legend-swatch'], ['data-toggle-legend-swatch']]);
   } finally {
     await mgr.destroyAll();
     if (originalDocument === undefined) delete globalThis.document;

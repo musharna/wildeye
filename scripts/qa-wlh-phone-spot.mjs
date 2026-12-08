@@ -15,8 +15,11 @@
  *    a list that was not there (critic 5 follow-up, 2026-12-08). It reads "Top datasets in this area" or "Top datasets · <holder> holds N%
  *    of records": "98% of records from one" left "one" dangling (critic 2026-12-08). The card's parts' heights are reported with each row.
  * 4. Same taps, at rest (critic 2026-12-08): at 375x667 two whole species rows filled the list's view and nothing said more followed. While
- *    more of the list is below its view, its "more ↓" cue shows on the first group heading's line, inside the card, over no text of the
- *    heading or a row. Positive control in the same check: scrolled to its end the cue goes, and back at the top it shows again.
+ *    more of the list is below its view, its cue shows at the list's cut, centred on the rule under the list at its right end, inside the
+ *    card, over no text of a heading, a whole row or the Top datasets heading (critic 2026-12-08, later: on the list's last line it hid a
+ *    cut row's count at 390x844 and clipped a whole row's corner at 375x667; a row the view cuts may still meet its edge), and reads apart from the Top datasets cue (critic 2026-12-08, later: two identical "more ↓" ~125 px apart, the list's on the
+ *    "Birds" heading far from where the list is cut). Positive control in the same check: scrolled to its end the cue goes, and back at
+ *    the top it shows again.
  * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -129,20 +132,36 @@ const listCue = (page) => page.evaluate(() => {
   const bodyBox = body.getBoundingClientRect();
   const heading = body.querySelector('.bio-card-group');
   const texts = [];
-  const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    const range = document.createRange(); range.selectNodeContents(n);
-    for (const r of range.getClientRects()) if (r.width > 0 && r.bottom > bodyBox.top && r.top < bodyBox.bottom) texts.push({ text: n.textContent.slice(0, 24), r });
+  const viewBottom = bodyBox.top + body.clientTop + body.clientHeight;
+  // a row the view already cuts may sit under the cue (it marks that cut); a whole row or a heading may not
+  const cutRow = (n) => { const row = n.parentElement?.closest('.bio-card-row'); if (!row) return false; const r = row.getBoundingClientRect(); return r.top < bodyBox.top - 0.5 || r.bottom > viewBottom + 0.5; };
+  for (const scope of [body, root.querySelector('.bio-card-foot .dataset-list-heading')].filter(Boolean)) {
+    const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (cutRow(n)) continue;
+      const range = document.createRange(); range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.width > 0 && (scope !== body || (r.bottom > bodyBox.top && r.top < bodyBox.bottom))) texts.push({ text: n.textContent.slice(0, 24), r });
+    }
+  }
+  // the whole rows' boxes too: a cue on a row's rounded corner clipped it (375x667)
+  for (const row of body.querySelectorAll('.bio-card-row')) {
+    const r = row.getBoundingClientRect();
+    if (!cutRow(row.firstChild ?? row) && r.bottom > bodyBox.top && r.top < viewBottom) texts.push({ text: `row box ${row.textContent.slice(0, 16)}`, r });
   }
   const hits = (r) => r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
   const hb = heading?.getBoundingClientRect();
+  const bodyBottom = bodyBox.top + body.clientTop + body.clientHeight;
+  const foot = root.querySelector('.bio-card-foot');
+  const ruleY = foot ? foot.getBoundingClientRect().top + parseFloat(getComputedStyle(foot).borderTopWidth) / 2 : NaN;
   return {
     more, cue: cue.textContent, shown: cs.visibility === 'visible' && cs.display !== 'none' && box.height > 0,
     box: { top: Math.round(box.top), bottom: Math.round(box.bottom), left: Math.round(box.left), right: Math.round(box.right) },
     inCard: box.left >= card.left && box.right <= card.right && box.top >= card.top && box.bottom <= card.bottom,
-    onHeadingLine: Boolean(hb) && box.top >= hb.top - 1 && box.bottom <= hb.bottom + 1,
-    // at the heading's right end, inside the list's own column: a cue in a column of its own narrowed the card's grid (2026-12-08 run)
-    atRight: Boolean(hb) && Math.abs(box.right - hb.right) <= 1 && box.left >= bodyBox.left,
+    // at the cut: centred on the foot's top rule, the line under the list, its right at the list's right, inside the list's own column (a
+    // cue in a column of its own narrowed the card's grid, 2026-12-08 run)
+    rule: Math.round(ruleY * 10) / 10,
+    atCut: Math.abs((box.top + box.bottom) / 2 - ruleY) <= 1.5 && ruleY > bodyBottom && Boolean(hb) && Math.abs(box.right - hb.right) <= 1 && box.left >= bodyBox.left,
+    datasetsCue: root.querySelector('.dataset-list-more')?.textContent ?? null,
     covers: texts.filter((t) => hits(t.r)).map((t) => t.text),
   };
 });
@@ -240,8 +259,8 @@ try {
           // critic 5: the species list has the room, and the Top datasets rows hold one line under their "more ↓" cue
           speciesFirst: reach.oneLine && reach.wholeAtRest >= MIN_WHOLE_ROWS[phone],
           headingOk: /^Top datasets( in this area| · .+ holds \d+% of records)$/.test(reach.parts.heading || '') && !/the first/.test(reach.parts.heading) && reach.headingLines === 1,
-          // critic 2026-12-08: a list with more below says so at rest, on the heading's line, over no text; it goes at the end, back at the top
-          listCueOk: cue.more && cue.shown && cue.inCard && cue.onHeadingLine && cue.atRight && cue.covers.length === 0 && goneAtEnd && backAtTop,
+          // critic 2026-12-08: a list with more below says so at rest, at its cut, over no text, apart from the datasets cue; gone at the end, back at the top
+          listCueOk: cue.more && cue.shown && cue.inCard && cue.atCut && cue.covers.length === 0 && cue.cue !== cue.datasetsCue && goneAtEnd && backAtTop,
         };
         report({ check: `${phone} ${where}: the tapped spot and its circle show beside the list`, rest, tapped: { x: tap.x, y: tap.y }, ...s, reach, cue: { ...cue, goneAtEnd, backAtTop }, ...checks, ok: rest && Object.values(checks).every(Boolean) });
       } finally {

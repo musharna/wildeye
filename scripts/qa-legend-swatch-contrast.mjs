@@ -9,7 +9,9 @@
  * down; the fill is its computed background color (or the first color of a gradient), the edge its box-shadow ring or border, each
  * composited over that panel. A swatch passes when the better of the two is at least 1.5:1. Positive control in the same check: the layer
  * draws a swatch for every color entry its legend declares and at least one fill clears 1.5:1 by itself, so the measure sees a visible
- * swatch as visible. Also prints, unjudged, every layer's legend colors readable without turning it on, as a survey. --shots <dir> saves each
+ * swatch as visible. Also per layer: every swatch has the same edge (critic 2026-12-08: an edge only on fills under a contrast cutoff
+ * read as random on the hotspots legend, and Clouds at 1.58:1 got none) and is at least MIN_SIZE px across (critic 2026-12-08: the fires
+ * swatches at 6 px made 50–250 MW red and 250+ MW maroon hard to tell apart). Also prints, unjudged, every layer's legend colors readable without turning it on, as a survey. --shots <dir> saves each
  * measured row's legend.
  * One JSON line per layer; exits 1 when any fails.
  */
@@ -22,6 +24,7 @@ const arg = (name, fallback) => (argv.includes(name) ? argv[argv.indexOf(name) +
 const SITE = arg('--url', 'https://musharna.github.io/wildeye/');
 const LAYERS = arg('--layers', 'esri-lulc,fires,hotspots').split(',');
 const MIN = 1.5;
+const MIN_SIZE = 8;
 const SHOTS = arg('--shots', null);
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 
@@ -60,7 +63,7 @@ function measure(id, MIN) {
     const border = parseFloat(cs.borderTopWidth) > 0 ? parse(cs.borderTopColor) : null;
     const edge = Math.max(shadow ? ratio(over(shadow, panel), panel) : 1, border ? ratio(over(border, panel), panel) : 1);
     const r2 = (x) => Math.round(x * 100) / 100;
-    return { label: String(entry.label).slice(0, 30), color: entry.color, drawn: box.width > 0 && box.height > 0, panel: panel.map(Math.round), fill: r2(fill), edge: r2(edge), cls: sw.className, ok: box.width > 0 && Math.max(fill, edge) >= MIN };
+    return { label: String(entry.label).slice(0, 30), color: entry.color, drawn: box.width > 0 && box.height > 0, panel: panel.map(Math.round), fill: r2(fill), edge: r2(edge), ring: cs.boxShadow, size: r2(Math.min(box.width, box.height)), ok: box.width > 0 && Math.max(fill, edge) >= MIN };
   }).filter(Boolean);
 }
 
@@ -106,9 +109,12 @@ try {
       if (SHOTS) await (await page.$(`.data-toggle-row[data-layer-id="${id}"]`)).screenshot({ path: `${SHOTS}/legend-${id}.png` });
       const fails = swatches.filter((s) => !s.ok);
       const control = swatches.length > 0 && swatches.every((s) => s.drawn) && swatches.some((s) => s.fill >= MIN);
-      report(`${id}: every legend swatch shows on the panel (fill or edge >= ${MIN}:1)`, control && fails.length === 0, {
-        n: swatches.length, control, fails, lightest: [...swatches].sort((a, b) => a.fill - b.fill).slice(0, 3),
-      });
+      const rings = [...new Set(swatches.map((s) => s.ring))];
+      const small = swatches.filter((s) => s.size < MIN_SIZE).map((s) => [s.label, s.size]);
+      report(`${id}: every legend swatch shows on the panel (fill or edge >= ${MIN}:1), all with one edge, each >= ${MIN_SIZE} px`,
+        control && fails.length === 0 && rings.length === 1 && small.length === 0, {
+          n: swatches.length, control, fails, rings, small, lightest: [...swatches].sort((a, b) => a.fill - b.fill).slice(0, 3),
+        });
       await page.evaluate((id) => window.__godsEyeView.dataManager.setEnabled(id, false, { origin: 'user' }), id);
     } catch (e) {
       report(`${id}: run`, false, { error: String(e?.message || e).slice(0, 300) });
