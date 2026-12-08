@@ -31,7 +31,8 @@ const slotOffset = (k, n) => {
   return [r * Math.sin(a) * NEAR_SCALE, -r * Math.cos(a) * NEAR_SCALE];
 };
 const ORDER = ["ADPE", "CHPE", "EMPE", "GEPE", "KIPE", "MCPE"];
-const LABEL = { ADPE: "Adélie penguin", CHPE: "chinstrap penguin", EMPE: "emperor penguin", GEPE: "gentoo penguin", KIPE: "king penguin", MCPE: "macaroni penguin" };
+// species common names are shown in Title Case (src/data/textCase.js titleCaseName)
+const LABEL = { ADPE: "Adélie Penguin", CHPE: "Chinstrap Penguin", EMPE: "Emperor Penguin", GEPE: "Gentoo Penguin", KIPE: "King Penguin", MCPE: "Macaroni Penguin" };
 const VANTAGE = { aerial: "aerial count", "aerial photo": "aerial photo", ground: "ground count", "ground photo": "ground photo", landsat: "Landsat image",
   "offshore vessel": "count from a ship", sentinel: "Sentinel image", uav: "drone photo", vhr: "very-high-resolution satellite image" };
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -200,7 +201,7 @@ try {
 
   // What lives here at the four-species site, from R's answers: every species, its own counts, nothing added
   const stra = truth.colonies.filter((c) => c.site === "STRA").sort((a, b) => ORDER.indexOf(a.species) - ORDER.indexOf(b.species));
-  const short = (c) => `${LABEL[c.species].replace(/ penguin$/, "")} ${c.latest ? `${c.latest.counts.map(countWords).join(", ")} (${season(c.latest.season)})` : `present, not counted (${season(c.presentOnly)})`}`;
+  const short = (c) => `${LABEL[c.species].replace(/ Penguin$/, "")} ${c.latest ? `${c.latest.counts.map(countWords).join(", ")} (${season(c.latest.season)})` : `present, not counted (${season(c.presentOnly)})`}`;
   const readout = await page.evaluate((lat, lon, id) => window.__godsEyeView.readoutAt(lat, lon).then((rows) => rows.find((r) => r?.id === id) ?? null), stra[0].lat, stra[0].lon, ID);
   const wantPrefix = `${stra[0].name} (under 1 km): ${stra.map(short).join("; ")}`;
   report("readout four-species site", readout?.status === "value" && readout.text.startsWith(wantPrefix), { want: wantPrefix, got: readout?.text ?? null });
