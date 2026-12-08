@@ -7,6 +7,8 @@
  * entity each drawn point belongs to must be the one in the collection, and the drawn faded count must equal the entities'.
  * 1. At Live (positive control: the measure reads a layer drawn as built).
  * 2. One real click back on the bar, once the rows say "showing" and the entities' faded count has changed (the step rebuilt).
+ * At both, the fire row's header number must count the unfaded entities (cells burning in scope), as the manager formats it;
+ * it read "3.9K", every cell in the file, over a legend of zeros (critic 4).
  * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -38,10 +40,14 @@ const state = (page) => page.evaluate(() => new Promise((res) => {
       drawn: items.length,
       drawnFaded: items.filter((it) => faded(it.pointPrimitive.color)).length,
       stale: items.filter((it) => ds.entities.getById(it.entity.id) !== it.entity).length,
+      header: document.querySelector('[data-layer-id="fires"] .data-count')?.textContent ?? null,
     });
   };
   requestAnimationFrame(tick);
 }));
+// the manager's _formatCount, with its "—" for 0; the oracle is the entities' own colors, not the layer's class tally
+const shown = (n) => (n === 0 ? '—' : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n));
+const headerCountsBurning = (s) => Boolean(s) && s.header === shown(s.entities - s.entitiesFaded);
 const drawnAsBuilt = (s) => Boolean(s) && s.entities > 0 && s.drawn === s.entities && s.stale === 0 && s.drawnFaded === s.entitiesFaded;
 
 try {
@@ -57,6 +63,7 @@ try {
     .map((i) => window.__godsEyeView.viewer.dataSources.get(i).entities.values[0]?.id ?? '').join(' ')), { timeout: 120000 });
   const live = await state(page);
   report({ check: 'live-drawn-as-built', ...live, ok: drawnAsBuilt(live) });
+  report({ check: 'live-header-counts-burning', header: live?.header, expected: live && shown(live.entities - live.entitiesFaded), ok: headerCountsBurning(live) });
 
   await page.click('#observed-time .ot-back');
   await page.waitForFunction(() => /showing|newest is|none before/.test(document.querySelector('[data-layer-id="fires"] .data-toggle-meta')?.textContent || ''), { timeout: 30000 });
@@ -69,6 +76,7 @@ try {
   const label = await page.$eval('#observed-time .ot-label', (e) => e.textContent);
   report({ check: 'step-back-redraws-dots', label, live: { entitiesFaded: live?.entitiesFaded, drawnFaded: live?.drawnFaded }, ...past,
     ok: drawnAsBuilt(past) && past.entitiesFaded !== live.entitiesFaded });
+  report({ check: 'past-header-counts-burning', header: past?.header, expected: past && shown(past.entities - past.entitiesFaded), ok: headerCountsBurning(past) });
 } catch (e) {
   report({ check: 'run', error: String(e?.message || e).slice(0, 300), ok: false });
 } finally {

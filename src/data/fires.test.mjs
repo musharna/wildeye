@@ -63,12 +63,21 @@ test('layer: contract, observed-time recolour, faded cells, legend counts, recor
     assert.equal(l.getStats().latest, '2026-09-12T20:50:00Z');
     assert.equal(ds.entities.values.length, 2);
     assert.deepEqual(l.getStats().classes, { intense: 1, none: 1 }, 'live: cell 1 sums 574 MW; cell 2 (k=15, 09-09) is outside 24 h');
+    // the row header shows getStats().count: cells with detections in scope, not every cell in the 7-day file (critic 4: "3.9K" over a legend of zeros)
+    assert.equal(l.getStats().count, 1, 'live: only cell 1 burned in the last 24 h');
+    assert.equal(l.getStats().cells, 2);
     assert.ok(ds.entities.getById('fires:1').point.color.getValue().alpha < 0.2, 'no-data cell faded');
     assert.ok(ds.entities.getById('fires:0').point.color.getValue().alpha > 0.8);
     let pings = 0; l.setRowControlsListener(() => pings++);
     assert.equal(l.setObservedTime('2026-09-09T20:00:00Z'), true);
     assert.equal(pings, 1);
     assert.deepEqual(l.getStats().classes, { moderate: 1, none: 1 }, 'observed 09-09 18–24 (k=15): only cell 2, 23.2 MW');
+    assert.equal(l.getStats().count, 1, 'observed k=15: only cell 2');
+    assert.equal(l.setObservedTime('2026-09-08T03:00:00Z'), true);
+    assert.equal(l.getStats().count, 0, 'k=8: no cell burned, so the header must not count the faded cells');
+    assert.deepEqual(l.getStats().classes, { none: 2 }, 'positive control: both cells are still drawn, faded');
+    assert.equal(ds.entities.values.length, 2);
+    assert.equal(l.setObservedTime('2026-09-09T20:00:00Z'), true);
     const legend = l.getRowControls().legend;
     assert.equal(legend.find((i) => i.label === '10 – 50 MW').count, 1);
     assert.equal(legend.find((i) => i.label === NO_DATA.label).count, 1);
@@ -99,6 +108,7 @@ test('layer: contract, observed-time recolour, faded cells, legend counts, recor
     assert.equal(await l.update(), true);
     assert.equal(ds.entities.values.length, 2);
     l.destroy({ dataSources: { remove() {} } });
+    assert.deepEqual([l.getStats().count, l.getStats().cells], [0, 0], 'no faded cells to subtract: a destroyed layer counts 0, not -1');
   } finally { globalThis.fetch = saved; }
 });
 
@@ -116,9 +126,10 @@ test('live file: layer loads public/data/fires.geojson with > 0 features and no 
     assert.equal(await l.update(), true);
     const s = l.getStats();
     assert.equal(s.error, null);
-    assert.ok(s.count > 0 && ds.entities.values.length === s.count);
+    assert.ok(s.cells > 0 && ds.entities.values.length === s.cells);
     l.enable();
     assert.ok(l.getAnalystRecords().length > 0, 'some cell burned in the last 24 h');
-    console.log(`  live fires.geojson: ${s.count} cells, classes ${JSON.stringify(s.classes)}, latest ${s.latest}`);
+    assert.equal(s.count, s.cells - (s.classes.none ?? 0), 'header count = cells burning in the last 24 h');
+    console.log(`  live fires.geojson: ${s.cells} cells, ${s.count} burning live, classes ${JSON.stringify(s.classes)}, latest ${s.latest}`);
   } finally { globalThis.fetch = saved; }
 });

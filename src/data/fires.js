@@ -321,15 +321,18 @@ export function createFiresLayer() {
     },
 
     getStats() {
+      const classes = classCounts();
       return {
-        count: _features.length,
+        // the row header's number: cells with detections in scope (the colored dots), matching the legend; faded cells are not counted
+        count: _features.length - (classes.none ?? 0),
+        cells: _features.length,
         lastUpdate: _lastUpdate,
         error: _lastError,
         generatedAt: _generatedAt,
         newest: _newest,
         latest: _latest,
         observed: _observed,
-        classes: classCounts(),
+        classes,
       };
     },
   };
