@@ -316,7 +316,7 @@ async function init() {
     // serve (getObservedExtent), so it cannot advertise hours no layer has data for.
     const observedTime = createObservedTime();
     const observedLayers = [birdsLayer, crwBleachingLayer, oisstLayer, chlorALayer, cmemsPftLayer, crwDhwLayer, crwHotspotLayer, crwSeaIceLayer, mhwLayer, ndviLayer, soilMoistureLayer, cmemsO2Layer, cmemsPhLayer, cmemsZoocLayer, occurrencesLayer, tracksLayer, wastewaterLayer, otnLayer, hpaiLayer, neonLayer, gfwLayer, whispersLayer, arbonetLayer, biotimeLayer, phenologyLayer, neonVectorsLayer, cetaceansLayer, droughtLayer, h5n1Layer, firesLayer, riversLayer, ...gibsLayers.filter((l) => l !== gibsBiomassLayer), esriLulcLayer, hansenLossLayer, humanFootprintLayer, malariaLayer, biiLayer, seagrassLayer, mangrovesLayer, haedatLayer];
-    attachObservedTime(observedTime, dataManager, observedLayers);
+    attachObservedTime(observedTime, dataManager, observedLayers, { requestRender: governorRequestRender });
     installObservedTimeUi(observedTime, dataManager, observedLayers);
     // A layer that follows the time bar says which time its row shows once the bar is scrubbed, not when it was fetched,
     // and where the bar is past that layer's own data, the edge it stops at (review #218).
