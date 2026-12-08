@@ -21,6 +21,9 @@ const SITE = arg('--url', 'https://musharna.github.io/wildeye/');
 const SHOTS = arg('--shots', null);
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 // The Title Case rule as a reader checks it: no word starts with a lowercase letter, except these small words after the first.
+// Written apart from titleCaseName (src/data/textCase.js) on purpose: a check that called the rule under test would pass whatever the rule
+// wrote. Keep its small words in step with SMALL_WORDS there (qa-wlh-names.mjs has the same predicate); the self-check below fails loudly
+// on a checker that drifts from the cases it pins.
 const SMALL_WORDS = new Set(['of', 'the', 'and', 'in', 'on', 'a']);
 const titleCased = (name) => typeof name === 'string' && name !== '' && name.split(' ').every((word, i) => (i > 0 && SMALL_WORDS.has(word)) || !/^\p{Ll}/u.test(word));
 if (!(titleCased('Chicken of the Woods') && titleCased('Red-tailed Hawk') && !titleCased('Blue whale') && !titleCased('american eel'))) throw new Error('titleCased is wrong');
