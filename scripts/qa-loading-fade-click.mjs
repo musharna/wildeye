@@ -23,6 +23,7 @@ const SITE = argv.includes('--url') ? argv[argv.indexOf('--url') + 1] : 'https:/
 const SHARE = '#v=2&lat=-5&lon=-60&alt=12000000&heading=360&pitch=-90&roll=0&map=esri-imagery';
 const FADE_RATE = 0.02; // CSS animation speed while the click is made: the fade lasts 40 s
 const BUTTON = '[data-collapse-target="data-panel"]';
+const TARGET = 'collapse:data-panel'; // what the click listener records for that button
 const VIEWPORTS = [
   { name: 'desktop', width: 1280, height: 800 },
   { name: 'phone', width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
@@ -46,7 +47,10 @@ try {
         window.__qaClicks = [];
         document.addEventListener('click', (e) => {
           const splash = document.getElementById('loading-screen');
-          window.__qaClicks.push({ target: e.target.id || String(e.target.className), splashOpacity: Number(getComputedStyle(splash).opacity) });
+          // a collapse button is named by the panel it toggles: Layers and Species share the class and have no id
+          const button = e.target.closest?.('[data-collapse-target]');
+          const target = button ? `collapse:${button.dataset.collapseTarget}` : e.target.id || String(e.target.className);
+          window.__qaClicks.push({ target, splashOpacity: Number(getComputedStyle(splash).opacity) });
         }, true);
       });
       const cdp = await page.createCDPSession();
@@ -76,10 +80,18 @@ try {
       const settledOpen = await page.evaluate(isOpen);
       const clicks = await page.evaluate(() => window.__qaClicks.length);
       // control: once boot has settled, with the panel closed (whatever the early click did), one click opens it
-      if (settledOpen) await page.click(BUTTON);
-      const closed = await page.waitForFunction(() => document.getElementById('data-panel').classList.contains('collapsed'), { timeout: 10000 }).then(() => true, () => false);
-      await page.click(BUTTON);
-      const reopened = await page.waitForFunction(isOpen, { timeout: 10000 }).then(() => true, () => false);
+      // (a control that throws is recorded, so the early click's own failure still names the reason)
+      let closed = false;
+      let reopened = false;
+      let controlError;
+      try {
+        if (settledOpen) await page.click(BUTTON);
+        closed = await page.waitForFunction(() => document.getElementById('data-panel').classList.contains('collapsed'), { timeout: 10000 }).then(() => true, () => false);
+        await page.click(BUTTON);
+        reopened = await page.waitForFunction(isOpen, { timeout: 10000 }).then(() => true, () => false);
+      } catch (error) {
+        controlError = error.message.slice(0, 200);
+      }
       Object.assign(out, {
         labelAtFade: start.label,
         openBefore: start.open,
@@ -87,16 +99,22 @@ try {
         clicksDuringBoot: clicks,
         opened,
         settledOpen,
-        control: { closed, reopened },
+        control: { closed, reopened, ...(controlError && { error: controlError }) },
       });
       const midFade = click && click.splashOpacity > 0 && click.splashOpacity < 1;
-      out.ok = !start.open && clicks === 1 && midFade && click.target === 'panel-collapse-btn' && opened && settledOpen && closed && reopened;
-      if (!out.ok) out.why = start.open ? 'panel open before the click (stored state?)'
-        : !midFade ? `click not handled mid-fade (splash opacity ${click?.splashOpacity})`
-          : click.target !== 'panel-collapse-btn' ? `click landed on ${click.target}`
-            : !opened ? 'panel did not open from the click'
-              : !settledOpen ? 'panel re-collapsed before boot settled'
-                : 'control failed after boot';
+      out.ok = !start.open && clicks === 1 && midFade && click.target === TARGET && opened && settledOpen && closed && reopened;
+      // the first failing condition, in the order the case runs; every condition in ok above has its line
+      if (!out.ok) {
+        out.why = [
+          [start.open, 'panel open before the click (stored state?)'],
+          [clicks !== 1, `${clicks} clicks during boot, not the one made`],
+          [!midFade, `click not handled mid-fade (splash opacity ${click?.splashOpacity})`],
+          [click?.target !== TARGET, `click landed on ${click?.target}`],
+          [!opened, 'panel did not open from the click'],
+          [!settledOpen, 'panel re-collapsed before boot settled'],
+          [!closed || !reopened, 'control failed after boot'],
+        ].find(([failing]) => failing)[1];
+      }
     } catch (error) {
       out.ok = false;
       out.why = error.message.slice(0, 300);
