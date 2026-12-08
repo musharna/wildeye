@@ -132,17 +132,19 @@ export function cellEntity(f, index, observedIso, ctx) {
   const sum = sumBins(scope.bins);
   const cls = frpClass(sum.frp);
   const active = sum.n > 0;
+  // A faded cell is a faint gray tint with no outline: with its old black 1 px ring around a 0.12 fill, the ring was the
+  // darker part, so where cells crowd (NE Brazil) a past time drew a gray smudge of hollow rings (critic 2026-12-08).
   const color = Cesium.Color.fromCssColorString(cls.color).withAlpha(
-    active ? 0.9 : 0.12,
+    active ? 0.9 : 0.15,
   );
   return {
     id: `fires:${index}`,
     position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
     point: {
-      pixelSize: active ? 4 + Math.min(10, 3 * Math.log10(sum.n + 1)) : 3,
+      pixelSize: active ? 4 + Math.min(10, 3 * Math.log10(sum.n + 1)) : 4,
       color,
-      outlineColor: Cesium.Color.BLACK.withAlpha(active ? 0.6 : 0.1),
-      outlineWidth: 1,
+      outlineColor: active ? Cesium.Color.BLACK.withAlpha(0.6) : Cesium.Color.TRANSPARENT,
+      outlineWidth: active ? 1 : 0,
       disableDepthTestDistance: 50_000,
       scaleByDistance: new Cesium.NearFarScalar(2.0e5, 1.4, 1.5e7, 0.5),
     },
