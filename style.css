@@ -1041,19 +1041,14 @@ body.ui-clean-view #data-panel {
 }
 
 .data-toggle-legend-swatch {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  /* The swatch IS the datum — keep it exactly the point color, with only a
-     hairline ring. */
-  box-shadow: 0 0 0 1px rgba(29, 58, 79, 0.12);
-  flex: none;
-}
-
-/* A fill under 1.5:1 on the panel (legendSwatch.js swatchNeedsEdge) gets an edge that shows: the 0.12 hairline left Esri land cover's
-   "Snow or ice" dot invisible (critic 2026-12-08). At 0.5 the ring is 2.75:1 on an on row's tint; the fill stays the point color. */
-.data-toggle-legend-swatch.is-light {
+  /* The swatch IS the datum: exactly the point color, inside one ring for every swatch. The 0.5 ring is 2.75:1 on an on row's tint, so a
+     light fill (Esri's "Snow or ice") still shows. An edge only on fills under a contrast cutoff read as random on the hotspots legend and
+     left Clouds (1.58:1) without one; at 6 px the fires classes' red and maroon were hard to tell apart (critics 2026-12-08). */
   box-shadow: 0 0 0 1px rgba(29, 58, 79, 0.5);
+  flex: none;
 }
 
 /* ── Layers: header count, "On now" strip, search, groups (src/data/layerPanelGroups.js) ── */

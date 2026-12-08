@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { frpClass, binGeometry, binsAt, sumBins, describeCell, createFiresLayer, NO_DATA, LIVE_HOURS } from './fires.js';
 
 // header shaped like pipeline/fires.py output: bin0 = 2026-09-06T00Z, 6-h bins, newest bin ends 2026-09-13T00Z (28 bins, k = 0..27)
-const header = { bin0: '2026-09-06T00:00:00Z', bin_hours: 6, newest: '2026-09-13T00:00:00Z', latest: '2026-09-12T20:50:00Z', days: 7, source: { citation: 'NASA FIRMS', licence: 'open', url: 'https://u', cell_deg: 0.5 } };
+const header = { bin0: '2026-09-06T00:00:00Z', bin_hours: 6, newest: '2026-09-13T00:00:00Z', latest: '2026-09-12T20:50:00Z', days: 7, min_frp: 100, source: { citation: 'NASA FIRMS', licence: 'open', url: 'https://u', cell_deg: 0.5 } };
 const geom = binGeometry(header);
 // bins newest first: k=27 (09-12 18:00–24:00), 24 (09-12 00–06), 23 (09-11 18–24), 3 (09-06 18–24)
 const bins = [[27, 2, 8.4], [24, 30, 565.7], [23, 48, 1031.1], [3, 155, 2859.1]];
@@ -86,19 +86,19 @@ test('layer: contract, observed-time recolour, only burning cells drawn, legend 
     // no gray row: no gray dot is drawn; the four FRP classes and the caption
     assert.deepEqual(legend.map((i) => i.color === NO_DATA.color), [false, false, false, false, false]);
     // the bin's end is named too, so the row's "showing 20:00" reads as inside it (critic 2026-12-08: "showing 17:00" over "the 6 h from 12:00")
-    assert.equal(legend.at(-1).label, 'dot = 0.5° cell with fire detections from 2026-09-09 18:00 to 24:00 UTC; color = their total fire radiative power; thermal anomalies, not fire perimeters');
+    assert.equal(legend.at(-1).label, 'dot = 0.5° cell with fire detections from 2026-09-09 18:00 to 24:00 UTC, of the cells with 100+ MW in the 7 days of data; color = their total fire radiative power, size = how many; thermal anomalies, not fire perimeters');
     // 23:00 is late in the 18:00–24:00 bin: the caption names the bin's start, not the nearest bin edge
     assert.equal(l.setObservedTime('2026-09-09T23:00:00Z'), true);
-    assert.match(l.getRowControls().legend.at(-1).label, /from 2026-09-09 18:00 to 24:00 UTC;/);
+    assert.match(l.getRowControls().legend.at(-1).label, /from 2026-09-09 18:00 to 24:00 UTC,/);
     // positive control for the end: a mid-day bin
     assert.equal(l.setObservedTime('2026-09-09T13:00:00Z'), true);
-    assert.match(l.getRowControls().legend.at(-1).label, /from 2026-09-09 12:00 to 18:00 UTC;/);
+    assert.match(l.getRowControls().legend.at(-1).label, /from 2026-09-09 12:00 to 18:00 UTC,/);
     // review #244: a bin that crosses midnight (not today's 6-h epoch bins, but the file's bin_hours is read, not assumed) names
     // the next day's date, not "25:00"; the same-day form above is the positive control
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ ...gj, bin_hours: 5 }) });
     assert.equal(await l.update(), true);
     assert.equal(l.setObservedTime('2026-09-06T21:00:00Z'), true);
-    assert.match(l.getRowControls().legend.at(-1).label, /from 2026-09-06 20:00 to 2026-09-07 01:00 UTC;/);
+    assert.match(l.getRowControls().legend.at(-1).label, /from 2026-09-06 20:00 to 2026-09-07 01:00 UTC,/);
     globalThis.fetch = async () => ({ ok: true, json: async () => gj });
     assert.equal(await l.update(), true);
     assert.equal(l.setObservedTime('2026-09-09T20:00:00Z'), true);
@@ -111,7 +111,8 @@ test('layer: contract, observed-time recolour, only burning cells drawn, legend 
     assert.equal(l.setObservedTime(null), true);
     assert.equal(l.getAnalystRecords()[0].detections, 32);
     // the latest detection reads like the time bar's label, not a raw ISO string (critic 4: "2026-12-06T23:58:00Z")
-    assert.equal(l.getRowControls().legend.at(-1).label, 'dot = 0.5° cell with fire detections over the last 24 h (latest detection 2026-09-12 20:50 UTC); color = their total fire radiative power; thermal anomalies, not fire perimeters');
+    // critic 2026-12-08: the caption names what a dot's size shows and the file's FRP floor (a cell under it is never drawn)
+    assert.equal(l.getRowControls().legend.at(-1).label, 'dot = 0.5° cell with fire detections over the last 24 h (latest detection 2026-09-12 20:50 UTC), of the cells with 100+ MW in the 7 days of data; color = their total fire radiative power, size = how many; thermal anomalies, not fire perimeters');
     assert.equal(l.getRowControls().legend.length, 5, 'live: four classes and the caption, no gray row');
     // malformed header → error, not a silent empty layer
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ type: 'FeatureCollection', features: [] }) });
@@ -129,6 +130,13 @@ test('layer: contract, observed-time recolour, only burning cells drawn, legend 
     globalThis.fetch = async () => ({ ok: true, json: async () => gj });
     assert.equal(await l.update(), true);
     assert.deepEqual(ids(), ['fires:0']);
+    // a file with no floor names none; its own window length is read (positive control for the clause above)
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ...gj, min_frp: 0, days: 3 }) });
+    assert.equal(await l.update(), true);
+    assert.match(l.getRowControls().legend.at(-1).label, /20:50 UTC\); color = their total fire radiative power, size = how many;/);
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ...gj, days: 3 }) });
+    assert.equal(await l.update(), true);
+    assert.match(l.getRowControls().legend.at(-1).label, /, of the cells with 100\+ MW in the 3 days of data;/);
     l.destroy({ dataSources: { remove() {} } });
     assert.deepEqual([l.getStats().count, l.getStats().cells], [0, 0], 'a destroyed layer counts 0');
   } finally { globalThis.fetch = saved; }

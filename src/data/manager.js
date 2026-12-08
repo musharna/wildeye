@@ -1,7 +1,6 @@
 import { governorRequestRender } from '../renderGovernor.js';
 import { sentenceCase } from './textCase.js';
 import { createGroupedLayersPanel } from './layerPanelGroups.js';
-import { swatchNeedsEdge } from './legendSwatch.js';
 function cloneLayerParams(value) {
   if (Array.isArray(value)) return value.map(cloneLayerParams);
   if (value && typeof value === 'object') {
@@ -2072,8 +2071,8 @@ export class DataLayerManager {
       // circle beside every caption, critic 2026-12-07).
       if (item.color !== 'transparent') {
         const swatch = document.createElement('span');
-        // A light fill (Esri's "Snow or ice") gets a visible edge, since the fill alone does not show on the panel (critic 2026-12-08).
-        swatch.className = swatchNeedsEdge(item.color) ? 'data-toggle-legend-swatch is-light' : 'data-toggle-legend-swatch';
+        // one ring for every swatch (style.css), so a light fill shows and no legend mixes edged and plain swatches (critic 2026-12-08)
+        swatch.className = 'data-toggle-legend-swatch';
         swatch.style.background = item.color;
         entry.append(swatch);
       }

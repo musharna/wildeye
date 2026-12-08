@@ -241,7 +241,7 @@ export function createFiresLayer() {
           return false;
         }
         _features = gj.features;
-        _source = { ...(gj.source || {}), days: gj.days };
+        _source = { ...(gj.source || {}), days: gj.days, minFrp: gj.min_frp };
         _geom = geom;
         _newest = gj.newest ?? null;
         _latest = gj.latest ?? null;
@@ -317,8 +317,12 @@ export function createFiresLayer() {
           : binStart
             ? `from ${binStart.slice(0, 10)} ${binStart.slice(11, 16)} to ${binEnd()} UTC`
             : "in an unknown 6 h";
+      // the file keeps only cells at or over its FRP floor across the window (pipeline/fires.py --min-frp), so a weaker cell is never a dot;
+      // the size of a dot grows with its detections (cellEntity). Both unsaid left a dense band's edge and the dot sizes unexplained (critic 2026-12-08).
+      const minFrp = Number(_source.minFrp);
+      const floor = minFrp > 0 ? `, of the cells with ${minFrp}+ MW in the ${Number(_source.days) || "?"} days of data` : "";
       legend.push({
-        label: `dot = ${deg}° cell with fire detections ${when}; color = their total fire radiative power; thermal anomalies, not fire perimeters`,
+        label: `dot = ${deg}° cell with fire detections ${when}${floor}; color = their total fire radiative power, size = how many; thermal anomalies, not fire perimeters`,
         color: "transparent",
         count: null,
       });
