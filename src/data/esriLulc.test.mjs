@@ -246,6 +246,15 @@ test('the land cover is drawn nearest-pixel, so a class edge beside no data draw
   assert.match(h.layer.getRowControls().legend.at(-1).label, /none south of 80° S/);
 });
 
+// critic 2026-12-08: a solid "Water" block on the Ross Ice Shelf at 180°. It is the service's own class (getSamples: 1 in 2023 and
+// 2025, 9 in 2017–2021), drawn as served; the caption names it, by years and place, as the source's error.
+test('the caption names the source error on the Ross Ice Shelf, with the years it is in, beside the 80° S note', () => {
+  const h = harness();
+  const caption = h.layer.getRowControls().legend.at(-1).label;
+  assert.match(caption, /none south of 80° S/, 'positive control: the caption is the one that describes coverage');
+  assert.match(caption, /2023–2025 maps show a strip of the Ross Ice Shelf at 180° as water, a source error/);
+});
+
 test('bleedEdges gives each transparent pixel beside a class that class colour, alpha kept 0; others are left alone', () => {
   // 4x1: snow, clear, clear, water — the clear pixels take their neighbour's colour; a lone clear pixel far from any class stays black
   const SNOW = [242, 250, 255, 255], WATER = [26, 91, 171, 255], CLEAR = [0, 0, 0, 0];
