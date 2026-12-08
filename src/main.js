@@ -72,7 +72,7 @@ import { createCompare, encodeCompareParam, decodeCompareParam } from './compare
 import { installCompareUi } from './compareUi.js';
 import { installAbout } from './about.js';
 import { stackAboveChrome } from './bottomStack.js';
-import { createObservedTime, attachObservedTime, installObservedTimeUi, rowTimeText, labelUnit } from './observedTime.js';
+import { createObservedTime, attachObservedTime, installObservedTimeUi, rowTimeText, labelUnit, restoreSharedInstant } from './observedTime.js';
 import { LAYER_STATE_REGISTRY } from './data/layerState.js';
 import { LAYER_GROUPS } from './data/layerGroups.js';
 import { registerDataCredits } from './data/dataCredits.js';
@@ -318,6 +318,26 @@ async function init() {
     const observedLayers = [birdsLayer, crwBleachingLayer, oisstLayer, chlorALayer, cmemsPftLayer, crwDhwLayer, crwHotspotLayer, crwSeaIceLayer, mhwLayer, ndviLayer, soilMoistureLayer, cmemsO2Layer, cmemsPhLayer, cmemsZoocLayer, occurrencesLayer, tracksLayer, wastewaterLayer, otnLayer, hpaiLayer, neonLayer, gfwLayer, whispersLayer, arbonetLayer, biotimeLayer, phenologyLayer, neonVectorsLayer, cetaceansLayer, droughtLayer, h5n1Layer, firesLayer, riversLayer, ...gibsLayers.filter((l) => l !== gibsBiomassLayer), esriLulcLayer, hansenLossLayer, humanFootprintLayer, malariaLayer, biiLayer, seagrassLayer, mangrovesLayer, haedatLayer];
     attachObservedTime(observedTime, dataManager, observedLayers, { requestRender: governorRequestRender });
     installObservedTimeUi(observedTime, dataManager, observedLayers);
+    // The share link carries the bar's instant when it is off Live (ot=). A link's instant waits for the restored layers' spans
+    // (restoreSharedInstant); until it lands the link keeps naming it, so the address bar does not drop to Live in between.
+    let sharedInstant = styleManager.initialObservedTimeMs;
+    styleManager.shareLinkManager.setObservedTimeProvider(() => observedTime.getMs() ?? sharedInstant);
+    observedTime.subscribe(() => styleManager.shareLinkManager.onObservedTimeChange());
+    if (sharedInstant !== null) {
+      styleManager.initialRestorePromise
+        .then(() => restoreSharedInstant(observedTime, sharedInstant, {
+          layerIds: observedLayers.map((l) => l.id),
+          isEnabled: (id) => dataManager.isEnabled(id),
+        }))
+        .then((r) => {
+          if (r.status === 'clamped' || r.status === 'no-span') console.warn(`[observedTime] share link ot=${new Date(sharedInstant).toISOString()}: ${r.status}, bar at ${r.iso ?? 'Live'}`);
+        })
+        .catch((e) => console.error('[observedTime] share link time not restored:', e))
+        .finally(() => {
+          sharedInstant = null;
+          styleManager.shareLinkManager.onObservedTimeChange();
+        });
+    }
     // A layer that follows the time bar says which time its row shows once the bar is scrubbed, not when it was fetched,
     // and where the bar is past that layer's own data, the edge it stops at (review #218).
     const shownAt = (id) => {
