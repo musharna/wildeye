@@ -80,8 +80,13 @@ test('layer: contract, observed-time recolour, faded cells, legend counts, recor
     assert.equal(l.setObservedTime('2026-09-09T20:00:00Z'), true);
     const legend = l.getRowControls().legend;
     assert.equal(legend.find((i) => i.label === '10 – 50 MW').count, 1);
-    assert.equal(legend.find((i) => i.label === NO_DATA.label).count, 1);
-    assert.match(legend.at(-1).label, /0\.5° cell.*6-hour bin of the observed time/);
+    // the faded entry says what a faded dot is, not "no detections in scope" (critic 4); colored by NO_DATA
+    assert.deepEqual(legend.filter((i) => i.color === NO_DATA.color).map((i) => [i.label, i.count]), [['faded (none in this 6 h)', 1]]);
+    assert.equal(legend.at(-1).label, 'dot = 0.5° cell with detections in the 7 days of data; color = total fire radiative power in the 6 h from 2026-09-09 18:00 UTC; thermal anomalies, not fire perimeters');
+    // 23:00 is late in the 18:00–24:00 bin: the caption names the bin's start, not the nearest bin edge
+    assert.equal(l.setObservedTime('2026-09-09T23:00:00Z'), true);
+    assert.match(l.getRowControls().legend.at(-1).label, /in the 6 h from 2026-09-09 18:00 UTC;/);
+    assert.equal(l.setObservedTime('2026-09-09T20:00:00Z'), true);
     assert.equal(l.setObservedTime('bad'), false);
     assert.equal(l.getAnalystRecords().length, 0, 'hidden layer reports nothing');
     l.enable();
@@ -90,7 +95,9 @@ test('layer: contract, observed-time recolour, faded cells, legend counts, recor
     assert.deepEqual({ ...recs[0], id: undefined }, { id: undefined, lat: 9.25, lon: -73.75, detections: 3, frp: 23.2, cls: 'moderate', scope: '6 h from 2026-09-09 18:00Z' });
     assert.equal(l.setObservedTime(null), true);
     assert.equal(l.getAnalystRecords()[0].detections, 32);
-    assert.match(l.getRowControls().legend.at(-1).label, /last 24 h.*latest detection 2026-09-12T20:50:00Z/);
+    // the latest detection reads like the time bar's label, not a raw ISO string (critic 4: "2026-12-06T23:58:00Z")
+    assert.equal(l.getRowControls().legend.at(-1).label, 'dot = 0.5° cell with detections in the 7 days of data; color = total fire radiative power over the last 24 h (latest detection 2026-09-12 20:50 UTC); thermal anomalies, not fire perimeters');
+    assert.equal(l.getRowControls().legend.find((i) => i.color === NO_DATA.color).label, 'faded (none in the last 24 h)');
     // malformed header → error, not a silent empty layer
     globalThis.fetch = async () => ({ ok: true, json: async () => ({ type: 'FeatureCollection', features: [] }) });
     assert.equal(await l.update(), false);
@@ -107,6 +114,10 @@ test('layer: contract, observed-time recolour, faded cells, legend counts, recor
     globalThis.fetch = async () => ({ ok: true, json: async () => gj });
     assert.equal(await l.update(), true);
     assert.equal(ds.entities.values.length, 2);
+    // the window is the file's own, not a fixed 7 days
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ ...gj, days: 3 }) });
+    assert.equal(await l.update(), true);
+    assert.match(l.getRowControls().legend.at(-1).label, /^dot = 0\.5° cell with detections in the 3 days of data;/);
     l.destroy({ dataSources: { remove() {} } });
     assert.deepEqual([l.getStats().count, l.getStats().cells], [0, 0], 'no faded cells to subtract: a destroyed layer counts 0, not -1');
   } finally { globalThis.fetch = saved; }
