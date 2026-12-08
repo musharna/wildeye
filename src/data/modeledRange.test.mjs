@@ -68,7 +68,7 @@ test('modeledNote: every state reads as a reason, never blank; the shown note na
   const place = (state, extra = {}) => ({ state, group: 'Aves', month: 'September 2026', ...extra });
   assert.equal(modeledNote(place('shown', { group: 'Arachnida', check: 'full' })), 'iNaturalist Geomodel · Arachnida passed validation September 2026');
   assert.equal(modeledNote(place('shown', { group: 'Arachnida', check: 'skim' })), 'iNaturalist Geomodel · Arachnida passed validation September 2026 · map spot-checked');
-  assert.equal(modeledNote(place('group-failed')), "No modeled range: iNaturalist's range maps for birds failed our accuracy check");
+  assert.equal(modeledNote(place('group-failed')), "No modeled range: iNaturalist's predicted ranges for birds too often disagree with real records");
   assert.equal(modeledNote(place('group-insufficient', { group: 'Fungi' })), 'No modeled range: too few fungi species could be tested (September 2026)');
   assert.equal(modeledNote(place('tiles-disagree', { group: 'Arachnida', iou: 0.14 })), "No modeled range: iNaturalist's map for this species doesn't match its tested range");
   assert.equal(modeledNote(place('unchecked')), "No modeled range: its map tiles couldn't be checked this month");
@@ -88,7 +88,9 @@ test('modeledNote: a reason names a collection in plain words, for every collect
   for (const group of groups) {
     const note = modeledNote({ state: 'group-failed', group, month: 'September 2026' });
     assert.ok(!note.includes(group), `${group} shown by its Latin name: ${note}`);
-    assert.match(note, new RegExp(`range maps for ${GROUP_PLAIN_NAMES[group]} failed`));
+    assert.match(note, new RegExp(`predicted ranges for ${GROUP_PLAIN_NAMES[group]} too often disagree`));
+    // plain words, not an internal test (critic 2026-12-07)
+    assert.doesNotMatch(note, /accuracy check|our /, `${group}: ${note}`);
   }
   assert.throws(() => modeledNote({ state: 'group-failed', group: 'Bacteria', month: 'September 2026' }), /no plain name for collection Bacteria/);
 });

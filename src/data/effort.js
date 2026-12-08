@@ -84,10 +84,26 @@ export function veilAlpha(records, areaKm2) {
 
 export const EFFORT_CREDIT = 'Recording effort: GBIF.org, CC0 / CC BY records';
 
-/** A geomodel collection's class in plain words; any other class by its GBIF name. */
+/**
+ * Common names of the GBIF Backbone classes most species fall in, for the effort note (critic 2026-12-07: "fewer records of class
+ * Magnoliopsida"). Magnoliopsida is the Backbone's dicots: its monocots are Liliopsida, so neither is "flowering plants" alone. The
+ * geomodel collections that are classes keep their GROUP_PLAIN_NAMES wording.
+ */
+export const CLASS_COMMON_NAMES = Object.freeze({
+  Testudines: 'turtles', Squamata: 'lizards and snakes', Crocodylia: 'crocodilians', Elasmobranchii: 'sharks and rays',
+  Malacostraca: 'crabs, shrimps and woodlice', Chilopoda: 'centipedes', Diplopoda: 'millipedes', Collembola: 'springtails',
+  Gastropoda: 'snails and slugs', Bivalvia: 'clams, mussels and oysters', Cephalopoda: 'octopuses and squids', Anthozoa: 'corals and sea anemones',
+  Clitellata: 'earthworms and leeches', Asteroidea: 'sea stars', Echinoidea: 'sea urchins',
+  Magnoliopsida: 'flowering plants (dicots)', Liliopsida: 'flowering plants (monocots)', Pinopsida: 'conifers', Polypodiopsida: 'ferns',
+  Lycopodiopsida: 'clubmosses', Bryopsida: 'mosses', Marchantiopsida: 'liverworts',
+  Agaricomycetes: 'mushrooms and bracket fungi', Lecanoromycetes: 'lichens',
+  Florideophyceae: 'red seaweeds', Phaeophyceae: 'brown seaweeds', Ulvophyceae: 'green seaweeds', Bacillariophyceae: 'diatoms',
+});
+
+/** A class in plain words: a geomodel collection's name, else its common name; any other class by its GBIF (scientific) name. */
 export function effortClassName(className) {
   if (typeof className !== 'string' || !className) throw new Error(`effort: bad class name ${className}`);
-  return GROUP_PLAIN_NAMES[className] ?? `class ${className}`;
+  return GROUP_PLAIN_NAMES[className] ?? CLASS_COMMON_NAMES[className] ?? `class ${className}`;
 }
 
 /** The card's line: what the switch draws, or why there is none. */
