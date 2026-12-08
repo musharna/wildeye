@@ -23,7 +23,7 @@ test('circleShift: a circle the card cuts goes midway into the room above it, th
   assert.equal(got.y, 221, '(172 + 270) / 2');
   assert.equal(got.zoom, 180 / 49, 'the room is 98 px tall: a 49 px radius fits');
   assert.equal(got.x, 195);
-  // the lower card of the fix (38vh, 396..717): the same circle needs less rise
+  // a lower card (396..717): the same circle needs less rise
   const lower = circleShift({ spot: { x: 195, y: 582 }, radius: 180, card: { ...card, top: 396 }, top: 164, width: 390 });
   assert.deepEqual(lower, { x: 195, y: 280, zoom: 180 / 108 });
   // a circle that already fits is not zoomed into: the camera never comes down

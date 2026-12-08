@@ -7,7 +7,8 @@
  *    fresh page. Once the list shows and the camera rests: the tapped spot (picked from the tap pixel before the tap, the projection
  *    qa-card-reveals-spot uses) is on the globe and outside the card's box, and at least 60% of the 10 km disc (sampled on the ground) is
  *    on screen with the globe canvas on top there. Positive control in the same check: the list has species rows, every row and the
- *    gbif.org credit can be reached inside the card (scrolled into view, whole within its box), and Top datasets is listed.
+ *    gbif.org credit can be reached inside the card (scrolled into view, whole within its box), and Top datasets is listed with at least
+ *    one whole line at rest.
  * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -108,7 +109,12 @@ const reachable = (page) => page.evaluate(() => {
   const rows = [...root.querySelectorAll('.bio-card-body .bio-card-row')];
   const credit = root.querySelector('.bio-card-foot > a');
   const datasets = root.querySelector('.bio-card-foot .dataset-list');
-  const out = { rows: rows.length, rowsReached: rows.filter(inside).length, credit: Boolean(credit) && inside(credit), datasets: Boolean(datasets) && getComputedStyle(datasets).display !== 'none' };
+  // at rest, before any scrolling: the Top datasets rows show at least one whole line (their line plus their 3 px insets), as qa-species
+  // card-foot-rest asks; a 38vh card left them 10 px at 375x667, and Central Park's 3-line overview left them 6 px (2026-12-08)
+  const view = datasets?.querySelector('.dataset-list-rows');
+  const cs = view && getComputedStyle(view);
+  const datasetsLine = Boolean(view) && view.clientHeight >= parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) - 0.5;
+  const out = { rows: rows.length, datasetsView: view?.clientHeight ?? null, datasetsLine, rowsReached: rows.filter(inside).length, credit: Boolean(credit) && inside(credit), datasets: Boolean(datasets) && getComputedStyle(datasets).display !== 'none' };
   root.querySelector('.bio-card-body').scrollTop = 0;
   return out;
 });
@@ -157,7 +163,7 @@ try {
           spotOk: Boolean(s.spot) && s.spotOnGlobe && !s.inCard,
           discOk: s.disc >= MIN_DISC,
           // positive control: the list is there and all of it can be reached inside the card
-          contentOk: reach.rows >= 3 && reach.rowsReached === reach.rows && reach.credit && reach.datasets,
+          contentOk: reach.rows >= 3 && reach.rowsReached === reach.rows && reach.credit && reach.datasets && reach.datasetsLine,
         };
         report({ check: `${phone} ${where}: the tapped spot and its circle show beside the list`, rest, tapped: { x: tap.x, y: tap.y }, ...s, reach, ...checks, ok: rest && Object.values(checks).every(Boolean) });
       } finally {

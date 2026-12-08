@@ -326,6 +326,46 @@ test('a list with a groups overview folds it first, before the datasets and the 
   assert.deepEqual([...classes].sort(), ['bio-card--fold-datasets', 'bio-card--fold-note']);
 });
 
+// Critic 4 (2026-12-08): at 375x667 the phone card (42vh) fit its grid with Central Park's 3-line overview, but the Top datasets rows rested at
+// their 6 px ring inset, no whole line (qa-species card-foot-rest wants one). Rows showing less than one line fold the overview too, though
+// nothing overflows; rows with a whole line keep it (positive control), and a card with no rows' style to read changes nothing.
+test('the overview folds when the Top datasets rows show less than one whole line, though the grid fits', () => {
+  const doc = cardDoc();
+  doc.defaultView = { getComputedStyle: () => ({ lineHeight: '15.6px', paddingTop: '3px', paddingBottom: '3px' }) };
+  const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });
+  const root = card.element;
+  const classes = new Set();
+  root.classList = { add: (c) => classes.add(c), remove: (...cs) => cs.forEach((c) => classes.delete(c)), contains: (c) => classes.has(c) };
+  const main = root.querySelector('.bio-card-main');
+  Object.defineProperty(main, 'clientHeight', { get: () => 300 });
+  Object.defineProperty(main, 'scrollHeight', { get: () => 300 });
+  let view = 6; // the rows' view at rest, with the overview showing; it grows by the overview's height once that folds
+  let grow = 54;
+  const make = doc.createElement;
+  doc.createElement = (tag) => {
+    const el = make(tag);
+    if (tag === 'ol') Object.defineProperty(el, 'clientHeight', { get: () => view + (classes.has('bio-card--fold-overview') ? grow : 0) });
+    return el;
+  };
+  const base = { heading: 'What lives here', filterLine: 'x', overview: 'Records by group: birds 3.7M · plants 22.7K', entries: [{ key: 1, count: 1, scientificName: 'A b', commonName: null }], onRow: () => {}, footer: 'Occurrence data: GBIF.org, CC0 and CC BY records only', footerHref: 'https://www.gbif.org/occurrence/search', datasets: [{ key: INAT_RG, count: 1, title: 't', doi: null }] };
+  card.showList(base);
+  assert.equal(classes.has('bio-card--fold-overview'), true, 'rows 6 px < 21.6 px: the overview folds');
+  assert.equal(classes.has('bio-card--fold-datasets'), false, 'the datasets stay: the grid does not overflow');
+  view = 18; // a line's 15.6 px, but not with the rows' 3 px insets: still short
+  card.showList(base);
+  assert.equal(classes.has('bio-card--fold-overview'), true, 'rows 18 px < 21.6 px');
+  grow = 0; // folding the overview does not help the rows: the datasets still stay (only overflow folds them)
+  card.showList(base);
+  assert.deepEqual([...classes], ['bio-card--fold-overview']);
+  grow = 54;
+  view = 24; // positive control: a whole line at rest keeps the overview
+  card.showList(base);
+  assert.deepEqual([...classes], []);
+  view = 6; // no rows: only overflow decides, as before
+  card.showList({ ...base, datasets: [] });
+  assert.deepEqual([...classes], []);
+});
+
 test('a list footer can carry a plain-text note before its link; without one the footer is just the link', () => {
   const doc = cardDoc();
   const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });

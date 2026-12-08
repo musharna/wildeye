@@ -865,7 +865,7 @@ test('SPECIES panel and card text is ink on opaque paper, never the old transluc
   assert.doesNotMatch(shortBlock, /grid-template-rows/, 'no second share for the short card');
   // Critic 4 (2026-12-08): a phone's card is capped lower so a What lives here circle has room above it; the cap is a width query (the phone
   // composition's), sets no share, and comes before the short block, which overrides it in phone landscape.
-  const phoneCap = css.indexOf('@media (max-width: 720px) {\n  .bio-card { max-height: 38vh; }\n}');
+  const phoneCap = css.indexOf('@media (max-width: 720px) {\n  .bio-card { max-height: 42vh; }\n}');
   assert.ok(phoneCap > 0 && phoneCap < css.indexOf(`@media ${shortQuery} {\n  .bio-card {`), 'the phone cap, before the short block');
   for (const declaration of ['grid-row: datasets-start / datasets-end;', 'grid-template-rows: subgrid;']) assert.ok(bodyOf('.bio-card-foot .dataset-list').includes(declaration), `.bio-card-foot .dataset-list has ${declaration}`);
   // R13-M2: the rows are inset by the focus ring's reach (padding taken back by the margin), so a focused link's ring is not cut by their scroll clip.

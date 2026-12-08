@@ -213,15 +213,23 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
   // Before both, the "Records by group" line (critic 2026-12-07): the list's group headings carry the same counts, while the Top datasets
   // heading carries the "% of records from the first" caveat, so the line gives way first (qa-species card-foot-rest, landscape-regions).
   const FOLDS = ['bio-card--fold-overview', 'bio-card--fold-datasets', 'bio-card--fold-note'];
-  let listFoot = null; // { hasDatasets, note, link } of the list showing
+  let listFoot = null; // { hasDatasets, note, link, overview, rows } of the list showing
   const fitFoot = () => {
     root.classList?.remove(...FOLDS);
     noteInfo.hidden = true;
     if (listFoot?.link && listFoot.note) listFoot.link.removeAttribute?.('title');
     if (!listFoot || root.hidden || mode !== 'list') return;
     const overflows = () => main.scrollHeight > main.clientHeight + 1;
+    // Critic 4 (2026-12-08): the overview also gives way when the Top datasets rows, at their ring-inset floor, show less than one whole line.
+    // The grid does not overflow then, but at 375x667 the phone card (42vh) kept Central Park's 3-line overview and left the rows 6 px.
+    const rowsStarved = () => {
+      const rows = listFoot.rows;
+      const cs = rows && doc.defaultView?.getComputedStyle?.(rows);
+      const line = cs ? parseFloat(cs.lineHeight) + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) : NaN;
+      return Number.isFinite(line) && rows.clientHeight < line - 0.5;
+    };
     for (const fold of FOLDS) {
-      if (!overflows()) return;
+      if (!overflows() && !(fold === 'bio-card--fold-overview' && rowsStarved())) return;
       if (fold === 'bio-card--fold-datasets' && !listFoot.hasDatasets) continue;
       if (fold === 'bio-card--fold-note' && !listFoot.note) continue;
       if (fold === 'bio-card--fold-overview' && !listFoot.overview) continue;
@@ -356,11 +364,13 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
         // review #231: the flat rows are built only for a list without sections
         if (sections) renderSectionsInto(body, sections, doc, onRow);
         else renderListInto(body, listRows(entries), doc, onRow);
+        let datasetRows = null;
         if (datasets.length) {
           const block = foot.appendChild(createDatasetList(doc, datasets, { heading: datasetsHeading || 'Top datasets in this area' }));
           // [heading, rows, cue] (createDatasetList): the panel's cue, shown while more rows are below the rows' view.
           stopDatasetsCue = watchMoreBelow(block.children[1], block.children[2], observeEnd);
           showTallLinkStart(block.children[1]);
+          datasetRows = block.children[1];
         }
         let note = null;
         if (footerNote) {
@@ -375,7 +385,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
         link.rel = 'noopener noreferrer';
         link.textContent = footer;
         foot.appendChild(link);
-        listFoot = { hasDatasets: datasets.length > 0, note, link, overview: Boolean(overview) };
+        listFoot = { hasDatasets: datasets.length > 0, note, link, overview: Boolean(overview), rows: datasetRows };
       }, `${heading}: ${[`${entries.length} species listed`, failuresLine(entries, 'name lookup'), failuresLine(datasets, 'dataset lookup')].filter(Boolean).join('; ')}`);
     },
   };
