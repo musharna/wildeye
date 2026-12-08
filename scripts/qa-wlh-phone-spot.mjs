@@ -3,7 +3,7 @@
  * qa-wlh-phone-spot.mjs — on a phone, the What lives here list leaves the tapped spot and most of its circle on the globe (critic 4
  * 2026-12-08, S2 item 2: a tap at the centre of a 390x844 phone, the card over y 242-680, the circle mostly under it).
  * Run: heavy-run node scripts/qa-wlh-phone-spot.mjs [--url https://musharna.github.io/wildeye/] [--shots <dir>]
- * 1. phones 390x844 and 375x667, Central Park at 40 km, radius 10 km, real GBIF; a tap at the centre and one at 69% height, each on a
+ * 1. phones 390x844 and 375x667, Central Park at 40 km, radius 10 km, real GBIF; a tap at the centre and one at 62% height, each on a
  *    fresh page. Once the list shows and the camera rests: the tapped spot (picked from the tap pixel before the tap, the projection
  *    qa-card-reveals-spot uses) is on the globe and outside the card's box, and at least 60% of the 10 km disc (sampled on the ground) is
  *    on screen with the globe canvas on top there. Positive control in the same check: the list has species rows, every row and the
@@ -23,7 +23,8 @@ if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const RADIUS_KM = 10;
 const HASH = 'v=2&lat=40.7812&lon=-73.9665&alt=40000&heading=360&pitch=-90&roll=0&map=esri-imagery';
 const PHONES = [['390x844', { width: 390, height: 844 }], ['375x667', { width: 375, height: 667 }]];
-const TAPS = [['centre', 0.5], ['lower', 0.69]];
+// 62%, not 69%: at 375x667 the old app's armed "Tap a spot" card spans 433-508 px, so a 69% tap (460) landed on it and searched nothing
+const TAPS = [['centre', 0.5], ['lower', 0.62]];
 const MIN_DISC = 0.6;
 
 const browser = await puppeteer.launch({ headless: 'new', protocolTimeout: 600000, args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--disable-dev-shm-usage'] });
@@ -141,8 +142,10 @@ try {
           const x = Math.round(r.left + r.width / 2), y = Math.round(r.top + r.height * frac);
           const g = v.camera.pickEllipsoid({ x: x - r.left, y: y - r.top }, v.scene.globe.ellipsoid);
           const c = v.scene.globe.ellipsoid.cartesianToCartographic(g);
-          return { x, y, lat: (c.latitude * 180) / Math.PI, lon: (c.longitude * 180) / Math.PI };
+          return { x, y, onCanvas: document.elementFromPoint(x, y) === v.scene.canvas, lat: (c.latitude * 180) / Math.PI, lon: (c.longitude * 180) / Math.PI };
         }, frac);
+        // precondition: the tap reaches the globe (not the armed card or other chrome), or nothing is searched
+        if (!tap.onCanvas) throw new Error(`${phone} ${where}: the tap at ${tap.x},${tap.y} is not on the globe canvas`);
         await page.touchscreen.tap(tap.x, tap.y);
         const listed = () => page.waitForFunction(() => document.querySelectorAll('#bio-card .bio-card-row').length > 0 || /failed|No CC0/.test(document.querySelector('#bio-card .bio-card-status')?.textContent || ''), { timeout: 90000 });
         await listed();
