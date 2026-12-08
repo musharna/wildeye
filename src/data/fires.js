@@ -2,12 +2,12 @@ import * as Cesium from "cesium";
 import { describeObservedTime } from "../observedTime.js";
 
 /**
- * Active fires, gridded (point contract, dated): one point per 0.5° cell with at least the
- * file's FRP floor of VIIRS 375 m detections in the last 7 days, from pipeline/fires.py (NASA
+ * Active fires, gridded (point contract, dated): the file holds every 0.5° cell with at least
+ * its FRP floor of VIIRS 375 m detections in the last 7 days, from pipeline/fires.py (NASA
  * FIRMS, full and open sharing, cite "NASA FIRMS"). Each cell carries a 6-hour bin series
- * [[k, n, frp], …] where k indexes from the file's `bin0`. Colour = summed fire radiative power
- * (MW) in scope: with the shared observed time set, the 6-hour bin containing the instant; live,
- * the bins starting within LIVE_HOURS of the newest bin's end. Detections are thermal anomalies
+ * [[k, n, frp], …] where k indexes from the file's `bin0`. A point is drawn for a cell with fire
+ * radiative power in scope, colored by its sum (MW): with the shared observed time set, the 6-hour
+ * bin containing the instant; live, the bins starting within LIVE_HOURS of the newest bin's end. Detections are thermal anomalies
  * at overpass time (volcanoes, gas flares and hot rooftops included), not fire perimeters, and
  * the info box says so.
  */
@@ -31,7 +31,7 @@ export const FRP_CLASSES = Object.freeze([
   },
   { key: "intense", label: "250+ MW", color: "#7f1d1d", test: () => true },
 ]);
-// no label: the row's faded entry words it per time scope (getRowControls)
+// no label and no legend row: a cell with no fire radiative power in scope is not drawn (cellEntity)
 export const NO_DATA = Object.freeze({
   key: "none",
   color: "#6b7280",
@@ -124,31 +124,27 @@ export function describeCell(p, lon, lat, scope, sum, source = {}) {
   );
 }
 
-/** Entity options for one cell at the observed instant (index-based id: cells are unique by construction). */
+/**
+ * Entity options for one cell at the observed instant (index-based id: cells are unique by construction), or null when the
+ * cell has no fire radiative power in scope: only cells burning in the shown window are drawn, so every dot has a legend class.
+ */
 export function cellEntity(f, index, observedIso, ctx) {
   const p = f.properties || {};
   const [lon, lat] = f.geometry.coordinates;
   const scope = binsAt(p.bins, observedIso, ctx.geom);
   const sum = sumBins(scope.bins);
   const cls = frpClass(sum.frp);
-  const active = sum.n > 0;
-  // A faded cell is a soft gray tint with no outline: with its old black 1 px ring around a 0.12 fill, the ring was the
-  // darker part, so where cells crowd (NE Brazil) a past time drew a gray smudge of hollow rings (critic 2026-12-08).
-  // Its outline color is its own fill: Cesium's point shader mixes the outline color into the anti-aliased edge even at
-  // outline width 0 (PointPrimitiveCollectionFS, mix(v_outlineColor, v_color, innerAlpha)), so TRANSPARENT, black at alpha 0,
-  // still drew a dark rim. 5 px at alpha 0.4 changes the ground under a dot by about 28 (RGB distance) over NE Brazil and
-  // Central Africa; 4 px at 0.15 changed it by 11 and read as no fires (qa-fires-faded-tint.mjs).
-  const color = Cesium.Color.fromCssColorString(cls.color).withAlpha(
-    active ? 0.9 : 0.4,
-  );
+  // Cells that burned elsewhere in the file's window but not in scope were drawn as faded gray dots; three styles in a row
+  // read as hollow rings, as nothing, then as a halftone grid over the Sahara (critics 2026-12-08), so they are not drawn.
+  if (cls === NO_DATA) return null;
   return {
     id: `fires:${index}`,
     position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
     point: {
-      pixelSize: active ? 4 + Math.min(10, 3 * Math.log10(sum.n + 1)) : 5,
-      color,
-      outlineColor: active ? Cesium.Color.BLACK.withAlpha(0.6) : color,
-      outlineWidth: active ? 1 : 0,
+      pixelSize: 4 + Math.min(10, 3 * Math.log10(sum.n + 1)),
+      color: Cesium.Color.fromCssColorString(cls.color).withAlpha(0.9),
+      outlineColor: Cesium.Color.BLACK.withAlpha(0.6),
+      outlineWidth: 1,
       disableDepthTestDistance: 50_000,
       scaleByDistance: new Cesium.NearFarScalar(2.0e5, 1.4, 1.5e7, 0.5),
     },
@@ -186,7 +182,10 @@ export function createFiresLayer() {
     es.removeAll();
     es.suspendEvents();
     try {
-      _features.forEach((f, i) => es.add(cellEntity(f, i, _observed, ctx())));
+      _features.forEach((f, i) => {
+        const e = cellEntity(f, i, _observed, ctx());
+        if (e) es.add(e);
+      });
     } finally {
       es.resumeEvents();
     }
@@ -298,26 +297,28 @@ export function createFiresLayer() {
         color: c.color,
         count: counts[c.key] ?? 0,
       }));
-      // the caption says what a dot is (a cell with detections in the file's window) and which hours color it; the faded
-      // entry says what a faded dot lacks, its count after a closing parenthesis so it does not read as part of "24 h" (critic 4)
-      const days = Number(_source.days) || "?";
+      // the caption says what a dot is (a cell burning in the shown hours) and that those hours color it
+      // A past bin names its end as well as its start, so the row's "showing 17:00" reads as inside "from 12:00 to 18:00"
+      // (critic 2026-12-08). An end on the start's day, or at the midnight closing it ("24:00"), is written without its date;
+      // a bin crossing midnight names the next day's date (review of PR 244: today's bins are 6 h from the epoch, but bin_hours is read).
       const startMs = _observed === null ? null : binStartMs(_observed, _geom);
       const binStart = startMs === null ? null : new Date(startMs).toISOString();
-      legend.push({
-        label:
-          _observed === null
-            ? `faded (none in the last ${LIVE_HOURS} h)`
-            : "faded (none in this 6 h)",
-        color: NO_DATA.color,
-        count: counts[NO_DATA.key] ?? 0,
-      });
+      const binEnd = () => {
+        const end = new Date(startMs + _geom.binMs).toISOString();
+        const day = (iso) => iso.slice(0, 10);
+        if (day(end) === day(binStart)) return end.slice(11, 16);
+        const nextDay = new Date(Date.parse(day(binStart)) + 24 * HOUR_MS).toISOString();
+        return end === nextDay ? "24:00" : `${day(end)} ${end.slice(11, 16)}`;
+      };
       const deg = Number(_source.cell_deg) || 0.5;
       const when =
         _observed === null
           ? `over the last ${LIVE_HOURS} h (latest detection ${_latest ? describeObservedTime(_latest) : "?"})`
-          : `in the 6 h from ${binStart ? describeObservedTime(binStart) : "?"}`;
+          : binStart
+            ? `from ${binStart.slice(0, 10)} ${binStart.slice(11, 16)} to ${binEnd()} UTC`
+            : "in an unknown 6 h";
       legend.push({
-        label: `dot = ${deg}° cell with detections in the ${days} days of data; color = total fire radiative power ${when}; thermal anomalies, not fire perimeters`,
+        label: `dot = ${deg}° cell with fire detections ${when}; color = their total fire radiative power; thermal anomalies, not fire perimeters`,
         color: "transparent",
         count: null,
       });
@@ -350,8 +351,8 @@ export function createFiresLayer() {
     getStats() {
       const classes = classCounts();
       return {
-        // the row header's number: cells with detections in scope (the colored dots), matching the legend; faded cells are not counted
-        count: _features.length - (classes.none ?? 0),
+        // the row header's number: cells burning in scope, the dots drawn, matching the legend (not every cell in the file)
+        count: _dataSource?.entities.values.length ?? 0,
         cells: _features.length,
         lastUpdate: _lastUpdate,
         error: _lastError,
