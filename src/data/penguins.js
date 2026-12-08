@@ -1,4 +1,5 @@
 import * as Cesium from "cesium";
+import { titleCaseName } from "./textCase.js";
 
 /**
  * Antarctic penguin breeding colonies, from the Antarctic Penguin Biogeography Project database (the authors' mapppdr
@@ -105,7 +106,7 @@ export function latestText(p) {
 
 /** The species' latest counts in short form, for WHAT LIVES HERE. */
 export function shortLatest(p) {
-  const sp = speciesOf(p.species).label.replace(/ penguin$/, "");
+  const sp = titleCaseName(speciesOf(p.species).label.replace(/ penguin$/, ""));
   if (!p.latest) return `${sp} present, not counted (${seasonLabel(p.presentOnly)})`;
   return `${sp} ${p.latest.counts.map(countText).join(", ")} (${seasonLabel(p.latest.season)})`;
 }
@@ -115,7 +116,7 @@ const span = (p) => (p.first === p.last ? seasonLabel(p.first) : `${seasonLabel(
 export function describePoint(p, source = {}) {
   const sp = speciesOf(p.species);
   const lines = [
-    `<b>${esc(sp.label[0].toUpperCase() + sp.label.slice(1))}</b> · ${esc(p.name)}`,
+    `<b>${esc(titleCaseName(sp.label))}</b> · ${esc(p.name)}`,
     esc([p.region, `${Math.abs(p.lat).toFixed(3)}°S ${Math.abs(p.lon).toFixed(3)}°${p.lon < 0 ? "W" : "E"}`].filter(Boolean).join(" · ")),
     ...latestText(p),
     `${plural(p.surveys, "survey", "surveys")} (${plural(p.records, "record", "records")}), ${span(p)}`,
@@ -142,7 +143,7 @@ export function pointEntity(p, slot = 0, n = 1, source = undefined) {
   const [dx, dy] = clusterOffsets(n)[slot];
   return {
     id: `penguins:${p.site}:${p.species}`,
-    name: `${speciesOf(p.species).label}, ${p.name}`,
+    name: `${titleCaseName(speciesOf(p.species).label)}, ${p.name}`,
     position: Cesium.Cartesian3.fromDegrees(p.lon, p.lat, 0),
     billboard: {
       image: dotImage(speciesOf(p.species).color),
@@ -274,7 +275,7 @@ export function createPenguinsLayer({ fetchImpl = (u) => fetch(u) } = {}) {
     getRowControls() {
       const n = new Map(SPECIES.map((s) => [s.id, 0]));
       for (const p of _data?.points ?? []) n.set(p.species, n.get(p.species) + 1);
-      const legend = SPECIES.map((s) => ({ label: s.label, color: s.color, count: n.get(s.id) }));
+      const legend = SPECIES.map((s) => ({ label: titleCaseName(s.label), color: s.color, count: n.get(s.id) }));
       const absent = _data?.absentOnly?.length ?? 0;
       legend.push({
         label: `dot = a breeding site of that species · dots side by side = several species at one site · click for the latest counts${absent ? ` · ${plural(absent, "site and species", "sites and species")} only ever recorded absent not drawn` : ""} · ${EDITION}`,

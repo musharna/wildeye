@@ -1,6 +1,6 @@
 import * as Cesium from "cesium";
 import { extentFromTimes, pluck } from "./observedExtent.js";
-import { sentenceCase } from "./textCase.js";
+import { sentenceCase, titleCaseName } from "./textCase.js";
 
 /**
  * Animal tracks (track contract): one polyline per segment of a tagged animal's
@@ -101,6 +101,8 @@ export function citationHtml(raw) {
 
 // citation → popup HTML: a study's citation repeats on every segment of every animal (75 citations, 1,243 features)
 const CITATION_HTML = new Map();
+// species and sci → the name as shown (titleCaseName): the popup is rebuilt for every segment on every time step (23 species)
+const SHOWN_NAME = new Map();
 
 export function describeTrack(p) {
   let cite = "";
@@ -108,11 +110,14 @@ export function describeTrack(p) {
     cite = CITATION_HTML.get(p.citation);
     if (cite === undefined) CITATION_HTML.set(p.citation, (cite = citationHtml(p.citation)));
   }
+  const nameKey = `${p.species}\u0000${p.sci}`;
+  let name = SHOWN_NAME.get(nameKey);
+  if (name === undefined) SHOWN_NAME.set(nameKey, (name = titleCaseName(p.species, p.sci)));
   const link = p.url
     ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.source_name || p.source)}</a>`
     : esc(p.source_name || p.source);
   return (
-    `<b>${esc(p.species)}</b> <i>${esc(p.sci || "")}</i><br>` +
+    `<b>${esc(name)}</b> <i>${esc(p.sci || "")}</i><br>` +
     `tag ${esc(p.animal)} · ${esc(p.start?.slice(0, 10))} → ${esc(p.end?.slice(0, 10))} · ${p.n} fixes` +
     (p.segment ? ` · segment ${p.segment + 1}` : "") +
     `<br>` +

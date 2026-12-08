@@ -1,6 +1,7 @@
 import * as Cesium from "cesium";
 import { binsAt, LIVE_WEEKS } from "./hpai.js";
 import { extentFromWeekDates, pluck } from "./observedExtent.js";
+import { titleCaseName } from "./textCase.js";
 
 /**
  * Phenology status by site (site-series contract): one point per USA-NPN Nature's
@@ -79,7 +80,7 @@ export function describeSite(p, scope, sum, source = {}) {
       const names = Object.entries(sum.sp[c.key] || {})
         .sort((a, b) => b[1] - a[1])
         .slice(0, 4)
-        .map(([n, v]) => `${esc(n)} (${v})`)
+        .map(([n, v]) => `${esc(titleCaseName(n))} (${v})`)
         .join(", ");
       return `<span style="color:${c.color}">●</span> ${esc(c.name)}: ${y ? `<b>${y} yes</b>` : "none"} of ${sum.obs[c.key]} report${sum.obs[c.key] === 1 ? "" : "s"}${names ? ` · ${names}` : ""}`;
     })
