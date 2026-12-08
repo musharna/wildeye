@@ -128,7 +128,10 @@ export function installCompareUi({
     const name = el('span', 'flex:1 1 auto;min-width:0');
     name.className = `cmp-${cls}-name`;
     face.appendChild(name);
-    face.appendChild(el('span', 'flex:none;font-size:10px;opacity:.8', '▾'));
+    // the arrow is the app's drawn chevron (style.css .cmp-caret), not a "▾" glyph (critic 5 follow-up, 2026-12-08)
+    const caret = el('span');
+    caret.className = 'cmp-caret';
+    face.appendChild(caret);
     const select = el('select', `${BTN};grid-area:1/1;align-self:stretch;justify-self:stretch;opacity:0;min-width:0;margin:0`);
     select.className = `cmp-${cls}`;
     select.setAttribute('aria-label', `${cls === 'left' ? 'Left' : 'Right'} side layer`);

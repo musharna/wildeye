@@ -211,7 +211,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
   // datasets block (secondary, and the gbif.org credit link carries the records), then the antimeridian note (its text moves to the credit
   // link's title; the credit itself says "all locations"). The species list keeps its one whole row (its min-height), so it gives way last.
   // Before both, the "Records by group" line (critic 2026-12-07): the list's group headings carry the same counts, while the Top datasets
-  // heading carries the "% of records from the first" caveat, so the line gives way first (qa-species card-foot-rest, landscape-regions).
+  // heading carries the "% of records from one" caveat, so the line gives way first (qa-species card-foot-rest, landscape-regions).
   const FOLDS = ['bio-card--fold-overview', 'bio-card--fold-datasets', 'bio-card--fold-note'];
   let listFoot = null; // { hasDatasets, note, link, overview, rows } of the list showing
   const fitFoot = () => {

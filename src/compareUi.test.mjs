@@ -344,6 +344,11 @@ test('each side draws its chosen name on a face that wraps, under the select tha
     assert.match(select.style.cssText, /opacity:0/, `${cls}: the select is invisible`);
     assert.match(select.style.cssText, /grid-area:1\/1/, `${cls}: in the face's cell`);
     assert.match(face.style.cssText, /grid-area:1\/1/);
+    // its arrow is the app's drawn chevron (style.css .cmp-caret, the Layers groups' caret), not a "▾" glyph beside native-looking selects
+    // (critic 5 follow-up, 2026-12-08)
+    const arrow = face.children.at(-1);
+    assert.equal(arrow.className, 'cmp-caret', `${cls}: the face ends in the shared chevron`);
+    assert.equal(arrow.textContent ?? '', '', `${cls}: the chevron is drawn, not a glyph`);
   }
   // positive control: the face follows a pick made through the select
   const right = byClass(ui.panel, 'cmp-right');
