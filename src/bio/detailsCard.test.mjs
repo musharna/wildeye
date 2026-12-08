@@ -364,6 +364,12 @@ test('the overview folds when the Top datasets rows show less than one whole lin
   view = 6; // no rows: only overflow decides, as before
   card.showList({ ...base, datasets: [] });
   assert.deepEqual([...classes], []);
+  // review #233: starved rows with no overview to fold keep their floor; the Top datasets block does not fold for them (that would show less)
+  card.showList({ ...base, overview: null });
+  assert.deepEqual([...classes], []);
+  // positive control: the same list with its overview folds it
+  card.showList(base);
+  assert.deepEqual([...classes], ['bio-card--fold-overview']);
 });
 
 test('a list footer can carry a plain-text note before its link; without one the footer is just the link', () => {
