@@ -11,6 +11,12 @@
  * clipped to "ESETS" and "L". Every existing dock check ran at desktop width or against a dev server.
  * A tray must lie wholly on screen, its first control must take a real tap, and a tab's label must not
  * be cut. The LOCATION tab was removed on 2026-09-26; the presets tab is the dock's only tray.
+ *
+ * Critic 2026-12-07: the closed dock was a 154x62 white card around the one word "Basemap", which vanished over ice, and on a
+ * phone Compare, the credits and this card took the screen's bottom fifth. So the closed tab hugs its label (at most 16 px taller
+ * and 32 px wider than the label's own box) and its fill stands out from white (contrast >= 3); on a portrait phone the bottom
+ * chrome (Compare, the time bar if shown, the credits, the dock) takes at most a sixth of the height (a fifth before); and an open tray keeps clear of
+ * the required credit line, now that the credit sits lower (800x1000 covers the 721-900 px band the attribution model reasons about).
  */
 import puppeteer from 'puppeteer';
 import { mkdirSync } from 'node:fs';
@@ -29,7 +35,7 @@ const TABS = { presets: '#control-panel' };
 
 const browser = await puppeteer.launch({ headless: 'new', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--disable-dev-shm-usage'], protocolTimeout: 300000 });
 try {
-  for (const [w, h] of [[360, 780], [390, 844], [480, 900], [844, 390], [1400, 900]]) {
+  for (const [w, h] of [[360, 780], [390, 844], [480, 900], [800, 1000], [844, 390], [1400, 900]]) {
     const m = await browser.newPage();
     const touch = w < 1000;
     await m.setViewport({ width: w, height: h, isMobile: touch, hasTouch: touch, deviceScaleFactor: 1 });
@@ -53,13 +59,27 @@ try {
         // counts only the right side, so it read "VISUAL PRESETS" clipped to "ESETS" as uncut.
         const range = document.createRange(); range.selectNodeContents(label); const tb = range.getBoundingClientRect();
         const text = { x: Math.round(tb.left), r: Math.round(tb.right) };
+        // the tab's paint against white, the brightest a globe gets (ice): its fill, or its page-colored box if it has none
+        const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+        const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+        const fill = rgb(getComputedStyle(tab).backgroundColor);
+        const onWhite = fill.length === 4 && fill[3] === 0 ? 1 : +((1.05) / (lum(fill) + 0.05)).toFixed(2);
         tabs[k] = { tab: t, label: l, textBox: text, text: label.textContent.trim(),
-          cut: text.x < l.x - 1 || text.r > l.r + 1 || text.x < t.x - 1 || text.r > t.r + 1 };
+          cut: text.x < l.x - 1 || text.r > l.r + 1 || text.x < t.x - 1 || text.r > t.r + 1,
+          slack: { h: t.h - l.h, w: t.w - l.w }, onWhite };
       }
       const d = R(dock);
-      return { vw, dock: d, dockInside: d.x >= 0 && d.r <= vw && d.y >= 0 && d.y + d.h <= vh, tabs };
+      // the bottom chrome: from the highest of these to the screen's bottom edge
+      const shownTop = (e) => { if (!e) return null; const cs = getComputedStyle(e); const b = e.getBoundingClientRect();
+        return cs.display === 'none' || cs.visibility === 'hidden' || !b.height ? null : b.top; };
+      const parts = ['#compare-toggle', '#observed-time', '#cesium-credits .cesium-credit-logoContainer', '#cesium-credits .cesium-credit-textContainer', '#command-dock']
+        .map((sel) => shownTop(document.querySelector(sel))).filter((t) => t !== null);
+      const bottomShare = +((vh - Math.min(...parts)) / vh).toFixed(3);
+      return { vw, vh, dock: d, dockInside: d.x >= 0 && d.r <= vw && d.y >= 0 && d.y + d.h <= vh, tabs, bottomShare, bottomParts: parts.length };
     }, TABS);
-    const closedOk = closed.dockInside && Object.values(closed.tabs).every((t) => !t.cut);
+    const portraitPhone = w < 500 && h > w;
+    const closedOk = closed.dockInside && Object.values(closed.tabs).every((t) => !t.cut && t.slack.h <= 16 && t.slack.w <= 32 && t.onWhite >= 3)
+      && closed.bottomParts >= 3 && (!portraitPhone || closed.bottomShare <= 1 / 6);
     report(`dock-closed-${w}x${h}`, closedOk, closed);
     if (SHOTS) await m.screenshot({ path: `${SHOTS}/dock-${w}x${h}-closed.png` });
 
@@ -81,11 +101,19 @@ try {
       }
       const offScreen = names.filter((k) => out[k].x < 0 || out[k].r > vw || out[k].y < 0 || out[k].b > vh);
       const taps = [...blocks.actions.querySelectorAll('button')].map((btn) => { const f = btn.getBoundingClientRect(); const t = document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2); return t === btn || btn.contains(t) ? 'ok' : (t?.id || String(t?.className || t?.tagName).slice(0, 30)); });
-      return { vw, ...out, overlaps, offScreen, taps };
+      // Where the group belongs from 480 px up: centred, unless centred its leftmost caption would sit on the title block (its
+      // tagline row is level with the captions), then right of it by 8 px. Read off the measured boxes, not the stylesheet.
+      const titleBlock = document.getElementById('title-bar').getBoundingClientRect();
+      const a = blocks.actions.getBoundingClientRect();
+      const captions = [...blocks.actions.querySelectorAll('.action-label')].map((c) => c.getBoundingClientRect()).filter((c) => c.width > 0);
+      const overhang = captions.length ? Math.max(0, a.left - Math.min(...captions.map((c) => c.left))) : 0;
+      const level = captions.length > 0 && captions.some((c) => c.top < titleBlock.bottom && titleBlock.top < c.bottom);
+      const wantCentre = Math.max(vw / 2, level ? titleBlock.right + 8 + overhang + a.width / 2 : 0);
+      return { vw, ...out, overlaps, offScreen, taps, centre: +((a.left + a.right) / 2).toFixed(1), wantCentre: +wantCentre.toFixed(1) };
     });
     const topBarOk = Boolean(topBar.title && topBar.actions) && topBar.overlaps.length === 0 && topBar.offScreen.length === 0
       && topBar.taps.length === 3 && topBar.taps.every((t) => t === 'ok')
-      && (w < 480 ? topBar.actions.r >= topBar.vw - 24 : Math.abs((topBar.actions.x + topBar.actions.r) / 2 - topBar.vw / 2) <= 2);
+      && (w < 480 ? topBar.actions.r >= topBar.vw - 24 : Math.abs(topBar.centre - topBar.wantCentre) <= 2);
     report(`top-bar-${w}x${h}`, topBarOk, topBar);
 
     // Each tray, opened by a real tap/click on its tab: wholly on screen, first control takes a real pointer.
@@ -133,13 +161,19 @@ try {
           const s = e.getBoundingClientRect();
           stack[id] = { y: Math.round(s.top), b: Math.round(s.bottom), overTray: s.left < b.right && b.left < s.right && s.top < b.bottom && b.top < s.bottom, hit: hitTest(e) };
         }
-        return { open: !panel.classList.contains('collapsed'), pinned: panel.classList.contains('dock-pinned'), vw, offCentre, tray: { x: Math.round(b.left), r: Math.round(b.right), y: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width) },
+        // the required credit line: the open tray must not cover any of it
+        const credits = [...document.querySelectorAll('#cesium-credits .cesium-credit-logoContainer, #cesium-credits .cesium-credit-textContainer')]
+          .map((e) => e.getBoundingClientRect()).filter((c) => c.width > 0 && c.height > 0);
+        const overCredit = credits.some((c) => c.left < b.right && b.left < c.right && c.top < b.bottom && b.top < c.bottom);
+        const creditGap = credits.length ? Math.round(Math.min(...credits.map((c) => c.top)) - b.bottom) : null;
+        return { open: !panel.classList.contains('collapsed'), pinned: panel.classList.contains('dock-pinned'), vw, offCentre, credits: credits.length, overCredit, creditGap, tray: { x: Math.round(b.left), r: Math.round(b.right), y: Math.round(b.top), b: Math.round(b.bottom), w: Math.round(b.width) },
           inside: b.left >= 0 && b.right <= vw && b.top >= 0 && b.bottom <= vh,
           firstControl: hitTest(pop.querySelector('.map-stack-chip')),
           pin: hitTest(pin), pinBox: pr && { x: Math.round(pr.left), r: Math.round(pr.right), y: Math.round(pr.top) }, stack };
       }, sel);
       const stackClear = Boolean(tray.stack?.['compare-toggle']) && Object.values(tray.stack ?? {}).every((s) => !s || (!s.overTray && s.hit === 'ok'));
-      report(`dock-tray-${k}-${w}x${h}`, tray.open && tray.inside && Math.abs(tray.offCentre) <= 2 && tray.firstControl === 'ok' && tray.pin === 'ok' && stackClear, tray);
+      report(`dock-tray-${k}-${w}x${h}`, tray.open && tray.inside && Math.abs(tray.offCentre) <= 2 && tray.firstControl === 'ok' && tray.pin === 'ok' && stackClear
+        && tray.credits >= 1 && !tray.overCredit, tray);
       if (SHOTS) await m.screenshot({ path: `${SHOTS}/dock-${w}x${h}-${k}.png` });
       // close it again through the same tab so the next tray opens alone
       if (tray.open) {
