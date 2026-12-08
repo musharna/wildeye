@@ -132,7 +132,8 @@ export function installCompareUi({
     const select = el('select', `${BTN};grid-area:1/1;align-self:stretch;justify-self:stretch;opacity:0;min-width:0;margin:0`);
     select.className = `cmp-${cls}`;
     select.setAttribute('aria-label', `${cls === 'left' ? 'Left' : 'Right'} side layer`);
-    // the select is invisible, so a keyboard focus is shown on the face
+    // the select is invisible, so a keyboard focus is shown on the face. `?.` is for the node test's stub element; every browser
+    // the build targets (Vite's baseline-widely-available) parses :focus-visible, so matches() does not throw on it (review #239)
     select.addEventListener('focus', () => {
       face.style.outline = select.matches?.(':focus-visible') ? '2px solid var(--accent)' : '';
     });
