@@ -58,7 +58,15 @@ page.on('response', (r) => {
   else if (r.status() === 429 && r.url().startsWith('https://api.gbif.org/v1/occurrence/search?') && /^\d+$/.test(r.headers()['retry-after'] ?? '')) throttled.push(r.url());
   else failed.push(`${r.status()} ${r.url()}`);
 });
-page.on('requestfailed', (r) => { if (!/google|gstatic|cesium\.com|tile/.test(r.url())) failed.push(`REQFAIL ${r.url()} ${r.failure()?.errorText}`); });
+// The visit counter's beacon (index.html, data-goatcounter) is not this script's subject. On a tailnet host MagicDNS resolves its Funnel name
+// to a 100.x address, which Chrome's Local Network Access blocks as the `local` address space (2026-12-09: every run failed on it); public
+// DNS gives Funnel's public addresses, so visitors' beacons go through. Only that ping is excused, and it is reported.
+const isCounterBeacon = (r) => r.resourceType() === 'ping' && /^https:\/\/[^/]+\.ts\.net(?::\d+)?\/count\?/.test(r.url());
+const counterBlocked = [];
+page.on('requestfailed', (r) => {
+  if (isCounterBeacon(r)) counterBlocked.push(r.failure()?.errorText);
+  else if (!/google|gstatic|cesium\.com|tile/.test(r.url())) failed.push(`REQFAIL ${r.url()} ${r.failure()?.errorText}`);
+});
 page.on('pageerror', (e) => failed.push(`PAGEERROR ${String(e?.message || e).slice(0, 160)}`));
 page.on('dialog', (d) => d.dismiss().catch(() => {}));
 // Species map tiles still in flight, for waitForMapTiles.
@@ -118,6 +126,12 @@ const openSpeciesPanel = async () => {
     if (panel?.classList.contains('collapsed')) panel.querySelector('[data-collapse-target="species-panel"]').click();
   });
   await sleep(800);
+};
+// A phone folds the panel off the globe once a species is mapped (31d7ca6a, 2026-12-05): at 375x667 a click on the search box after a choice
+// found a 0x0 box, and the panel's boxes measured 0. Opened again, and the search box laid out, before the next click or measurement.
+const reopenAfterPhoneFold = async () => {
+  await openSpeciesPanel();
+  await page.waitForFunction(() => document.getElementById('species-search').getBoundingClientRect().width > 0, { timeout: 10000 });
 };
 /**
  * Waits for the suggestion list rendered for `query` (its data-query, set by speciesPanel.showSuggestions), shown, with a first row whose
@@ -556,13 +570,23 @@ if (CHECKS.has('left-stack')) {
     return { mode: stack.dataset.layoutMode, focusClass: stack.classList.contains('layout-focus'), cleanView: document.body.classList.contains('ui-clean-view'), recording: document.body.classList.contains('recording-mode'), data: panel('data-panel'), species: panel('species-panel') };
   });
   const pressKey = (key) => () => page.keyboard.press(key);
+  // Two of its throws failed 7 of 9 runs on 2026-12-09 between 05:00 and 08:10 EST, then 0 of 9 after, with no state recorded. Every left-stack throw now
+  // says what the page held: the panel's classes, style and running transitions, the focused element (the F handler ignores keys typed
+  // into a form control), and every key the document saw since this check began.
+  await page.evaluate(() => { window.__qaKeys = []; document.addEventListener('keydown', (e) => window.__qaKeys.push(`${e.key}@${e.target.tagName}${e.target.id ? `#${e.target.id}` : ''}${e.defaultPrevented ? ' prevented' : ''}`), true); });
+  const laneContext = () => page.evaluate(() => {
+    const data = document.getElementById('data-panel');
+    const cs = getComputedStyle(data);
+    const focused = document.activeElement;
+    return { classes: data.className, visibility: cs.visibility, opacity: cs.opacity, transition: `${cs.transitionProperty} / ${cs.transitionDuration}`, running: data.getAnimations().map((a) => `${a.transitionProperty}:${a.playState}`), focused: focused ? `${focused.tagName}${focused.id ? `#${focused.id}` : ''}` : null, body: document.body.className, mode: document.getElementById('left-panel-stack').dataset.layoutMode, keys: window.__qaKeys.slice(-12) };
+  });
   const setRecording = (on) => () => page.evaluate((on) => window.__godsEyeView.styleManager.setRecordingMode(on), on);
   // Runs one step with the lane sampled from before it, then reads the settled state. A missing expected transition throws.
   const step = async (label, act, { transition }) => {
     const sampling = page.evaluate((expect) => window.__qaSampleLane(expect), transition);
     await act();
     const sampled = await sampling;
-    if (transition && sampled.ended === null) throw new Error(`left-stack: no visibility transition on a stack panel within 3 s after ${label}`);
+    if (transition && sampled.ended === null) throw new Error(`left-stack: no visibility transition on a stack panel within 3 s after ${label}; page: ${JSON.stringify(await laneContext())}; first and last frames: ${JSON.stringify([sampled.frames[0], sampled.frames.at(-1)])}`);
     await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     await sleep(800);
     const settled = await stackState();
@@ -598,7 +622,7 @@ if (CHECKS.has('left-stack')) {
       if (same >= 3) return state;
       await sleep(250);
     }
-    throw new Error(`left-stack: the lane did not settle within 20 s ${label} (last: ${last})`);
+    throw new Error(`left-stack: the lane did not settle within 20 s ${label} (last: ${last}); page: ${JSON.stringify(await laneContext())}`);
   };
   await settledLane('after expanding the data panel');
   const setup = (await page.evaluate(() => document.getElementById('data-panel').classList.contains('active'))) ? null : await step('F to show the panel before the check', pressKey('f'), { transition: true });
@@ -628,7 +652,7 @@ if (CHECKS.has('left-stack')) {
   await page.keyboard.press('f');
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   const held = await page.evaluate(() => { const animations = document.getElementById('data-panel').getAnimations(); for (const animation of animations) animation.pause(); return animations.map((animation) => animation.transitionProperty); });
-  if (!held.includes('opacity')) throw new Error(`left-stack: no opacity transition to hold two frames into the mid-fade F show (held: ${held})`);
+  if (!held.includes('opacity')) throw new Error(`left-stack: no opacity transition to hold two frames into the mid-fade F show (held: ${held}); page: ${JSON.stringify(await laneContext())}`);
   // Arrived = the lane is in the shown state's mode and allocation, and the slide is not running (before it starts, nothing is sliding either).
   const slideEndedMs = await page.evaluate(({ mode, allocated }) => new Promise((resolve) => {
     const stack = document.getElementById('left-panel-stack');
@@ -643,7 +667,7 @@ if (CHECKS.has('left-stack')) {
     };
     poll();
   }), { mode: shown.mode, allocated: shown.data.allocated });
-  if (slideEndedMs === null) throw new Error('left-stack: the lane had not reached the shown layout with its slide ended 3 s into the mid-fade F show');
+  if (slideEndedMs === null) throw new Error(`left-stack: the lane had not reached the shown layout with its slide ended 3 s into the mid-fade F show; page: ${JSON.stringify(await laneContext())}`);
   await page.evaluate(() => { for (const animation of document.getElementById('data-panel').getAnimations()) animation.currentTime = 150; });
   const midFadeBefore = await midFadeRead();
   await shot('left-stack-f-show-midfade');
@@ -775,10 +799,12 @@ if (CHECKS.has('contrast')) {
     }, root);
     await frames();
     await sleep(500);
-    // Each scroll container is stepped through its range in turn, with the others at their top.
+    // Each scroll container is stepped through its range in turn, with the others at their top. A step is 80% of the container's own view, so
+    // consecutive positions overlap: a 40 px floor stepped the phone's 23 px dataset list past a whole row's count (seen at 80 and 120 px, one
+    // count at 104–119 shown at neither), and that count failed as unmeasured.
     const steps = [{ scroller: null, position: 0 }];
     for (const scroller of scrollers) {
-      const range = await page.evaluate((s) => { const el = document.querySelector(s); return el ? { max: el.scrollHeight - el.clientHeight, step: Math.max(40, Math.floor(el.clientHeight * 0.8)) } : null; }, scroller);
+      const range = await page.evaluate((s) => { const el = document.querySelector(s); return el ? { max: el.scrollHeight - el.clientHeight, step: Math.max(1, Math.floor(el.clientHeight * 0.8)) } : null; }, scroller);
       if (!range || range.max <= 0) continue;
       for (let p = range.step; p < range.max; p += range.step) steps.push({ scroller, position: p });
       steps.push({ scroller, position: range.max });
@@ -853,6 +879,7 @@ if (CHECKS.has('contrast')) {
       await page.click('#species-suggestions button');
       await page.waitForFunction(() => /^GBIF dataset search failed/.test(document.getElementById('species-datasets-status')?.textContent || '') && document.getElementById('species-chosen-note')?.hidden === false, { timeout: 45000 });
       await setFailures([INAT_AUTOCOMPLETE, '^https://api\\.gbif\\.org/v1/species/suggest', TAXON_DATASET_SEARCH]);
+      await reopenAfterPhoneFold();
       await page.click('#species-search', { count: 3 });
       await page.keyboard.press('Backspace');
       await page.type('#species-search', 'monarch', { delay: 30 });
@@ -1454,6 +1481,7 @@ if (CHECKS.has('panel-fold')) {
       await suggestionsFor('monarch', 'Danaus plexippa');
       await page.click('#species-suggestions button');
       await page.waitForFunction(() => document.getElementById('species-chosen-note')?.hidden === false && /^No exact GBIF match for Danaus plexippa; shown as GBIF's Danaus plexippus\./.test(document.getElementById('species-status').textContent), { timeout: 45000 });
+      await reopenAfterPhoneFold();
       await sleep(1000);
       const fuzzy = await measure();
       await shot(`panel-fold-2line-${width}x${height}`);
@@ -2534,6 +2562,6 @@ if (CHECKS.has('phone-accordion')) {
 
 for (const url of throttled) if (!answeredOk.has(url)) failed.push(`429 (no 2xx after it) ${url}`);
 // an aborted request (REQFAIL) usually follows another failure, so the failures that answered come first
-report('no-failed-requests', failed.length === 0, { failed: [...new Set(failed)].sort((x, y) => Number(x.startsWith('REQFAIL')) - Number(y.startsWith('REQFAIL'))).slice(0, 10), upstreamTileErrors: upstreamTileErrors.slice(0, 10), throttledThenAnswered: throttled.filter((url) => answeredOk.has(url)).length });
+report('no-failed-requests', failed.length === 0, { failed: [...new Set(failed)].sort((x, y) => Number(x.startsWith('REQFAIL')) - Number(y.startsWith('REQFAIL'))).slice(0, 10), upstreamTileErrors: upstreamTileErrors.slice(0, 10), throttledThenAnswered: throttled.filter((url) => answeredOk.has(url)).length, counterBlocked });
 await browser.close();
 process.exit(bad ? 1 : 0);
