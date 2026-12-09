@@ -42,18 +42,18 @@
     "build:geoid-grid": "node scripts/build-geoid-grid.mjs"
   },
   "dependencies": {
-    "cesium": "^1.147.0",
+    "cesium": "^1.148.1",
     "dompurify": "^3.5.1"
   },
   "devDependencies": {
     "@mapbox/vector-tile": "^3.0.0",
     "axe-core": "4.14.1",
     "egm96-universal": "^1.1.1",
-    "pbf": "^5.2.0",
-    "postcss": "^8.5.33",
-    "puppeteer": "^25.18.1",
-    "rollup": "^4.68.7",
-    "vite": "^8.3.8"
+    "pbf": "^5.2.1",
+    "postcss": "^8.5.34",
+    "puppeteer": "^26.0.0",
+    "rollup": "^4.70.1",
+    "vite": "^8.4.2"
   },
   "overrides": {
     "dompurify": "$dompurify",
