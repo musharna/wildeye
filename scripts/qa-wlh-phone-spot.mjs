@@ -267,9 +267,13 @@ try {
           // critic 5: the species list has the room, and the Top datasets rows hold one line under their "more ↓" cue
           speciesFirst: reach.oneLine && reach.wholeAtRest >= MIN_WHOLE_ROWS[phone],
           headingOk: /^Top datasets( in this area| · .+ holds \d+% of records)$/.test(reach.parts.heading || '') && !/the first/.test(reach.parts.heading) && reach.headingLines === 1,
-          // critic 2026-12-08: a list with more below says so at rest, at its cut, over no text, apart from the datasets cue (its words, and CUE_GAP
-          // px above it: the Central Park datasets scroll, so that cue shows too); gone at the end, back at the top
-          listCueOk: cue.more && cue.shown && cue.inCard && cue.atCut && cue.covers.length === 0 && cue.cue !== cue.datasetsCue && cue.cueGap !== null && cue.cueGap >= CUE_GAP && cue.cueSideGap >= CUE_GAP && goneAtEnd && backAtTop,
+          // critic 2026-12-08: a list with more below says so at rest, at its cut, over no text, in its own words; gone at the end, back at the top
+          listCueOk: cue.more && cue.shown && cue.inCard && cue.atCut && cue.covers.length === 0 && cue.cue !== cue.datasetsCue && goneAtEnd && backAtTop,
+          // precondition for cuesApart, its own key so a failure names it (review 249): the Top datasets cue shows, as it does while the
+          // Central Park datasets scroll; if GBIF ever lists few enough to fit, this fails and cuesApart is unmeasured, not wrong
+          datasetsCueShown: cue.cueGap !== null,
+          // critics 10-11: the two cues sit CUE_GAP px apart, down and across
+          cuesApart: cue.cueGap !== null && cue.cueGap >= CUE_GAP && cue.cueSideGap >= CUE_GAP,
         };
         report({ check: `${phone} ${where}: the tapped spot and its circle show beside the list`, rest, tapped: { x: tap.x, y: tap.y }, ...s, reach, cue: { ...cue, goneAtEnd, backAtTop }, ...checks, ok: rest && Object.values(checks).every(Boolean) });
       } finally {
