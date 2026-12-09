@@ -2130,7 +2130,8 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
   bottom: 104px;
   z-index: 140;
   width: min(360px, calc(100vw - 48px));
-  max-height: 52vh;
+  /* + 3 px: the foot's padding over its heading grew 6 -> 9 px to keep the two "more" cues apart (.bio-card-main), and the card pays for it, not the species list */
+  max-height: calc(52vh + 3px);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -2146,9 +2147,11 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 /* Critic 4 (2026-12-08): on an upright phone the globe between the folded panels and the bottom stack is 380-550 px, and the card at 52vh
    took 439 of the 553 at 390x844 (347 of 380 at 375x667), so a What lives here circle had no room left above it (revealSpot.js). Lower
    there, it leaves the circle the room above it; the list and the Top datasets rows scroll inside it, and the credit keeps its fixed track.
-   42vh, not 38: at 375x667 38vh left the Top datasets rows 10 px at rest, less than one whole line (qa-species card-foot-rest). A width query, the phone composition's (ui.js): the short landscape block below comes later and gives the card its own region there. */
+   42vh, not 38: at 375x667 38vh left the Top datasets rows 10 px at rest, less than one whole line (qa-species card-foot-rest). + 5 px for
+   the foot's padding, 4 -> 9 px to keep the two "more" cues apart (.bio-card-main): out of the list's height instead, at 375x667 the list's cue
+   clipped its second whole row's corner (qa-wlh-phone-spot, 2026-12-09). A width query, the phone composition's (ui.js): the short landscape block below comes later and gives the card its own region there. */
 @media (max-width: 720px) {
-  .bio-card { max-height: 42vh; padding: 10px 12px; gap: 4px; }
+  .bio-card { max-height: calc(42vh + 5px); padding: 10px 12px; gap: 4px; }
 }
 /* Brief B fix round 1 (critic S1): a short window (phone landscape: 195 px of card between the header and the bottom bar) has width to spare,
    and at 360 px the filter line and the gbif.org credit wrap to two lines each. Wider there, each is one line, which is the height one whole
@@ -2233,17 +2236,22 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
   .bio-card-body:has(> .bio-card-group:first-child + .bio-card-row) { min-height: calc(12px * 1.45 + 12px * 1.3 + 15px); }
 }
 /* The species list's "more species ↓" (critic 2026-12-08): at 375x667 the view holds exactly two whole rows, so no cut row peeks under the
-   fade, and nothing said the list goes on. It sits where the list is cut, centred on the rule under the list at its right end, on the
+   fade, and nothing said the list goes on. It sits where the list is cut, centred on the rule under the list, on the
    card's paper so it breaks the line, placed in the list's grid cell and moved down by the foot's gap (--bio-card-foot-gap) and half its own
    height, so it takes no height from the rows. On the first group heading's line it read as far from the cut and as a twin of the Top
    datasets rows' "more ↓"; on the list's last line it hid a cut row's count (390x844) and clipped a whole row's corner (375x667) (critics
    2026-12-08). 11 px with no leading and centred 1 px above the rule, it fits the phone's 9 px gap: 2 px into the list's view, clear of a
-   whole row (its 3 px margin), and touching but not over the datasets heading's line. Every child of the grid names column 1: with rows
+   whole row (its 3 px margin). Its box ends 5 px under the rule's top and the Top datasets "more ↓" box starts 1 + padding-top + 3 px
+   under it (its 12 px line at the end of the heading's 15 px line), so the two cues are (padding-top - 1) px apart
+   down: at 4 or 6 px, both at the card's right, they touched and read as one stacked pair (critic 10, 2026-12-08), so the foot's padding is 9 px wherever the cue
+   shows, for an 8 px gap (qa-wlh-phone-spot CUE_GAP). Spaced alone, the two still read as one block, their arrows in one column at the
+   card's right (critic 11, 2026-12-09), so this cue is centred on the rule, a label in the line, and the Top datasets cue keeps the right
+   end of its heading. Beside the rows' count, that cue read as "3,655,076 more" (critic 11, round 2). Every child of the grid names column 1: with rows
    alone, auto-placement moves an item whose cell is taken into a new implicit column, which narrowed the whole card. It shows only while the list rests at its top with more below (moreCue.js
    hasMoreBelowAtTop): scrolled, the view's bottom can hold any part of a row. */
 .bio-card-main > * { grid-column: 1; }
-.bio-card-main { --bio-card-foot-gap: 6px; }
-.bio-card-body-more { grid-row: body; align-self: end; justify-self: end; position: relative; z-index: 1; transform: translateY(calc(50% + var(--bio-card-foot-gap) - 0.5px)); color: var(--accent); font: 11px/1 var(--font-sans); padding-left: 6px; background: var(--paper); visibility: hidden; pointer-events: none; }
+.bio-card-main { --bio-card-foot-gap: 6px; --bio-card-foot-pad: 9px; }
+.bio-card-body-more { grid-row: body; align-self: end; justify-self: center; position: relative; z-index: 1; transform: translateY(calc(50% + var(--bio-card-foot-gap) - 0.5px)); color: var(--accent); font: 11px/1 var(--font-sans); padding: 0 6px; background: var(--paper); visibility: hidden; pointer-events: none; }
 /* Fix round 5 (critic r4 S1): the list keeps its one whole row at every size. Where the card's content still overflows its box (a short
    window), detailsCard.js folds, in order, the Top datasets block and then the antimeridian note (its text goes to the credit link's title);
    the gbif.org credit is never folded. */
@@ -2276,7 +2284,7 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 /* R12-I1: only the foot's Top datasets rows shrink and scroll, with a fade while more of them is below; its heading, note and gbif.org credit
    link are fixed tracks of .bio-card-main, so the credit is visible at rest. (One scrolling foot capped at 26vh hid the credit below its
    scroll with no cue.) */
-.bio-card-foot { grid-row: foot-start / foot-end; display: grid; grid-template-rows: subgrid; margin-top: var(--bio-card-foot-gap); font-size: 12px; line-height: 1.3; color: var(--text-primary); border-top: 1px solid var(--glass-border); padding-top: 6px; }
+.bio-card-foot { grid-row: foot-start / foot-end; display: grid; grid-template-rows: subgrid; margin-top: var(--bio-card-foot-gap); font-size: 12px; line-height: 1.3; color: var(--text-primary); border-top: 1px solid var(--glass-border); padding-top: var(--bio-card-foot-pad); }
 .bio-card-foot:empty { display: none; }
 .bio-card-foot-note { grid-row: foot-note; display: block; margin-bottom: 2px; }
 .bio-card-foot > a { grid-row: foot-link; justify-self: start; }
@@ -2489,22 +2497,22 @@ body.recording-mode #bio-card { display: none !important; }
 }
 /* Two whole species rows on an upright phone (critic 5 follow-up, 2026-12-08): at 375x667 the 280 px card gave the list 102.6 px, one row
    and a half under the group heading (head 20, filter 31, Top datasets 15 + 23, credit 31, and 46 px of padding, gaps and the foot's
-   spacing). Tighter there: the card's padding 10 px (from 12) and its gaps 4 (from 6; with its 42vh cap above), the foot's spacing 4 (from
-   6), and each row's padding 4 (from 5) give the list about 116 px for the 108 that two rows under their heading take. The list's fade is
+   spacing). Tighter there: the card's padding 10 px (from 12) and its gaps 4 (from 6; with its 42vh cap above), the foot's gap 4 (from
+   6), and each row's padding 4 (from 5) give the list about 116 px for the 108 that two rows under their heading take (the foot's 9 px
+   padding over its heading, which keeps the two "more" cues apart, is paid by the card's cap, above). The list's fade is
    18 px, not 28: 28 px over a two-row view dimmed the second row's scientific name while more was below, and 18 covers the tallest line
    (a name, 17.4 px) a cut at the list's edge can show, so a cut line still sits inside the fade (qa-species card-foot-rest, sliced). The 42vh height is unchanged, so the tapped spot
    keeps its room (qa-wlh-phone-spot). A short landscape window, narrow or not, keeps its own spacing (the block after this one). */
 @keyframes bio-card-body-fade-phone { from { --bio-card-body-fade: 18px; } to { --bio-card-body-fade: 0px; } }
 @media (max-width: 720px) {
   .bio-card-main { --bio-card-foot-gap: 4px; }
-  .bio-card-foot { padding-top: 4px; }
   .bio-card-foot .dataset-list { margin-bottom: 4px; }
   .bio-card-row { padding: 4px 8px; }
   .bio-card-body { animation-name: bio-card-body-fade-phone; }
 }
 @media (max-height: 600px) and (orientation: landscape) {
-  .bio-card-main { --bio-card-foot-gap: 6px; }
-  .bio-card-foot { padding-top: 6px; }
+  /* no list cue here (display: none above), so the foot keeps its 6 px */
+  .bio-card-main { --bio-card-foot-gap: 6px; --bio-card-foot-pad: 6px; }
   .bio-card-foot .dataset-list { margin-bottom: 6px; }
   .bio-card-row { padding: 5px 8px; }
   .bio-card-body { animation-name: bio-card-body-fade; }

@@ -15,11 +15,13 @@
  *    a list that was not there (critic 5 follow-up, 2026-12-08). It reads "Top datasets in this area" or "Top datasets · <holder> holds N%
  *    of records": "98% of records from one" left "one" dangling (critic 2026-12-08). The card's parts' heights are reported with each row.
  * 4. Same taps, at rest (critic 2026-12-08): at 375x667 two whole species rows filled the list's view and nothing said more followed. While
- *    more of the list is below its view, its cue shows at the list's cut, centred on the rule under the list at its right end, inside the
+ *    more of the list is below its view, its cue shows at the list's cut, centred on the rule under the list, inside the
  *    card, over no text of a heading, a whole row or the Top datasets heading (critic 2026-12-08, later: on the list's last line it hid a
  *    cut row's count at 390x844 and clipped a whole row's corner at 375x667; a row the view cuts may still meet its edge), and reads apart from the Top datasets cue (critic 2026-12-08, later: two identical "more ↓" ~125 px apart, the list's on the
- *    "Birds" heading far from where the list is cut). Positive control in the same check: scrolled to its end the cue goes, and back at
- *    the top it shows again.
+ *    "Birds" heading far from where the list is cut). The two cues sit apart: at least CUE_GAP px between the list's cue and the Top
+ *    datasets cue under it, down and across (critic 10, 2026-12-08: ~2 px apart at the card's right, they read as one stacked pair; critic
+ *    11: 8 px apart down, arrows still in one column). The list's cue is centred on the rule. Positive control in
+ *    the same check: scrolled to its end the cue goes, and back at the top it shows again.
  * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -37,6 +39,8 @@ const PHONES = [['390x844', { width: 390, height: 844 }], ['375x667', { width: 3
 // 62%, not 69%: at 375x667 the old app's armed "Tap a spot" card spans 433-508 px, so a 69% tap (460) landed on it and searched nothing
 const TAPS = [['centre', 0.5], ['lower', 0.62]];
 const MIN_DISC = 0.6;
+// Space between the species list's cue (on the rule) and the Top datasets "more ↓" (on the heading's line) under it: 3 px on the 12-08 card.
+const CUE_GAP = 8;
 // Species rows whole at rest, before any scrolling (critic 5, 2026-12-08): 1 on the old card at 390x844, where five dataset lines took half
 // the list's height. At 375x667 the 280 px card showed one and a half (its follow-up, 2026-12-08): the phone card's spacing is tighter
 // there now (style.css, "two whole species rows"), and two whole rows under the group heading fit beside the fixed lines.
@@ -157,11 +161,15 @@ const listCue = (page) => page.evaluate(() => {
     more, cue: cue.textContent, shown: cs.visibility === 'visible' && cs.display !== 'none' && box.height > 0,
     box: { top: Math.round(box.top), bottom: Math.round(box.bottom), left: Math.round(box.left), right: Math.round(box.right) },
     inCard: box.left >= card.left && box.right <= card.right && box.top >= card.top && box.bottom <= card.bottom,
-    // at the cut: centred on the foot's top rule, the line under the list, its right at the list's right, inside the list's own column (a
+    // at the cut: centred on the foot's top rule, the line under the list, and on the list's width (at its right end until 2026-12-09), inside the list's own column (a
     // cue in a column of its own narrowed the card's grid, 2026-12-08 run)
     rule: Math.round(ruleY * 10) / 10,
-    atCut: Math.abs((box.top + box.bottom) / 2 - ruleY) <= 1.5 && ruleY > bodyBottom && Boolean(hb) && Math.abs(box.right - hb.right) <= 1 && box.left >= bodyBox.left,
+    atCut: Math.abs((box.top + box.bottom) / 2 - ruleY) <= 1.5 && ruleY > bodyBottom && Boolean(hb) && Math.abs((box.left + box.right) / 2 - (hb.left + hb.right) / 2) <= 1 && box.left >= bodyBox.left,
     datasetsCue: root.querySelector('.dataset-list-more')?.textContent ?? null,
+    // the Top datasets cue, shown while its rows have more below: the vertical space from the list's cue down to it
+    cueGap: (() => { const d = root.querySelector('.dataset-list-more'); if (!d || getComputedStyle(d).visibility !== 'visible') return null; return Math.round((d.getBoundingClientRect().top - box.bottom) * 10) / 10; })(),
+    // and the space from its right end across to that cue's left: apart sideways too, so the two arrows are not one column
+    cueSideGap: (() => { const d = root.querySelector('.dataset-list-more'); if (!d || getComputedStyle(d).visibility !== 'visible') return null; return Math.round((d.getBoundingClientRect().left - box.right) * 10) / 10; })(),
     covers: texts.filter((t) => hits(t.r)).map((t) => t.text),
   };
 });
@@ -259,8 +267,9 @@ try {
           // critic 5: the species list has the room, and the Top datasets rows hold one line under their "more ↓" cue
           speciesFirst: reach.oneLine && reach.wholeAtRest >= MIN_WHOLE_ROWS[phone],
           headingOk: /^Top datasets( in this area| · .+ holds \d+% of records)$/.test(reach.parts.heading || '') && !/the first/.test(reach.parts.heading) && reach.headingLines === 1,
-          // critic 2026-12-08: a list with more below says so at rest, at its cut, over no text, apart from the datasets cue; gone at the end, back at the top
-          listCueOk: cue.more && cue.shown && cue.inCard && cue.atCut && cue.covers.length === 0 && cue.cue !== cue.datasetsCue && goneAtEnd && backAtTop,
+          // critic 2026-12-08: a list with more below says so at rest, at its cut, over no text, apart from the datasets cue (its words, and CUE_GAP
+          // px above it: the Central Park datasets scroll, so that cue shows too); gone at the end, back at the top
+          listCueOk: cue.more && cue.shown && cue.inCard && cue.atCut && cue.covers.length === 0 && cue.cue !== cue.datasetsCue && cue.cueGap !== null && cue.cueGap >= CUE_GAP && cue.cueSideGap >= CUE_GAP && goneAtEnd && backAtTop,
         };
         report({ check: `${phone} ${where}: the tapped spot and its circle show beside the list`, rest, tapped: { x: tap.x, y: tap.y }, ...s, reach, cue: { ...cue, goneAtEnd, backAtTop }, ...checks, ok: rest && Object.values(checks).every(Boolean) });
       } finally {
