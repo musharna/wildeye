@@ -570,7 +570,7 @@ if (CHECKS.has('left-stack')) {
     return { mode: stack.dataset.layoutMode, focusClass: stack.classList.contains('layout-focus'), cleanView: document.body.classList.contains('ui-clean-view'), recording: document.body.classList.contains('recording-mode'), data: panel('data-panel'), species: panel('species-panel') };
   });
   const pressKey = (key) => () => page.keyboard.press(key);
-  // Both throws below failed 7 of 9 runs on 2026-12-09 between 05:00 and 08:10 EST, then 0 of 9 after, with no state recorded. Each now
+  // Two of its throws failed 7 of 9 runs on 2026-12-09 between 05:00 and 08:10 EST, then 0 of 9 after, with no state recorded. Every left-stack throw now
   // says what the page held: the panel's classes, style and running transitions, the focused element (the F handler ignores keys typed
   // into a form control), and every key the document saw since this check began.
   await page.evaluate(() => { window.__qaKeys = []; document.addEventListener('keydown', (e) => window.__qaKeys.push(`${e.key}@${e.target.tagName}${e.target.id ? `#${e.target.id}` : ''}${e.defaultPrevented ? ' prevented' : ''}`), true); });
@@ -622,7 +622,7 @@ if (CHECKS.has('left-stack')) {
       if (same >= 3) return state;
       await sleep(250);
     }
-    throw new Error(`left-stack: the lane did not settle within 20 s ${label} (last: ${last})`);
+    throw new Error(`left-stack: the lane did not settle within 20 s ${label} (last: ${last}); page: ${JSON.stringify(await laneContext())}`);
   };
   await settledLane('after expanding the data panel');
   const setup = (await page.evaluate(() => document.getElementById('data-panel').classList.contains('active'))) ? null : await step('F to show the panel before the check', pressKey('f'), { transition: true });
@@ -667,7 +667,7 @@ if (CHECKS.has('left-stack')) {
     };
     poll();
   }), { mode: shown.mode, allocated: shown.data.allocated });
-  if (slideEndedMs === null) throw new Error('left-stack: the lane had not reached the shown layout with its slide ended 3 s into the mid-fade F show');
+  if (slideEndedMs === null) throw new Error(`left-stack: the lane had not reached the shown layout with its slide ended 3 s into the mid-fade F show; page: ${JSON.stringify(await laneContext())}`);
   await page.evaluate(() => { for (const animation of document.getElementById('data-panel').getAnimations()) animation.currentTime = 150; });
   const midFadeBefore = await midFadeRead();
   await shot('left-stack-f-show-midfade');
