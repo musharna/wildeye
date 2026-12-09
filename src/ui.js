@@ -181,6 +181,7 @@ export class StyleManager {
     // preferences. Encoded panel fields are applied after all panels exist.
     this._initialShareState = this.shareLinkManager.parseInitialHash();
     this._initialCompareParam = this._initialShareState?.compare ?? null;
+    this._initialObservedTimeMs = this._initialShareState?.observedTimeMs ?? null;
 
     this._initSharpen();
     this._initUI();
@@ -1520,6 +1521,11 @@ export class StyleManager {
   /** The share link's raw `cmp`, for main.js to restore once the share restore settles. */
   get initialCompareParam() {
     return this._initialCompareParam ?? null;
+  }
+
+  /** The share link's time-bar instant (ms; null = Live), for main.js to put on the bar once the restored layers' spans are on it. */
+  get initialObservedTimeMs() {
+    return this._initialObservedTimeMs ?? null;
   }
 
   /** Terminal result for the complete initial share restoration. */

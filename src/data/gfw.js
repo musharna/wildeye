@@ -160,11 +160,15 @@ export function createGfwLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
-    for (const f of _features)
-      for (const e of countryEntities(f, _observed, _today, _source)) es.add(e);
-    es.resumeEvents();
+    es.suspendEvents();
+    try {
+      for (const f of _features)
+        for (const e of countryEntities(f, _observed, _today, _source)) es.add(e);
+    } finally {
+      es.resumeEvents();
+    }
   };
   const classCounts = () => {
     const c = {};
@@ -225,7 +229,6 @@ export function createGfwLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:GFW] Load error:", e);
         _lastError = `gfw.geojson load error: ${e?.message || e}`;
         return false;

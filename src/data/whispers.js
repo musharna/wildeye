@@ -1,6 +1,7 @@
 import * as Cesium from "cesium";
 import { binsAt, LIVE_WEEKS } from "./hpai.js";
 import { extentFromWeekDates, pluck } from "./observedExtent.js";
+import { titleCaseName } from "./textCase.js";
 
 /**
  * Wildlife mortality and morbidity events by county (polygon contract): USGS WHISPers
@@ -72,7 +73,7 @@ export function describeCounty(p, scope, sum, source = {}) {
   const rows = events
     .map(
       (e) =>
-        `${esc(e.start)}${e.end && e.end !== e.start ? `–${esc(e.end)}` : ""}: ${esc((e.species || []).slice(0, 3).join(", ") || "species not listed")}` +
+        `${esc(e.start)}${e.end && e.end !== e.start ? `–${esc(e.end)}` : ""}: ${esc((e.species || []).slice(0, 3).map((s) => titleCaseName(s)).join(", ") || "species not listed")}` +
         `${e.affected ? ` · ${e.affected} affected` : ""}${(e.diagnoses || []).length ? ` · ${esc(e.diagnoses.slice(0, 2).join("; "))}` : ""}${e.complete ? "" : " · open"}`,
     )
     .join("<br>");
@@ -146,11 +147,15 @@ export function createWhispersLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
-    for (const f of _features)
-      for (const e of countyEntities(f, _observed, _today, _source)) es.add(e);
-    es.resumeEvents();
+    es.suspendEvents();
+    try {
+      for (const f of _features)
+        for (const e of countyEntities(f, _observed, _today, _source)) es.add(e);
+    } finally {
+      es.resumeEvents();
+    }
   };
   const classCounts = () => {
     const c = {};
@@ -212,7 +217,6 @@ export function createWhispersLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:WHISPers] Load error:", e);
         _lastError = `whispers.geojson load error: ${e?.message || e}`;
         return false;

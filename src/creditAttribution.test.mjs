@@ -25,7 +25,7 @@ const REM_PX = 16;
 // re-measured on every run of that sweep. The CSS inputs that determine them
 // are guarded below, because a change there invalidates the constant.
 const CREDIT_HEIGHT_PX = 28;
-const COMPACT_DOCK_HEIGHT_PX = 62;
+const COMPACT_DOCK_HEIGHT_PX = 31; // 62 while the closed dock was a card (critic 2026-12-07: an empty card); a one-line tab since
 
 // Clear air the notice must keep above it. The stylesheet aims for 12px.
 const MIN_CLEARANCE_PX = 8;
@@ -397,7 +397,7 @@ test('the model refuses every cascade construct it cannot resolve', () => {
 });
 
 test('the inputs behind the measured constants are unchanged', () => {
-  // 28px credit / 62px dock are measured, not derived. Guard the CSS that
+  // 28px credit / 31px dock are measured, not derived. Guard the CSS that
   // determines them so a change forces a re-measure instead of a silent drift.
   const creditBase = RULES.find((rule) => rule.parts.length === 1 && rule.parts[0] === '#cesium-credits');
   assert.ok(creditBase, '#cesium-credits base rule is missing');
@@ -443,7 +443,7 @@ test('the dock anchor changes at 720px — the 2vh cancellation is band-limited'
   assert.equal(resolve(['#command-dock'], 'bottom', 720, 'dock').decl.value, '8px');
   assert.equal(
     resolve(CREDIT_SELECTORS, 'bottom', 720, 'credit').decl.value,
-    'calc(2vh + 5rem)',
+    'calc(2vh + 2.75rem)',
     'the credit keeps its 2vh base below 720px — that asymmetry is the whole hazard',
   );
 });

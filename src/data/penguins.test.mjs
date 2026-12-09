@@ -59,13 +59,13 @@ test('latestText: every count of the latest season, in the file order, never add
   assert.deepEqual(one, ['Latest count, 1999/00 season: 1 nest <small>(accuracy not stated)</small>']);
   // a presence-only record later than the latest count is reported under it
   assert.deepEqual(latestText({ ...BREA, presentOnly: 2026 }).slice(1), ['Recorded present, not counted, in 2026/27']);
-  assert.equal(shortLatest(BREA), 'gentoo 1,471 chicks, 2,337 nests (2025/26)');
-  assert.equal(shortLatest(LAZN), 'emperor present, not counted (2022/23)');
+  assert.equal(shortLatest(BREA), 'Gentoo 1,471 chicks, 2,337 nests (2025/26)');
+  assert.equal(shortLatest(LAZN), 'Emperor present, not counted (2022/23)');
 });
 
 test('describePoint: species, escaped site name, position, counts, surveys and span, citation', () => {
   const html = describePoint(BREA, data().source);
-  assert.match(html, /^<b>Gentoo penguin<\/b> · Breakwater Island<br>Central-west Antarctic Peninsula · 64\.796°S 63\.226°W<br>Latest counts/);
+  assert.match(html, /^<b>Gentoo Penguin<\/b> · Breakwater Island<br>Central-west Antarctic Peninsula · 64\.796°S 63\.226°W<br>Latest counts/);
   assert.match(html, /3 surveys \(3 records\), 2022\/23 to 2025\/26/);
   assert.match(html, /doi\.org\/10\.3897\/BDJ\.11\.e101476.*doi\.org\/10\.48361\/zftxkr.*mapppdr v3\.1 \(2026-08-21\) · CC BY 4\.0/);
   assert.match(describePoint(TWO('ADPE')), /Two &lt;Species&gt; Point/);
@@ -149,8 +149,10 @@ test('layer: contract, one entity per point in its slot, legend, readout reach a
   assert.deepEqual(l.getStats(), { count: 4, shown: 4, sites: 3, lastUpdate: l.getStats().lastUpdate, error: null });
   const legend = l.getRowControls().legend;
   assert.deepEqual(legend.filter((i) => i.count !== null).map((i) => [i.label, i.count]), [
-    ['Adélie penguin', 1], ['chinstrap penguin', 1], ['emperor penguin', 1], ['gentoo penguin', 1], ['king penguin', 0], ['macaroni penguin', 0],
+    ['Adélie Penguin', 1], ['Chinstrap Penguin', 1], ['Emperor Penguin', 1], ['Gentoo Penguin', 1], ['King Penguin', 0], ['Macaroni Penguin', 0],
   ]);
+  // the entity's name (spoken when its card opens) names the species the same way; the site name is as the file gives it
+  assert.equal(state.ds.entities.getById('penguins:BREA:GEPE').name, 'Gentoo Penguin, Breakwater Island');
   assert.match(legend.at(-1).label, /1 site and species only ever recorded absent not drawn · mapppdr v3\.1/);
   const two = createPenguinsLayer({ fetchImpl: okFetch(data([BREA, { ...BREA, site: 'BRE2', lat: -64.9 }, LAZN])) });
   two.init(fakeViewer().viewer);
@@ -161,7 +163,7 @@ test('layer: contract, one entity per point in its slot, legend, readout reach a
   l.enable();
   const at = await l.readoutAt(-64.7958, -63.2256);
   assert.equal(at.status, 'value');
-  assert.equal(at.text, 'Breakwater Island (under 1 km): gentoo 1,471 chicks, 2,337 nests (2025/26)');
+  assert.equal(at.text, 'Breakwater Island (under 1 km): Gentoo 1,471 chicks, 2,337 nests (2025/26)');
   assert.equal(at.date, 'mapppdr v3.1 (2026-08-21)');
   // reach: NEAR_KM (10 km) north of the site is in, 12 km is out
   const north = (km) => -64.7958 + km / 111.195;
@@ -170,15 +172,15 @@ test('layer: contract, one entity per point in its slot, legend, readout reach a
   assert.equal(out.status, 'class', 'no site in reach is a statement, not missing data');
   assert.equal(out.text, 'no penguin breeding site recorded within 10 km');
   // a shared site lists every species in SPECIES order, each with its own counts
-  assert.equal((await l.readoutAt(-62.5, -60.0)).text, 'Two <Species> Point (under 1 km): Adélie 1 nest (1999/00); chinstrap 1 nest (1999/00)');
+  assert.equal((await l.readoutAt(-62.5, -60.0)).text, 'Two <Species> Point (under 1 km): Adélie 1 nest (1999/00); Chinstrap 1 nest (1999/00)');
   // two sites within reach: the nearest is named and the other counted
   const pair = createPenguinsLayer({ fetchImpl: okFetch(data([BREA, { ...LAZN, lat: -64.7958 + 6 / 111.195, lon: -63.2256 }])) });
   pair.init(fakeViewer().viewer);
   await pair.update();
   pair.enable();
   assert.equal((await pair.readoutAt(-64.7958 + 1 / 111.195, -63.2256)).text,
-    'Breakwater Island (1 km): gentoo 1,471 chicks, 2,337 nests (2025/26) · 1 other breeding site within 10 km');
-  assert.match((await pair.readoutAt(-64.7958 + 5 / 111.195, -63.2256)).text, /^Lazarev North \(1 km\): emperor present, not counted \(2022\/23\) · 1 other/);
+    'Breakwater Island (1 km): Gentoo 1,471 chicks, 2,337 nests (2025/26) · 1 other breeding site within 10 km');
+  assert.match((await pair.readoutAt(-64.7958 + 5 / 111.195, -63.2256)).text, /^Lazarev North \(1 km\): Emperor present, not counted \(2022\/23\) · 1 other/);
   assert.equal((await l.readoutAt(91, 0)).status, 'outside');
 });
 

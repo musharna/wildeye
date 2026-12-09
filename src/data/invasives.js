@@ -153,10 +153,14 @@ export function createInvasivesLayer() {
         _generatedAt = gj.generated_at ?? null;
         if (_dataSource) {
           const es = _dataSource.entities;
-          es.suspendEvents();
+          // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
           es.removeAll();
-          for (const f of _features) for (const e of listEntities(f)) es.add(e);
-          es.resumeEvents();
+          es.suspendEvents();
+          try {
+            for (const f of _features) for (const e of listEntities(f)) es.add(e);
+          } finally {
+            es.resumeEvents();
+          }
         }
         _lastUpdate = Date.now();
         _lastError = null;
@@ -164,7 +168,6 @@ export function createInvasivesLayer() {
         console.log(`[Data:GRIIS] Updated: ${_features.length} lists drawn, ${_notDrawn.length} not drawn`);
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:GRIIS] Load error:", e);
         _lastError = `griis.geojson load error: ${e?.message || e}`;
         return false;

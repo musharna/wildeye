@@ -55,6 +55,26 @@ function setup(opts = {}) {
 }
 const on = (mgr) => DRAPES.filter((id) => mgr.isEnabled(id));
 
+// review #209: compare's own enables carry origin 'user' (so they persist) but are no visitor's surprise
+test('compare turning a drape off says nothing; a third drape that ends compare is reported', async () => {
+  const mgr = new DataLayerManager({});
+  for (const id of [...DRAPES, 'birds']) mgr.register(fakeLayer(id));
+  const compare = createCompare({ dataManager: mgr, drapeIds: DRAPES, setSplit: () => {}, setPosition: () => {} });
+  const seen = [];
+  installDrapeExclusivity(mgr, DRAPES, { exempt: compare.exempt, onReplaced: (r) => seen.push(r) });
+  const [a, b, c] = DRAPES;
+  await mgr.setEnabled(c, true, { origin: 'programmatic' }); // a share link's layer lane left c on
+  await compare.set(a, b); // its cmp= restore: turns c off, as a visitor's click would
+  assert.deepEqual(on(mgr), [a, b]);
+  await compare.set(a, c); // choosing another right side retires b
+  assert.deepEqual(on(mgr), [a, c]);
+  assert.deepEqual(seen, [], 'compare explained nothing');
+  // positive control: the same rule, a visitor's own drape (here by tool), is reported
+  await mgr.setEnabled(b, true, { origin: 'tool' });
+  assert.deepEqual(on(mgr), [b]);
+  assert.deepEqual(seen, [{ on: b, off: [a, c] }]);
+});
+
 test('SPLIT matches Cesium.SplitDirection', () => {
   assert.deepEqual(
     { ...SPLIT },

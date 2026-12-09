@@ -146,12 +146,16 @@ export function createFishingLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
-    for (const f of _features)
-      for (const e of cellEntities(f, _observed, _today, _visible, _source))
-        es.add(e);
-    es.resumeEvents();
+    es.suspendEvents();
+    try {
+      for (const f of _features)
+        for (const e of cellEntities(f, _observed, _today, _visible, _source))
+          es.add(e);
+    } finally {
+      es.resumeEvents();
+    }
   };
   const classCounts = () => {
     const c = {};
@@ -214,7 +218,6 @@ export function createFishingLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:Fishing] Load error:", e);
         _lastError = `fishing.geojson load error: ${e?.message || e}`;
         return false;

@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import {
   createGibsLayer,
   classTileDiscardPolicy,
+  dateLabel,
+  yearly,
   gibsTileUrl,
   TILE_FAILURE_LIMIT,
 } from "./gibsLayer.js";
@@ -292,7 +294,10 @@ test("the live canopy and anthromes entries key black out; GPP, whose classes ar
   assert.equal(anthromes.list.at(-1).alpha, 1); // a class map draws opaque
   const gpp = await drawn(layers["gibs-gpp"]);
   assert.equal(gpp.list.at(-1).colorToAlpha, undefined);
-  assert.equal(gpp.list.at(-1).alpha, 0.7);
+  assert.equal(gpp.list.at(-1).alpha, 1, 'a ramp is a value map: opaque, or its colours are not its legend (critic 2026-12-05)');
+  // positive control: an entry with no classes and no ramp (night lights, a picture) keeps the layer's alpha
+  const { ramp: _ramp, ...picture } = layers["gibs-gpp"];
+  assert.equal((await drawn(picture)).list.at(-1).alpha, 0.7);
 });
 
 test("a hidden class is the one colour keyed out, not black; two hidden classes are an error, not a guess", async () => {
@@ -463,4 +468,26 @@ test("no cap where the edge is the colour the drape keys out as no data (black),
   await h.layer.update();
   await flush();
   assert.deepEqual(h.capSets.at(-1), { n: null, s: ICE }, "the black edge is keyed out; the ice edge still gets its cap");
+});
+
+test("a yearly product is named by its year in the stats; a 16-day one keeps its day", async () => {
+  // the live seed: land cover steps by P1Y, EVI by P16D, biomass is one P1429D composite
+  const seed = JSON.parse(readFileSync(new URL("../../public/data/seed/gibs.json", import.meta.url))).layers;
+  assert.equal(yearly(seed["gibs-landcover"]), true);
+  assert.equal(yearly(seed["gibs-nightlights"]), true);
+  assert.equal(yearly(seed["gibs-evi"]), false);
+  assert.equal(yearly(seed["gibs-biomass"]), false);
+  assert.equal(yearly({ times: [] }), false, "undated");
+  assert.equal(yearly({ times: ["2001-01-01/2001-01-01/P1Y", "2002-01-01/2002-12-19/P16D"] }), false, "a 16-day stretch is not yearly");
+  assert.equal(dateLabel(seed["gibs-landcover"], "2024-01-01"), "2024");
+  assert.equal(dateLabel(seed["gibs-evi"], "2024-01-17"), "2024-01-17");
+  assert.equal(dateLabel(seed["gibs-landcover"], null), null);
+  const { layer } = harness(); // night lights: P1Y
+  layer.enable();
+  await layer.update();
+  assert.equal(layer.getStats().time, "2016-01-01", "the time itself is unchanged");
+  assert.equal(layer.getStats().timeLabel, "2016");
+  // the time bar labels it by year too (S6 deferred this until yearly() existed); a 16-day product by day
+  assert.equal(layer.timeUnit(), "year");
+  assert.equal(harness({ entry: seed["gibs-evi"] }).layer.timeUnit(), "day");
 });

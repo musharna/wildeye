@@ -102,7 +102,8 @@ export function createMalariaLayer({
   icon = "🦟",
   fetchImpl = (u) => fetch(u),
   providerFor = (options) => new Cesium.WebMapServiceImageryProvider(options),
-  imageryLayerFor = (provider) => new Cesium.ImageryLayer(provider, { alpha: 0.75 }),
+  // the colour is the rate, read against the legend: opaque where MAP estimates (its masked style is clear elsewhere)
+  imageryLayerFor = (provider) => new Cesium.ImageryLayer(provider, { alpha: 1 }),
   stack = setStackedImagery,
   zrank = 27,
 } = {}) {
@@ -197,6 +198,8 @@ export function createMalariaLayer({
       if (_viewer) apply();
       return true;
     },
+    /** Yearly: the time bar names a year, not an hour (observedTime.js labelUnit). */
+    timeUnit: "year",
     /** Shared observed-time hook: 2000-01-01 to 2025-12-31, the years the release estimates. */
     getObservedExtent() {
       return { startMs: Date.UTC(YEARS[0], 0, 1), endMs: Date.UTC(YEARS[YEARS.length - 1], 11, 31, 23, 59, 59, 999) };

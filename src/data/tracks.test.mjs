@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Cesium from 'cesium';
-import { clipSegment, describeTrack, createTracksLayer, groupColor, GROUP_COLORS } from './tracks.js';
+import { citationHtml, clipSegment, describeTrack, createTracksLayer, groupColor, GROUP_COLORS } from './tracks.js';
 
 const T = (h) => `2026-09-10T${String(h).padStart(2, '0')}:00:00Z`;
 
@@ -22,13 +22,70 @@ test('clipSegment: null before first fix, interpolated head inside, full segment
 
 test('describeTrack escapes and carries citation + licence', () => {
   const html = describeTrack({ species: 'spotted seal', sci: 'Phoca largha', animal: '<b>', start: '2018-04-20T00:00:00Z', end: '2018-06-18T00:00:00Z', n: 40, institution: 'NOAA AFSC', citation: 'London et al. 2025', license: 'free to redistribute, no warranty', url: 'https://x', source_name: 'ATN' });
-  assert.match(html, /spotted seal.*&lt;b&gt;.*40 fixes.*NOAA AFSC.*London et al\. 2025.*free to redistribute/s);
+  assert.match(html, /<b>Spotted Seal<\/b> <i>Phoca largha<\/i>.*&lt;b&gt;.*40 fixes.*NOAA AFSC.*London et al\. 2025.*free to redistribute/s);
+  // the species is the file's common name in Title Case (live tracks.geojson 2026-12-08); a name already capitalized keeps its case
+  assert.match(describeTrack({ species: 'eastern Santa Cruz giant tortoise', sci: 'Chelonoidis donfaustoi', n: 9 }), /^<b>Eastern Santa Cruz Giant Tortoise<\/b> <i>Chelonoidis donfaustoi<\/i>/);
+  assert.match(describeTrack({ species: "Blainville's beaked whale", sci: 'Mesoplodon densirostris', n: 2 }), /^<b>Blainville's Beaked Whale<\/b>/);
+  // positive control: a species field that holds the binomial itself keeps its lowercase epithet
+  assert.match(describeTrack({ species: 'Panthera leo', sci: 'Panthera leo', n: 2 }), /^<b>Panthera leo<\/b> <i>Panthera leo<\/i>/);
   // five groups, five different colours, fixed per group (not by position in the file)
   const css = Object.values(GROUP_COLORS);
   assert.deepEqual(Object.keys(GROUP_COLORS), ['whales & dolphins', 'seals', 'land mammals', 'birds', 'reptiles']);
   assert.equal(new Set(css).size, 5);
   assert.equal(groupColor('seals').toCssHexString(), Cesium.Color.fromCssColorString(GROUP_COLORS.seals).toCssHexString());
   assert.throws(() => groupColor('rodents'), /no colour for group/);
+});
+
+// Two Movebank citations verbatim from the live tracks.geojson (2026-12-05): HTML, which the popup printed as text (critic 2026-12-05).
+const VULTURES = "Bildstein KL, Barber D, Bechard MJ, Graña Grilli M, Therrien J. 2021. Data from: Study \"Vultures Acopian Center USA GPS\" (2003-2021). Movebank Data Repository. <a href=\"https://www.doi.org/10.5441/001/1.f3qt46r2\" target=\"_blank\">https://www.doi.org/10.5441/001/1.f3qt46r2</a> <br><br> Mallon JM, Bildstein KL, Fagan WF. 2021. Inclement weather forces stopovers and prevents migratory progress for obligate soaring migrants. Mov Ecol. 9:39. https://doi.org/10.1186/s40462-021-00274-6 <br><br> Graña Grilli M, Lambertucci SA, Therrien J-F, Bildstein KL. 2017. Wing size but not wing shape is related to migratory behavior in a soaring bird. J Avian Biol. 48(5):669-678. https://doi.org/10.1111/jav.01220 <br><br> Dodge S, Bohrer G, Bildstein K, Davidson SC, Weinzierl R, Mechard MJ, Barber D, Kays R, Brandes D, Han J, et al. 2014. Environmental drivers of variability in the movement ecology of turkey vultures (Cathartes aura) in North and South America. Philos T Roy Soc B. 369(1643):20130195. https://doi.org/10.1098/rstb.2013.0195 <br><br> Portions of these data are published with DOIs 10.5441/001/1.37r2b884 (study  \"Vultures Acopian Center USA 2003-2016\") and 10.5441/001/1.46ft1k05 (study  \"Turkey vultures in North and South America (data from Dodge et al. 2014)\")";
+const ECOSPHERE = "Clermont J., Grenier-Potvin A., Duchesne É., Couchoux C., Dulude-de Broin F., Beardsell A., Bêty J., Berteaux D. 2021. The predator activity landscape predicts the anti-predator behavior and distribution of prey in a tundra community. Ecosphere 12(12):e03858. <a href=\"https://doi.org/10.1002/ecs2.3858\"target=\"_blank\">https://doi.org/10.1002/ecs2.3858</a><br><br>Clermont J., Woodward-Gagné S., Berteaux D. 2021. Digging into the behaviour of an active hunting predator: arctic fox prey caching events revealed by accelerometry. Mov Ecol 9:58. <a href=\"https://doi.org/10.1186/s40462-021-00295-1\" target=\"_blank\"> https://doi.org/10.1186/s40462-021-00295-1</a><br><br>Poulin M-P, Clermont J, Berteaux D. 2021. Extensive daily movement rates measured in territorial arctic foxes. Ecol Evol. 11(6):2503-14. <a href=\"https://www.doi.org/10.1002/ece3.7165  \" target=\"_blank\">https://www.doi.org/ 10.1002/ece3.7165</a><br><br>Grenier-Potvin A, Clermont J, Gauthier G, Berteaux D. 2021. Prey and habitat distribution are not enough to explain predator habitat selection: addressing intraspecific interactions, behavioural state and time. Mov Ecol. 9:12.  <a href=\"https://www.doi.org/10.1186/s40462-021-00250-0\" target=\"_blank\">https://www.doi.org/10.1186/s40462-021-00250-0</a><br><br>";
+
+test('citationHtml: Movebank HTML becomes lines of text with linked DOIs, never escaped markup', () => {
+  for (const raw of [VULTURES, ECOSPHERE]) {
+    const html = citationHtml(raw);
+    assert.doesNotMatch(html, /&lt;|&gt;|target=&quot;/, 'no markup shown as text');
+    assert.doesNotMatch(html, /<br><br>|^<br>|<br>$/, 'no empty lines');
+    // every DOI in the source is a link to itself, once
+    const dois = [...new Set(raw.match(/href="[^"]+"/g).map((h) => h.slice(6, -1).trim()))];
+    for (const u of dois) assert.ok(html.includes(`<a href="${u}" target="_blank" rel="noopener">${u}</a>`), u);
+    // one link per URL the reader sees: every URL in the source, less the copy each <a> carries in its href
+    const shown = raw.match(/https?:\/\//g).length - raw.match(/href="https?:\/\//g).length;
+    assert.equal(html.match(/<a /g).length, shown);
+    assert.equal(new Set(html.match(/href="[^"]+"/g)).size, html.match(/<a /g).length, 'no URL linked twice');
+  }
+  // a hand-typed link in the source: href "https://www.doi.org/10.1002/ece3.7165  ", label "https://www.doi.org/ 10.1002/ece3.7165"
+  const e = citationHtml(ECOSPHERE);
+  assert.match(e, /Ecol Evol\. 11\(6\):2503-14\. <a href="https:\/\/www\.doi\.org\/10\.1002\/ece3\.7165" target="_blank" rel="noopener">https:\/\/www\.doi\.org\/10\.1002\/ece3\.7165<\/a><br>/);
+  assert.doesNotMatch(e, />https:\/\/www\.doi\.org\/<\/a>/, 'no link cut off at the typed space');
+  const v = citationHtml(VULTURES);
+  assert.match(v, /^Bildstein KL, .*Movebank Data Repository\. <a href="https:\/\/www\.doi\.org\/10\.5441\/001\/1\.f3qt46r2"/);
+  assert.match(v, /<\/a><br>Mallon JM, Bildstein KL, Fagan WF\. 2021\./, 'a <br><br> is one line break');
+  // the popup itself, as the critic opened it (black vulture, Acopian Center)
+  const popup = describeTrack({ species: 'black vulture', sci: 'Coragyps atratus', animal: 'McDevitt', start: '2026-10-01T00:00:00Z', end: '2026-11-23T00:00:00Z', n: 195, institution: 'dbarber', citation: VULTURES, license: 'CC BY', url: 'https://www.movebank.org', source_name: 'Movebank' });
+  assert.ok(popup.includes(`<small>${v}</small>`));
+  assert.doesNotMatch(popup, /&lt;/);
+  // positive control: plain text (ATN) is unchanged but escaped
+  assert.equal(citationHtml('London et al. 2025 & co'), 'London et al. 2025 &amp; co');
+});
+
+test('citationHtml: hostile or odd markup is text, only http(s) URLs link', () => {
+  assert.equal(citationHtml('a <script>alert(1)</script> b'), 'a alert(1) b');
+  assert.equal(citationHtml('<img src=x onerror=alert(1)>x'), 'x');
+  assert.equal(citationHtml('<a href="javascript:alert(1)">click</a>'), 'click (javascript:alert(1))');
+  assert.equal(citationHtml('1 &lt;b&gt; 2'), '1 &lt;b&gt; 2', 'an entity for markup stays text');
+  assert.equal(citationHtml('<a href="https://doi.org/1">Journal</a>'), 'Journal (<a href="https://doi.org/1" target="_blank" rel="noopener">https://doi.org/1</a>)');
+  // sentence punctuation is not part of a URL; a DOI's own parentheses are
+  assert.equal(citationHtml('see https://doi.org/10.1/x.'), 'see <a href="https://doi.org/10.1/x" target="_blank" rel="noopener">https://doi.org/10.1/x</a>.');
+  assert.match(citationHtml('(https://doi.org/10.1016/0006-3207(93)90055-5)'), /href="https:\/\/doi\.org\/10\.1016\/0006-3207\(93\)90055-5"/);
+  assert.match(citationHtml('see https://en.wikipedia.org/wiki/Vulture_(bird) now'), /href="https:\/\/en\.wikipedia\.org\/wiki\/Vulture_\(bird\)"/);
+  assert.match(citationHtml('(see https://doi.org/10.1/x)'), /href="https:\/\/doi\.org\/10\.1\/x"[^)]*<\/a>\)$/);
+  // review #207: single-quoted and bare hrefs, entities beyond the five, ! ? ] after a URL
+  assert.equal(citationHtml("<a href='https://doi.org/1'>Journal</a>"), 'Journal (<a href="https://doi.org/1" target="_blank" rel="noopener">https://doi.org/1</a>)');
+  assert.equal(citationHtml('<a href=https://doi.org/2 target=_blank>J</a>'), 'J (<a href="https://doi.org/2" target="_blank" rel="noopener">https://doi.org/2</a>)');
+  assert.equal(citationHtml('Cl&eacute;ment &ndash; Gra&#241;a &#xE9; &bogus; &#0;'), 'Clément – Graña é &amp;bogus; &amp;#0;');
+  assert.equal(citationHtml('see https://doi.org/x! or [https://doi.org/y]?'), 'see <a href="https://doi.org/x" target="_blank" rel="noopener">https://doi.org/x</a>! or [<a href="https://doi.org/y" target="_blank" rel="noopener">https://doi.org/y</a>]?');
+  assert.match(citationHtml('https://example.org/a[1]'), /href="https:\/\/example\.org\/a\[1\]"/);
+  assert.equal(citationHtml(''), '');
 });
 
 test('tracks layer: contract, chips, observed-time clipping and fading', async () => {

@@ -155,6 +155,12 @@ export function createObservedTime(opts = {}) {
         notify();
       };
     },
+    /** One layer's declared span resolved to `{start, end}` (hour ms), or null when it declared none. */
+    layerSpan(id) {
+      if (!extents.has(id)) return null;
+      const r = resolve(extents.get(id));
+      return Number.isFinite(r.start) && Number.isFinite(r.end) && r.end >= r.start ? r : null; // as domain() drops it
+    },
     /** What each active layer declared, for the bar's coverage read and for tests. */
     extents() {
       return new Map(extents);
@@ -223,18 +229,20 @@ export function createObservedTime(opts = {}) {
  * is actually on. Returns an unsubscribe function. `dataManager` needs
  * `isEnabled(id)` and `subscribe(fn)`.
  */
-export function attachObservedTime(store, dataManager, layers) {
+export function attachObservedTime(store, dataManager, layers, { requestRender } = {}) {
   const samplers = layers.filter(
     (l) => l && typeof l.setObservedTime === "function",
   );
   // What each layer was last told. A layer switched off misses every push until it is back on, so
   // one last told a past instant must be told LIVE on re-enable or it draws that past under a LIVE bar.
   const told = new Map();
+  // A layer redraws its entities or drapes for the new instant, but with nothing animating the scene renders only on request
+  // (renderGovernor.js): without one, the globe kept Live's dots under a past label (critic 5). Asked once the layer is done.
   const push = (layer, iso) => {
     told.set(layer.id, iso ?? null);
-    return Promise.resolve(layer.setObservedTime(iso, store.playState())).catch((e) =>
-      console.warn(`[observedTime] ${layer.id}:`, e),
-    );
+    return Promise.resolve(layer.setObservedTime(iso, store.playState()))
+      .catch((e) => console.warn(`[observedTime] ${layer.id}:`, e))
+      .finally(() => requestRender?.(`observed-time:${layer.id}`));
   };
   // An extent may need a fetch (birds reads its archive manifest), so this is async and the store is
   // told when the answer lands. The store notifies on the change, which is what re-renders the bar —
@@ -303,14 +311,81 @@ export function attachObservedTime(store, dataManager, layers) {
   };
 }
 
+/**
+ * Put a share link's instant on the bar once the layers the link turned on have declared their spans. Set any earlier, the clamp
+ * snaps it into whatever span has landed, or to Live with none (an extent can need a fetch: birds reads a manifest). Waits until
+ * every enabled sampler in `layerIds` has a span, or `timeoutMs`; a bar the user moved off Live in the meantime is left alone.
+ * Resolves `{status, iso}`: "applied", "clamped" (the link's instant is outside today's spans), "no-span" (nothing to scrub
+ * over, so Live) or "superseded".
+ */
+export function restoreSharedInstant(store, ms, {
+  layerIds = [],
+  isEnabled = () => false,
+  timeoutMs = 30_000,
+  setTimeout: setT = (fn, t) => setTimeout(fn, t),
+  clearTimeout: clearT = (h) => clearTimeout(h),
+} = {}) {
+  return new Promise((resolve) => {
+    const waiting = () => layerIds.filter((id) => isEnabled(id) && !store.layerSpan(id));
+    let unsub = () => {};
+    let timer = null;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      unsub();
+      clearT(timer);
+      if (!store.isLive()) return resolve({ status: "superseded", iso: store.get() });
+      const missing = waiting();
+      if (missing.length)
+        console.warn(`[observedTime] share link time ${isoHour(ms)} applied before ${missing.join(", ")} declared a span`);
+      store.set(ms);
+      const got = store.getMs();
+      resolve({ status: got === null ? "no-span" : got === floorToHour(ms) ? "applied" : "clamped", iso: store.get() });
+    };
+    const check = () => {
+      if (!store.isLive() || waiting().length === 0) finish();
+    };
+    unsub = store.subscribe(() => queueMicrotask(check));
+    timer = setT(finish, timeoutMs);
+    check();
+  });
+}
+
 /** The step's name for the buttons: the step scales with the span (stepFor), so "one hour" was wrong for a 25-year layer. */
 export function stepName(stepMs) {
   return stepMs >= 7 * 86_400_000 ? "week" : stepMs >= 86_400_000 ? "day" : "hour";
 }
 
-/** Human label for the bar. */
-export function describeObservedTime(iso) {
-  return iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC` : "Live";
+/**
+ * Human label for the bar, as fine as `unit`: "year" names the year, "day" the date, "hour" (the default) the hour.
+ * Forest loss alone read "2005-10-03 00:00 UTC" for a product that changes once a year (critic 2026-12-05).
+ */
+export function describeObservedTime(iso, unit = "hour") {
+  if (!iso) return "Live";
+  if (unit === "year") return iso.slice(0, 4);
+  if (unit === "day") return iso.slice(0, 10);
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)} UTC`;
+}
+
+/**
+ * A layer row's time once the bar is scrubbed: "showing <time>" inside the layer's own span, else the edge it stops at. The bar
+ * spans every layer on, so its instant can be past one layer's data (review #218: forest loss read "showing 2026"). Null at Live.
+ */
+export function rowTimeText(ms, span, unit) {
+  if (ms === null || ms === undefined) return null;
+  if (span && ms > span.end) return `newest is ${describeObservedTime(isoHour(span.end), unit)}`;
+  if (span && ms < span.start) return `none before ${describeObservedTime(isoHour(span.start), unit)}`;
+  return `showing ${describeObservedTime(isoHour(ms), unit)}`;
+}
+
+const UNITS = ["hour", "day", "year"];
+/** The finest time unit of the layers on (a layer's `timeUnit`, a string or a function; none = "hour"). */
+export function labelUnit(layers, isEnabled) {
+  const on = layers.filter((l) => isEnabled(l.id));
+  if (!on.length) return "hour";
+  const unitOf = (l) => (typeof l.timeUnit === "function" ? l.timeUnit() : l.timeUnit) || "hour";
+  return UNITS[Math.min(...on.map((l) => Math.max(0, UNITS.indexOf(unitOf(l)))))];
 }
 
 /**
@@ -325,11 +400,8 @@ export function installObservedTimeUi(
   doc = globalThis.document,
 ) {
   if (!doc || doc.getElementById("observed-time")) return null;
-  const ids = new Set(
-    layers
-      .filter((l) => l && typeof l.setObservedTime === "function")
-      .map((l) => l.id),
-  );
+  const samplers = layers.filter((l) => l && typeof l.setObservedTime === "function");
+  const ids = new Set(samplers.map((l) => l.id));
   const root = doc.createElement("div");
   root.id = "observed-time";
   // Layout lives in style.css (#observed-time), not inline: an inline width cannot answer a media query,
@@ -363,10 +435,15 @@ export function installObservedTimeUi(
   };
   const render = () => {
     syncDomain();
-    // Live is said once, by the pressed Live button; the label names only a past instant (it read "Live Live",
-    // critic 2026-12-05).
+    // Live is said once, by the pressed Live button, so the label never says "Live" (it read "Live Live", critic 2026-12-05);
+    // at Live it names the newest instant the bar reaches, since a bar with no time on it at Live left the present unnamed
+    // (critic 2026-12-05).
     const atLive = store.get() === null;
-    label.textContent = atLive ? "" : describeObservedTime(store.get());
+    const labelIn = labelUnit(samplers, (id) => dataManager.isEnabled(id));
+    const newest = store.domain()?.end;
+    label.textContent = atLive
+      ? (newest == null ? "" : describeObservedTime(isoHour(newest), labelIn))
+      : describeObservedTime(store.get(), labelIn);
     live.setAttribute("aria-pressed", String(atLive));
     live.title = atLive ? "Showing live data" : "Return to live data";
     play.textContent = store.isPlaying() ? "❚❚" : "▶";

@@ -26,7 +26,10 @@ test('binsAt: live window excludes old bins; instant picks its 7-day bin; nothin
 
 test('describeCounty escapes and carries the sampling-effort caveat', () => {
   const html = describeCounty({ name: '<x>', st: 'GA', n_all: 7 }, { label: 'week ending 2026-09-11' }, { n: 3, captive: 1, sp: { 'Canada goose': 2, 'Bald eagle': 1 } }, { name: 'APHIS', url: 'https://u', licence: 'PD' });
-  assert.match(html, /&lt;x&gt; County, GA.*week ending 2026-09-11: 3 detections \(1 in captive wild birds\).*Canada goose: 2 · Bald eagle: 1.*7 detections in this county since 2022.*sampling effort.*https:\/\/u.*PD/s);
+  assert.match(html, /&lt;x&gt; County, GA.*week ending 2026-09-11: 3 detections \(1 in captive wild birds\).*Canada Goose: 2 · Bald Eagle: 1.*7 detections in this county since 2022.*sampling effort.*https:\/\/u.*PD/s);
+  // the APHIS species are common names in Title Case; a bracketed qualifier and the "wild birds" wording keep their case (live hpai.geojson 2026-12-08)
+  const unid = describeCounty({ name: 'Jackson', st: 'AL', n_all: 1 }, { label: 'week ending 2026-10-27' }, { n: 1, captive: 0, sp: { 'Cormorant (unidentified)': 1 } }, {});
+  assert.match(unid, /HPAI in wild birds, week ending 2026-10-27: 1 detection<br>Cormorant \(unidentified\): 1<br>/);
 });
 
 test('layer: contract, MultiPolygon parts, observed-time recolour, legend counts, records', async () => {

@@ -149,14 +149,18 @@ export function createNeonVectorsLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
-    _features.forEach((f, i) => {
-      for (const kind of Object.keys(KINDS))
-        if ((f.properties?.[kind] || []).length)
-          es.add(siteEntity(f, i, kind, _observed, ctx()));
-    });
-    es.resumeEvents();
+    es.suspendEvents();
+    try {
+      _features.forEach((f, i) => {
+        for (const kind of Object.keys(KINDS))
+          if ((f.properties?.[kind] || []).length)
+            es.add(siteEntity(f, i, kind, _observed, ctx()));
+      });
+    } finally {
+      es.resumeEvents();
+    }
   };
   const activeCounts = () => {
     const c = { ticks: 0, mosquitoes: 0 };
@@ -218,7 +222,6 @@ export function createNeonVectorsLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:NEONVectors] Load error:", e);
         _lastError = `neon-vectors.geojson load error: ${e?.message || e}`;
         return false;

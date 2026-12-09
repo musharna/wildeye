@@ -1,6 +1,6 @@
 import * as Cesium from "cesium";
 import { extentFromTimes, pluck } from "./observedExtent.js";
-import { sentenceCase } from "./textCase.js";
+import { sentenceCase, titleCaseName } from "./textCase.js";
 
 /**
  * Animal tracks (track contract): one polyline per segment of a tagged animal's
@@ -39,17 +39,90 @@ const esc = (v) =>
     (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c],
   );
 
+// Named entities a citation is likely to carry (names, dashes); a numeric one is decoded whatever it is, and an
+// unknown name stays as typed (escaped, so text either way).
+const ENTITIES = {
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—",
+  aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", Aacute: "Á", Eacute: "É",
+  agrave: "à", egrave: "è", acirc: "â", ecirc: "ê", ocirc: "ô", atilde: "ã", otilde: "õ", ntilde: "ñ",
+  auml: "ä", euml: "ë", ouml: "ö", uuml: "ü", Ouml: "Ö", Uuml: "Ü", ccedil: "ç", oslash: "ø", aring: "å", szlig: "ß",
+};
+const decodeEntity = (whole, name) => {
+  if (name[0] !== "#") return ENTITIES[name] ?? whole;
+  const n = name[1] === "x" || name[1] === "X" ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+  return Number.isInteger(n) && n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : whole;
+};
+const CLOSERS = { ")": "(", "]": "[" };
+
+/** A URL found in prose, less the sentence's punctuation after it; a closing paren or bracket stays when the URL opened one (DOIs can). */
+function trimUrl(url) {
+  for (;;) {
+    const last = url.at(-1);
+    const open = CLOSERS[last];
+    const unmatched = open && url.split(open).length < url.split(last).length;
+    if (!".,;:!?".includes(last) && !unmatched) return url;
+    url = url.slice(0, -1);
+  }
+}
+
+/**
+ * A track's citation as popup HTML. Movebank writes its citations as HTML (`<a href>` around each DOI, `<br><br>`
+ * between works; 10 of 75 studies, read 2026-12-05), and escaping that showed the markup as text (critic 2026-12-05).
+ * The markup is read down to text — a break is a line, a link is its text (or "text (href)" when they differ), any
+ * other tag is dropped — and the text is escaped again, with each http(s) URL in it made a link. Never passes markup through.
+ */
+export function citationHtml(raw) {
+  const text = String(raw ?? "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<a\b[^>]*?href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))[^>]*>([^<]*)<\/a\s*>/gi, (_, dq, sq, bare, label) => {
+      // hand-typed: hrefs with trailing spaces, labels with a space inside the URL ("https://www.doi.org/ 10.1002/…")
+      const href = (dq ?? sq ?? bare).trim();
+      const text = label.replace(/\s+/g, " ").trim();
+      return text && text.replace(/ /g, "") !== href ? `${text} (${href})` : href;
+    })
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(#\d{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});/g, decodeEntity);
+  return text
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter(Boolean)
+    .map((line) =>
+      line
+        .split(/(https?:\/\/[^\s<>"]+)/)
+        .map((part, i) => {
+          if (i % 2 === 0) return esc(part);
+          const url = trimUrl(part);
+          return `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a>${esc(part.slice(url.length))}`;
+        })
+        .join(""),
+    )
+    .join("<br>");
+}
+
+// citation → popup HTML: a study's citation repeats on every segment of every animal (75 citations, 1,243 features)
+const CITATION_HTML = new Map();
+// species and sci → the name as shown (titleCaseName): the popup is rebuilt for every segment on every time step (23 species)
+const SHOWN_NAME = new Map();
+
 export function describeTrack(p) {
+  let cite = "";
+  if (p.citation) {
+    cite = CITATION_HTML.get(p.citation);
+    if (cite === undefined) CITATION_HTML.set(p.citation, (cite = citationHtml(p.citation)));
+  }
+  const nameKey = `${p.species}\u0000${p.sci}`;
+  let name = SHOWN_NAME.get(nameKey);
+  if (name === undefined) SHOWN_NAME.set(nameKey, (name = titleCaseName(p.species, p.sci)));
   const link = p.url
     ? `<a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.source_name || p.source)}</a>`
     : esc(p.source_name || p.source);
   return (
-    `<b>${esc(p.species)}</b> <i>${esc(p.sci || "")}</i><br>` +
+    `<b>${esc(name)}</b> <i>${esc(p.sci || "")}</i><br>` +
     `tag ${esc(p.animal)} · ${esc(p.start?.slice(0, 10))} → ${esc(p.end?.slice(0, 10))} · ${p.n} fixes` +
     (p.segment ? ` · segment ${p.segment + 1}` : "") +
     `<br>` +
     `${esc(p.institution || "")}<br>` +
-    (p.citation ? `<small>${esc(p.citation)}</small><br>` : "") +
+    (cite ? `<small>${cite}</small><br>` : "") +
     `${link} · ${esc(p.license ? String(p.license).split(",")[0] : "license unknown")}`
   );
 }
@@ -145,140 +218,147 @@ export function createTracksLayer({ clock = () => performance.now() } = {}) {
       if (_base[i] && n >= 2 && ts[0] <= t1 && t0 < ts[n - 1]) now.add(i);
     });
     es.suspendEvents();
-    for (const [i, { line, head }] of _live) {
-      if (now.has(i)) continue;
-      es.remove(line);
-      es.remove(head);
-      _base[i].show = isShown(i);
-      if (_baseDyn.delete(i)) resetShow(_base[i].polyline);
-      _live.delete(i);
-    }
-    for (const i of now) {
-      const coords = _features[i].geometry.coordinates;
-      const ts = _ts[i];
-      let positions, headPos;
-      if (m) {
-        const cart = toCartesians(coords);
-        let lastA = NaN;
-        let last = null;
-        const clipNow = () => {
-          const a = at();
-          if (a !== lastA) [lastA, last] = [a, clipSegmentMs(coords, ts, a)];
-          return last;
-        };
-        positions = new Cesium.CallbackProperty(() => {
-          const c = clipNow();
-          if (!c) return [];
-          if (c.complete) return cart;
-          return [...cart.slice(0, c.coords.length - 1), Cesium.Cartesian3.fromDegrees(c.head[0], c.head[1], 0)];
-        }, false);
-        headPos = new Cesium.CallbackPositionProperty(() => {
-          const h = clipNow()?.head ?? coords[0];
-          return Cesium.Cartesian3.fromDegrees(h[0], h[1], 0);
-        }, false);
-      } else {
-        const c = clipSegmentMs(coords, ts, t0);
-        positions = toCartesians(c.coords);
-        headPos = Cesium.Cartesian3.fromDegrees(c.head[0], c.head[1], 0);
-      }
-      let had = _live.get(i);
-      if (!had) {
-        const p = _features[i].properties;
-        const color = groupColor(p.group);
-        const show = isShown(i);
-        const id = _base[i].id;
-        const line = es.add({
-          id: `${id}:live`,
-          show,
-          polyline: { positions, width: 3, material: color, clampToGround: false, arcType: Cesium.ArcType.GEODESIC },
-          description: describeTrack(p),
-          properties: { ...p, kind: "track" },
-        });
-        const head = es.add({
-          id: `${id}:head`,
-          show,
-          position: headPos,
-          point: pointGraphics(color, 1),
-          description: describeTrack(p),
-          properties: { ...p, kind: "head" },
-        });
-        had = { line, head, dyn: false }; // dyn: its shows are callbacks of the playing tick
-        _live.set(i, had);
-      } else {
-        had.line.polyline.positions = positions;
-        had.head.position = headPos;
-      }
-      const n = Math.min(coords.length, ts.length);
-      if (m && !(ts[0] <= t0 && t1 < ts[n - 1])) {
-        // enters or leaves its span inside this tick: the live line and head show while it is in span, the faded
-        // base line while it is not
-        const live = new Cesium.CallbackProperty(() => inSpan(i, at()), false);
-        had.line.polyline.show = live;
-        had.head.point.show = live;
-        had.dyn = true;
-        _base[i].polyline.show = new Cesium.CallbackProperty(() => !inSpan(i, at()), false);
+    try {
+      for (const [i, { line, head }] of _live) {
+        if (now.has(i)) continue;
+        es.remove(line);
+        es.remove(head);
         _base[i].show = isShown(i);
-        _baseDyn.add(i);
-      } else {
-        if (had.dyn) {
-          resetShow(had.line.polyline);
-          resetShow(had.head.point);
-          had.dyn = false;
-        }
         if (_baseDyn.delete(i)) resetShow(_base[i].polyline);
-        _base[i].show = false;
+        _live.delete(i);
       }
+      for (const i of now) {
+        const coords = _features[i].geometry.coordinates;
+        const ts = _ts[i];
+        let positions, headPos;
+        if (m) {
+          const cart = toCartesians(coords);
+          let lastA = NaN;
+          let last = null;
+          const clipNow = () => {
+            const a = at();
+            if (a !== lastA) [lastA, last] = [a, clipSegmentMs(coords, ts, a)];
+            return last;
+          };
+          positions = new Cesium.CallbackProperty(() => {
+            const c = clipNow();
+            if (!c) return [];
+            if (c.complete) return cart;
+            return [...cart.slice(0, c.coords.length - 1), Cesium.Cartesian3.fromDegrees(c.head[0], c.head[1], 0)];
+          }, false);
+          headPos = new Cesium.CallbackPositionProperty(() => {
+            const h = clipNow()?.head ?? coords[0];
+            return Cesium.Cartesian3.fromDegrees(h[0], h[1], 0);
+          }, false);
+        } else {
+          const c = clipSegmentMs(coords, ts, t0);
+          positions = toCartesians(c.coords);
+          headPos = Cesium.Cartesian3.fromDegrees(c.head[0], c.head[1], 0);
+        }
+        let had = _live.get(i);
+        if (!had) {
+          const p = _features[i].properties;
+          const color = groupColor(p.group);
+          const show = isShown(i);
+          const id = _base[i].id;
+          const line = es.add({
+            id: `${id}:live`,
+            show,
+            polyline: { positions, width: 3, material: color, clampToGround: false, arcType: Cesium.ArcType.GEODESIC },
+            description: describeTrack(p),
+            properties: { ...p, kind: "track" },
+          });
+          const head = es.add({
+            id: `${id}:head`,
+            show,
+            position: headPos,
+            point: pointGraphics(color, 1),
+            description: describeTrack(p),
+            properties: { ...p, kind: "head" },
+          });
+          had = { line, head, dyn: false }; // dyn: its shows are callbacks of the playing tick
+          _live.set(i, had);
+        } else {
+          had.line.polyline.positions = positions;
+          had.head.position = headPos;
+        }
+        const n = Math.min(coords.length, ts.length);
+        if (m && !(ts[0] <= t0 && t1 < ts[n - 1])) {
+          // enters or leaves its span inside this tick: the live line and head show while it is in span, the faded
+          // base line while it is not
+          const live = new Cesium.CallbackProperty(() => inSpan(i, at()), false);
+          had.line.polyline.show = live;
+          had.head.point.show = live;
+          had.dyn = true;
+          _base[i].polyline.show = new Cesium.CallbackProperty(() => !inSpan(i, at()), false);
+          _base[i].show = isShown(i);
+          _baseDyn.add(i);
+        } else {
+          if (had.dyn) {
+            resetShow(had.line.polyline);
+            resetShow(had.head.point);
+            had.dyn = false;
+          }
+          if (_baseDyn.delete(i)) resetShow(_base[i].polyline);
+          _base[i].show = false;
+        }
+      }
+    } finally {
+      es.resumeEvents();
     }
-    es.resumeEvents();
   };
 
   /** Rebuild everything: on load, and when the observed time is switched on or off (every base line restyles). */
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
-    _live = new Map();
-    _baseDyn = new Set();
-    _base = [];
-    const timed = _observedMs !== null;
-    const lastSeg = {}; // dataset → highest segment index: the head dot marks the last fix once per deployment
-    for (const f of _features) { const q = f.properties || {}; lastSeg[q.dataset] = Math.max(lastSeg[q.dataset] ?? -1, q.segment ?? 0); }
-    _features.forEach((f, i) => {
-      const p = f.properties || {};
-      const coords = f.geometry.coordinates;
-      _base[i] = null;
-      if (coords.length < 2) return;
-      const color = groupColor(p.group);
-      const alpha = timed ? FADED : 1;
-      const id = `trk:${p.dataset}:${p.segment}:${i}`;
-      const show = _visible[p.group] !== false;
-      _base[i] = es.add({
-        id,
-        show,
-        polyline: {
-          positions: toCartesians(coords),
-          width: 2,
-          material: color.withAlpha(alpha),
-          clampToGround: false,
-          arcType: Cesium.ArcType.GEODESIC,
-        },
-        description: describeTrack(p),
-        properties: { ...p, kind: "track" },
-      });
-      if (!timed && (p.segment ?? 0) === lastSeg[p.dataset]) {
-        const head = coords[coords.length - 1];
-        es.add({
-          id: `${id}:head`,
+    es.suspendEvents();
+    try {
+      _live = new Map();
+      _baseDyn = new Set();
+      _base = [];
+      const timed = _observedMs !== null;
+      const lastSeg = {}; // dataset → highest segment index: the head dot marks the last fix once per deployment
+      for (const f of _features) { const q = f.properties || {}; lastSeg[q.dataset] = Math.max(lastSeg[q.dataset] ?? -1, q.segment ?? 0); }
+      _features.forEach((f, i) => {
+        const p = f.properties || {};
+        const coords = f.geometry.coordinates;
+        _base[i] = null;
+        if (coords.length < 2) return;
+        const color = groupColor(p.group);
+        const alpha = timed ? FADED : 1;
+        const id = `trk:${p.dataset}:${p.segment}:${i}`;
+        const show = _visible[p.group] !== false;
+        _base[i] = es.add({
+          id,
           show,
-          position: Cesium.Cartesian3.fromDegrees(head[0], head[1], 0),
-          point: pointGraphics(color, 1),
+          polyline: {
+            positions: toCartesians(coords),
+            width: 2,
+            material: color.withAlpha(alpha),
+            clampToGround: false,
+            arcType: Cesium.ArcType.GEODESIC,
+          },
           description: describeTrack(p),
-          properties: { ...p, kind: "head" },
+          properties: { ...p, kind: "track" },
         });
-      }
-    });
-    es.resumeEvents();
+        if (!timed && (p.segment ?? 0) === lastSeg[p.dataset]) {
+          const head = coords[coords.length - 1];
+          es.add({
+            id: `${id}:head`,
+            show,
+            position: Cesium.Cartesian3.fromDegrees(head[0], head[1], 0),
+            point: pointGraphics(color, 1),
+            description: describeTrack(p),
+            properties: { ...p, kind: "head" },
+          });
+        }
+      });
+    } finally {
+      es.resumeEvents();
+    }
     step();
   };
 
@@ -358,7 +438,6 @@ export function createTracksLayer({ clock = () => performance.now() } = {}) {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:Tracks] Load error:", e);
         _lastError = `tracks.geojson load error: ${e?.message || e}`;
         return false;

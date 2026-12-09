@@ -127,10 +127,14 @@ export function createNeonLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
-    _features.forEach((f, i) => es.add(siteEntity(f, i, _observed, ctx())));
-    es.resumeEvents();
+    es.suspendEvents();
+    try {
+      _features.forEach((f, i) => es.add(siteEntity(f, i, _observed, ctx())));
+    } finally {
+      es.resumeEvents();
+    }
   };
   const activeCounts = () => {
     const c = {};
@@ -201,7 +205,6 @@ export function createNeonLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:NEON] Load error:", e);
         _lastError = `neon.geojson load error: ${e?.message || e}`;
         return false;

@@ -42,7 +42,7 @@ async function fetchAndDecode(url, fetchImpl) {
 export function createCmemsPftLayer({ fetchImpl = (u) => fetch(u), decodeImage = fetchAndDecode, ...drapeOptions } = {}) {
   const drape = createRasterDrapeLayer({
     id: 'cmems-pft', name: 'Dominant phytoplankton group', icon: '🔬', source: 'E.U. Copernicus Marine Service',
-    alpha: 0.7, zrank: 21, ...drapeOptions,
+    zrank: 21, ...drapeOptions,
   });
   let enabled = false;
   let grid = null; // { key, image } for the frame last read

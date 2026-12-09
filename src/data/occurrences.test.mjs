@@ -24,7 +24,7 @@ test('pointEntity: id is stable, colour by group, age drives alpha', () => {
   const old = pointEntity({ ...f, properties: { ...f.properties, date: '2026-01-01', group: 'zzz' } }, NOW);
   assert.equal(old.point.color.alpha, 0.25);
   assert.ok(Object.keys(GROUP_COLORS).includes('whales'));
-  assert.match(describeOccurrence(f.properties), /Humpback whale.*CC0 1\.0/s);
+  assert.match(describeOccurrence(f.properties), /Humpback Whale.*CC0 1\.0/s);
   // distinct licences are never collapsed; publisher + DOI come from the datasets map
   const by = { ...f.properties, license: 'http://creativecommons.org/licenses/by/4.0/legalcode', dataset_key: 'dk', uncertainty_m: 12.4 };
   const html = describeOccurrence(by, { dk: { title: 'Whale survey', publisher: 'Acme Inst', doi: '10.1/abc' } });
@@ -38,6 +38,20 @@ test('pointEntity: id is stable, colour by group, age drives alpha', () => {
   assert.equal(licenceLabel('http://creativecommons.org/licenses/by-nc/4.0/legalcode'), 'CC BY-NC 4.0');
   assert.equal(licenceLabel('http://creativecommons.org/licenses/by/4.0/legalcode'), 'CC BY 4.0');
   assert.match(describeOccurrence({ ...by, name: '<img src=x>' }), /&lt;img/);
+});
+
+test('the popup names the species in Title Case; its scientific name, a name that is the binomial, and other labels are unchanged', () => {
+  // live occurrences.geojson 2026-12-08: GBIF writes "Blue whale", USGS NAS "zebra mussel", next to xeno-canto's "Eurasian Pygmy Owl"
+  const rec = (name, sci, more = {}) => describeOccurrence({ name, sci, icon: '', date: '2026-11-07', source: 'gbif', basis: 'HUMAN_OBSERVATION', dataset: 'Happywhale - Blue whale in South Atlantic Ocean', ...more });
+  const blue = rec('Blue whale', 'Balaenoptera musculus');
+  assert.match(blue, /<b> Blue Whale<\/b> <i>Balaenoptera musculus<\/i>/);
+  assert.match(rec('zebra mussel', 'Dreissena polymorpha', { source: 'nas' }), /<b> Zebra Mussel<\/b> <i>Dreissena polymorpha<\/i>/);
+  assert.match(rec('jowled swamp eels', 'Monopterus sp.', { source: 'nas' }), /<b> Jowled Swamp Eels<\/b> <i>Monopterus sp\.<\/i>/);
+  // positive controls: a source with no common name puts the binomial in `name` (xeno-canto), and it keeps its lowercase epithet;
+  // a name already in Title Case, the basis and the dataset title are as the source wrote them
+  assert.match(rec('Eumodicogryllus bordigalensis', 'Eumodicogryllus bordigalensis', { source: 'xc' }), /<b> Eumodicogryllus bordigalensis<\/b> <i>Eumodicogryllus bordigalensis<\/i>/);
+  assert.match(rec('Eurasian Pygmy Owl', 'Glaucidium passerinum', { source: 'xc' }), /<b> Eurasian Pygmy Owl<\/b>/);
+  assert.match(blue, /human observation<br>Happywhale - Blue whale in South Atlantic Ocean<br>/);
 });
 
 test('occurrences: layer contract and group chips', () => {

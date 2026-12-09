@@ -4,8 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as Cesium from 'cesium';
-import { AREA_OUTLINE_ROLE, areaOutlinePrimitive, CENTRE_MARK_FRACTION, centreMark, circleOutline, classifyClick, createWhatLivesHere, HEADING, layerRowText } from './whatLivesHere.js';
-import { createBioClient, circlePolygonWkt, SEARCH_POLYGON_VERTICES } from './gbif.js';
+import { AREA_OUTLINE_ROLE, areaOutlinePrimitive, CENTRE_MARK_FRACTION, centreMark, circleOutline, classifyClick, createWhatLivesHere, groupSections, groupsOverview, HEADING, layerRowText, SPOT_HEADING, spotMark } from './whatLivesHere.js';
+import { createBioClient, circlePolygonWkt, LIFE_GROUPS, SEARCH_POLYGON_VERTICES } from './gbif.js';
 import { createDetailsCard } from './detailsCard.js';
 
 const YELLOWSTONE = Cesium.Cartesian3.fromDegrees(-110.83, 44.46);
@@ -30,7 +30,7 @@ function fakeCardDoc() {
   const make = (tag) => {
     const parts = {};
     return {
-      tag, hidden: false, id: '', className: '', textContent: '', innerHTML: '', href: '', target: '', rel: '', attributes: {}, children: [], listeners: {},
+      tag, hidden: false, id: '', className: '', textContent: '', innerHTML: '', href: '', target: '', rel: '', attributes: {}, children: [], listeners: {}, style: {},
       setAttribute(name, value) { this.attributes[name] = String(value); },
       appendChild(child) { this.children.push(child); return child; },
       replaceChildren(...kids) { this.children = kids; this.innerHTML = ''; },
@@ -42,8 +42,15 @@ function fakeCardDoc() {
   return { listeners, createElement: make, addEventListener(type, fn) { listeners[type] = fn; }, press(key) { listeners.keydown?.({ key }); } };
 }
 
+// A speciesNear result as the client returns it (gbif.js createBioClient): the species given, all birds, in the birds group, and every other
+// life group with no records.
+function asNear({ total, species, datasets }) {
+  const groups = LIFE_GROUPS.map(({ id, label, short }) => ({ id, label, short, total: id === 'birds' ? species.reduce((sum, s) => sum + s.count, 0) : 0, species: id === 'birds' ? species.map((s) => ({ ...s, group: 'birds' })) : [], error: null }));
+  return { total, datasets, groups, species: groups.flatMap((g) => g.species) };
+}
+
 // realCard: the real details card, wired to the controller as src/main.js wires them (onDismiss → cancel, onListEnd → listEnded).
-function rig({ picked = undefined, ground = YELLOWSTONE, near = { total: 5, species: [{ key: 5232437, count: 5 }], datasets: [{ key: INAT_RG, count: 5 }] }, nearError = null, speciesNear = null, speciesName = null, dataset = null, client: clientOverride = null, defaultArea = false, realCard = false, drawArea = null, depthTexture = true, readLayers = null } = {}) {
+function rig({ revealSpot = null, touch = null, groundClaimed = null, picked = undefined, ground = YELLOWSTONE, near = asNear({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [{ key: INAT_RG, count: 5 }] }), nearError = null, speciesNear = null, speciesName = null, dataset = null, client: clientOverride = null, defaultArea = false, realCard = false, drawArea = null, depthTexture = true, readLayers = null } = {}) {
   const calls = { near: [], names: [], datasets: [], status: [], list: [], card: [], picked: [], armed: [], armedReasons: [], setLayers: [] };
   const params = { years: 'recent', radiusKm: 10 };
   // groundPrimitives stands in for Cesium's collection, for the default outline; `areas` records the injected outline seam.
@@ -111,6 +118,9 @@ function rig({ picked = undefined, ground = YELLOWSTONE, near = { total: 5, spec
     handlerFor: () => ({ setInputAction() {}, destroy() {} }),
     doc,
     ...(readLayers ? { readLayers } : {}),
+    ...(groundClaimed ? { groundClaimed } : {}),
+    ...(revealSpot ? { revealSpot } : {}),
+    ...(touch ? { touch } : {}),
     ...areaSeam,
   });
   return { controller, calls, viewer, doc, params, areas, groundPrimitives, card, cardDoc };
@@ -183,10 +193,14 @@ test('a ground click sends exactly one GBIF search at the clicked point and list
   assert.match(list.filterLine, /^CC0 and CC BY records · \d{4}–\d{4} · within 10 km · 5 records$/);
   assert.match(list.footerHref, /^https:\/\/www\.gbif\.org\/occurrence\/search\?/);
   assert.equal(list.footer, 'Occurrence data: GBIF.org, CC0 and CC BY records only');
-  assert.deepEqual(list.entries, [{ key: 5232437, count: 5, scientificName: 'Branta canadensis', commonName: 'Canada Goose', error: undefined }]);
+  assert.deepEqual(list.entries, [{ key: 5232437, count: 5, scientificName: 'Branta canadensis', commonName: 'Canada Goose', error: undefined, group: 'birds' }]);
   assert.deepEqual(list.datasets, [{ key: INAT_RG, count: 5, title: 'iNaturalist Research-grade Observations', doi: '10.15468/ab3s5x', error: undefined }], 'R-7u: the top datasets, looked up');
-  list.onRow({ key: 5232437, primary: 'Canada Goose' });
-  assert.deepEqual(calls.picked, [{ taxonKey: 5232437, name: 'Canada Goose' }]);
+  list.onRow({ key: 5232437, primary: 'Canada Goose', secondary: 'Branta canadensis' });
+  assert.deepEqual(calls.picked, [{ taxonKey: 5232437, name: 'Canada Goose', scientificName: 'Branta canadensis' }]);
+  // review #216: no common name, so the primary name is the scientific one and is passed (no second lookup); a failed lookup's is not
+  list.onRow({ key: 9, primary: 'Ursus arctos', secondary: '' });
+  list.onRow({ key: 10, primary: 'GBIF taxon 10', secondary: '', note: 'name lookup failed: HTTP 503' });
+  assert.deepEqual(calls.picked.slice(1), [{ taxonKey: 9, name: 'Ursus arctos', scientificName: 'Ursus arctos' }, { taxonKey: 10, name: 'GBIF taxon 10', scientificName: null }]);
   assert.equal(controller.handleClick(CLICK), null, 'one query per arming');
   assert.equal(calls.near.length, 1);
 });
@@ -194,7 +208,7 @@ test('a ground click sends exactly one GBIF search at the clicked point and list
 // R-7u: the listed datasets are looked up for their title and DOI beside the names; a failed lookup is listed with its error and logged.
 test('dataset lookups run beside the name lookups, in facet order; a failed one is listed with its error', async () => {
   const { controller, calls } = rig({
-    near: { total: 9, species: [{ key: 5232437, count: 9 }], datasets: [{ key: INAT_RG, count: 7 }, { key: OTHER_DATASET, count: 2 }] },
+    near: asNear({ total: 9, species: [{ key: 5232437, count: 9 }], datasets: [{ key: INAT_RG, count: 7 }, { key: OTHER_DATASET, count: 2 }] }),
     dataset: async (key) => {
       if (key === OTHER_DATASET) throw new Error('HTTP 503');
       return { key, title: 'iNaturalist Research-grade Observations', doi: '10.15468/ab3s5x' };
@@ -250,7 +264,7 @@ test('sky keeps it armed; zero records and failures are different messages', asy
   assert.equal(sky.controller.armed, true);
   assert.match(sky.calls.status.at(-1).message, /Click on the globe/);
 
-  const empty = rig({ near: { total: 0, species: [], datasets: [] } });
+  const empty = rig({ near: asNear({ total: 0, species: [], datasets: [] }) });
   empty.controller.arm();
   await empty.controller.handleClick(CLICK);
   assert.match(empty.calls.status.at(-1).message, /^No CC0\/CC BY records within 10 km for \d{4}–\d{4}\. Try a larger radius or all years\.$/);
@@ -283,9 +297,9 @@ test('re-arming and clicking again supersedes a pending search: only the second 
     const second = r.controller.handleClick(CLICK);
     assert.equal(pending.searches.length, 2, 'two searches were sent');
     const [a, b] = pending.searches;
-    b.resolve({ total: 7, species: [{ key: 5232437, count: 7 }], datasets: [] });
+    b.resolve(asNear({ total: 7, species: [{ key: 5232437, count: 7 }], datasets: [] }));
     await second;
-    a.resolve({ total: 3, species: [{ key: 5232437, count: 3 }], datasets: [] });
+    a.resolve(asNear({ total: 3, species: [{ key: 5232437, count: 3 }], datasets: [] }));
     await first;
     assert.equal(a.signal.aborted, true, 'the first search was aborted');
   });
@@ -312,9 +326,9 @@ test('a Retry started while an earlier search is still pending supersedes it', a
   const newer = retry();
   assert.equal(pending.searches.length, 3, 'each Retry sends a search');
   const [, olderSearch, newerSearch] = pending.searches;
-  newerSearch.resolve({ total: 7, species: [{ key: 5232437, count: 7 }], datasets: [] });
+  newerSearch.resolve(asNear({ total: 7, species: [{ key: 5232437, count: 7 }], datasets: [] }));
   await newer;
-  olderSearch.resolve({ total: 3, species: [{ key: 5232437, count: 3 }], datasets: [] });
+  olderSearch.resolve(asNear({ total: 3, species: [{ key: 5232437, count: 3 }], datasets: [] }));
   await older;
   assert.equal(r.calls.list.length, 1, 'only one list reaches the card');
   assert.match(r.calls.list[0].filterLine, / · 7 records$/, 'and it is the newer search');
@@ -329,11 +343,11 @@ test('arming again cancels a search still in flight, so the prompt stays on the 
   const first = r.controller.handleClick(CLICK);
   r.controller.arm();
   const [old] = pending.searches;
-  old.resolve({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [] });
+  old.resolve(asNear({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [] }));
   await first;
   const last = r.calls.card.at(-1);
   // Fix round 5 (critic r3 N3, r4 N4): the prompt names a cancel that works on touch (the card's ×) as well as Escape.
-  assert.deepEqual({ kind: last.kind, message: last.message }, { kind: 'status', message: 'Click or tap a spot on the globe. Esc or × cancels.' }, 'the prompt is still the last card call');
+  assert.deepEqual({ kind: last.kind, message: last.message }, { kind: 'status', message: 'Click a spot on the globe. Esc or × cancels.' }, 'the prompt is still the last card call');
   assert.equal(r.calls.list.length, 0, 'the old search listed nothing');
   assert.equal(old.signal.aborted, true, 'arming aborted the old search');
   assert.equal(r.controller.armed, true);
@@ -358,7 +372,7 @@ test('Retry on a failed search sends a new search at the same point, with the ra
     speciesNear: async () => {
       attempts += 1;
       if (attempts === 1) throw new Error('HTTP 503');
-      return { total: 2, species: [{ key: 5232437, count: 2 }], datasets: [] };
+      return asNear({ total: 2, species: [{ key: 5232437, count: 2 }], datasets: [] });
     },
   });
   r.controller.arm();
@@ -373,6 +387,49 @@ test('Retry on a failed search sends a new search at the same point, with the ra
   assert.equal(r.calls.near[1].lat, r.calls.near[0].lat);
   assert.equal(r.calls.near[1].lon, r.calls.near[0].lon);
   assert.equal(r.calls.card.at(-1).filterLine, 'CC0 and CC BY records · all years · within 50 km · 2 records');
+});
+
+// Live 2026-12-08: GBIF answered the area search 429 while the 7 group searches answered, and the card said only "GBIF search failed". Now
+// the groups list; the filter line has no total, the card says the total and datasets did not load, and its Retry searches again. Positive
+// control in the same test: the Retry's full answer lists the total and no notice; and with every search failed the card fails as before.
+test('an area search that failed while groups answered lists the groups with a notice and a Retry; every search failed is a failure', async () => {
+  let attempts = 0;
+  const r = rig({
+    speciesNear: async () => {
+      attempts += 1;
+      const near = asNear({ total: 2, species: [{ key: 5232437, count: 2 }], datasets: [{ key: INAT_RG, count: 2 }] });
+      if (attempts === 1) return { ...near, total: null, datasets: [], areaError: 'HTTP\u00a0429', areaStatus: 429 };
+      if (attempts === 2) return { ...near, areaError: null, areaStatus: null };
+      if (attempts === 3) return { ...near, total: null, datasets: [], areaError: 'HTTP\u00a0500', areaStatus: 500 };
+      throw new Error('HTTP\u00a0429');
+    },
+  });
+  r.controller.arm();
+  const logged = await captureConsoleError(() => r.controller.handleClick(CLICK));
+  const busy = r.calls.card.at(-1);
+  assert.equal(busy.kind, 'list');
+  assert.equal(busy.filterLine, 'CC0 and CC BY records · 2017–2026 · within 10 km');
+  assert.equal(busy.notice.text, 'GBIF was busy: the record total and top datasets did not load (HTTP\u00a0429).');
+  assert.deepEqual(busy.datasets, []);
+  assert.equal(busy.overview, 'Records by group: birds 2', 'no "other" without the total');
+  assert.deepEqual(busy.sections.map((sct) => sct.heading), ['Birds · 2 records']);
+  assert.ok(logged.some((args) => /area search failed/.test(String(args[0])) && args[1].error === 'HTTP\u00a0429'));
+  assert.ok(!logged.some((args) => /count more records/.test(String(args[0]))), 'no "other" sum against a missing total');
+  await busy.notice.retry();
+  assert.equal(r.calls.near.length, 2, 'Retry sends a new search');
+  const full = r.calls.card.at(-1);
+  assert.deepEqual([full.kind, full.filterLine, full.notice], ['list', 'CC0 and CC BY records · 2017–2026 · within 10 km · 2 records', null]);
+  // review #234: "busy" is GBIF's 429; another failure is said as it is
+  r.controller.arm();
+  await captureConsoleError(() => r.controller.handleClick(CLICK));
+  assert.equal(r.calls.card.at(-1).notice.text, 'The record total and top datasets did not load (HTTP\u00a0500).');
+  // every search failed: speciesNear throws and the card fails, with its Retry
+  r.controller.arm();
+  await captureConsoleError(() => r.controller.handleClick(CLICK));
+  const failed = r.calls.card.at(-1);
+  assert.equal(failed.kind, 'status');
+  assert.equal(failed.message, 'GBIF search failed (HTTP\u00a0429)');
+  assert.equal(typeof failed.retry, 'function');
 });
 
 test('Escape while armed disarms (cursor back, onArmedChange(false)); other keys and Escape when not armed change nothing', () => {
@@ -405,7 +462,7 @@ test('an Escape another control handled keeps What lives here armed; an unhandle
 
 test('a failed name lookup falls back to the taxon key and logs the key; the other names still resolve', async () => {
   const r = rig({
-    near: { total: 9, species: [{ key: 5232437, count: 5 }, { key: 2480528, count: 4 }], datasets: [] },
+    near: asNear({ total: 9, species: [{ key: 5232437, count: 5 }, { key: 2480528, count: 4 }], datasets: [] }),
     speciesName: async (key) => {
       if (key === 2480528) throw new Error('HTTP 503');
       return { key, scientificName: 'Branta canadensis', commonName: 'Canada Goose' };
@@ -415,8 +472,8 @@ test('a failed name lookup falls back to the taxon key and logs the key; the oth
   const logged = await captureConsoleError(() => r.controller.handleClick(CLICK));
   assert.equal(r.calls.list.length, 1, 'the list still shows');
   assert.deepEqual(r.calls.list[0].entries, [
-    { key: 5232437, count: 5, scientificName: 'Branta canadensis', commonName: 'Canada Goose', error: undefined },
-    { key: 2480528, count: 4, scientificName: 'GBIF taxon 2480528', commonName: null, error: 'HTTP 503' },
+    { key: 5232437, count: 5, scientificName: 'Branta canadensis', commonName: 'Canada Goose', error: undefined, group: 'birds' },
+    { key: 2480528, count: 4, scientificName: 'GBIF taxon 2480528', commonName: null, error: 'HTTP 503', group: 'birds' },
   ]);
   assert.equal(logged.length, 1, 'one console.error for the failed name');
   assert.match(logged[0][0], /name lookup failed/);
@@ -433,7 +490,7 @@ test('cancel() aborts the search in flight and disarms; the settled search calls
   const cardCallsAtCancel = r.calls.card.length;
   const logged = await captureConsoleError(async () => {
     r.controller.cancel();
-    pending.searches[0].resolve({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [] });
+    pending.searches[0].resolve(asNear({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [] }));
     await search;
   });
   assert.equal(pending.searches[0].signal.aborted, true, 'cancel aborted the search');
@@ -450,22 +507,31 @@ test('cancel() aborts the search in flight and disarms; the settled search calls
 // F9: above 85° or across ±180° the polygon cannot be built. The search uses geoDistance as before, and the card says
 // gbif.org can't show the circle, linking the same filters with no location, instead of "GBIF search failed".
 test('a click where the circle cannot be a polygon lists species via geoDistance and links gbif.org without a location filter', async () => {
-  const species = { count: 4, facets: [{ field: 'SPECIES_KEY', counts: [{ name: '5232437', count: 4 }] }] };
+  // the area search counts 4 records, the birds' search lists them, every other group has none
+  const searchBody = (url) => {
+    const u = new URL(url);
+    if (u.searchParams.get('facet') === 'datasetKey') return { count: 4, facets: [] };
+    if (u.searchParams.getAll('classKey').join() === '212') return { count: 4, facets: [{ field: 'SPECIES_KEY', counts: [{ name: '5232437', count: 4 }] }] };
+    return { count: 0, facets: [] };
+  };
   const name = { key: 5232437, canonicalName: 'Branta canadensis', vernacularName: 'Canada Goose' };
   for (const [where, ground, radiusKm] of [['north of 85°', Cesium.Cartesian3.fromDegrees(12.5, 86.2), 10], ['across the antimeridian', Cesium.Cartesian3.fromDegrees(179.8, -16.5), 50]]) {
     const urls = [];
-    const client = createBioClient({ fetchImpl: async (url) => { urls.push(url); return { ok: true, status: 200, json: async () => (url.includes('/v1/occurrence/search') ? species : name) }; } });
+    const client = createBioClient({ fetchImpl: async (url) => { urls.push(url); return { ok: true, status: 200, json: async () => (url.includes('/v1/occurrence/search') ? searchBody(url) : name) }; } });
     const r = rig({ ground, client });
     r.params.radiusKm = radiusKm;
     r.controller.arm();
     const logged = await captureConsoleError(() => r.controller.handleClick(CLICK));
     assert.deepEqual(logged, [], `${where}: nothing logged`);
     assert.equal(r.calls.card.some((c) => /failed/.test(c.message ?? '')), false, `${where}: no failure status`);
-    const search = urls.find((u) => u.includes('/v1/occurrence/search'));
-    assert.ok(search, `${where}: the GBIF search was sent`);
-    const sent = new URL(search);
-    assert.equal(sent.searchParams.has('geometry'), false, where);
-    assert.match(sent.searchParams.get('geoDistance') ?? '', new RegExp(`,${radiusKm}km$`), where);
+    const searches = urls.filter((u) => u.includes('/v1/occurrence/search'));
+    assert.equal(searches.length, 1 + LIFE_GROUPS.length, `${where}: the area search and every group's were sent`);
+    for (const search of searches) {
+      const sent = new URL(search);
+      assert.equal(sent.searchParams.has('geometry'), false, where);
+      assert.match(sent.searchParams.get('geoDistance') ?? '', new RegExp(`,${radiusKm}km$`), where);
+    }
+    assert.deepEqual(r.calls.list.at(-1).sections.map((s) => s.heading), ['Birds · 4 records'], `${where}: the birds' section`);
     const list = r.calls.list.at(-1);
     assert.ok(list, `${where}: the list shows`);
     assert.equal(list.footerNote, "gbif.org can't show this area as a circle", where);
@@ -477,7 +543,7 @@ test('a click where the circle cannot be a polygon lists species via geoDistance
   const ordinary = rig();
   ordinary.controller.arm();
   await ordinary.controller.handleClick(CLICK);
-  assert.equal(ordinary.calls.list[0].footerNote ?? null, null, 'positive control: an ordinary point has no note');
+  assert.doesNotMatch(ordinary.calls.list[0].footerNote ?? '', /circle/, 'positive control: an ordinary point has no circle note');
   assert.match(new URL(ordinary.calls.list[0].footerHref).searchParams.get('geometry') ?? '', /^POLYGON/, 'positive control: and the circle link');
 });
 
@@ -492,7 +558,7 @@ test('a search outlines its circle from the start; a second search replaces the 
   const [a] = r.areas.drawn;
   assert.ok(Math.abs(a.lat - 44.46) < 1e-6 && Math.abs(a.lon + 110.83) < 1e-6, 'at the clicked point');
   assert.equal(a.radiusKm, 10);
-  pending.searches[0].resolve({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [] });
+  pending.searches[0].resolve(asNear({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [] }));
   await first;
   assert.deepEqual(r.areas.cleared, [], 'the listed search keeps its outline');
 
@@ -549,7 +615,7 @@ test("a marker's details replacing a search still in flight abort it, so it cann
   assert.equal(r.card.mode, 'list', 'the Searching status shows');
   const logged = await captureConsoleError(async () => {
     r.viewer.selectedEntity = MARKER;
-    pending.searches[0].resolve({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [] });
+    pending.searches[0].resolve(asNear({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [] }));
     await search;
   });
   assert.equal(pending.searches[0].signal.aborted, true, 'the search was aborted');
@@ -658,7 +724,7 @@ test('centreMark: two crossing arms through the clicked point, each end on a cir
 
 test('a Retry replaces the failed search outline with its own', async () => {
   let attempts = 0;
-  const r = rig({ speciesNear: async () => { attempts += 1; if (attempts === 1) throw new Error('HTTP 503'); return { total: 2, species: [{ key: 5232437, count: 2 }], datasets: [] }; } });
+  const r = rig({ speciesNear: async () => { attempts += 1; if (attempts === 1) throw new Error('HTTP 503'); return asNear({ total: 2, species: [{ key: 5232437, count: 2 }], datasets: [] }); } });
   r.controller.arm();
   await captureConsoleError(() => r.controller.handleClick(CLICK));
   assert.equal(r.areas.drawn.length, 1, 'a failed search keeps the outline of the spot Retry would search');
@@ -757,10 +823,10 @@ test('the layer rows show while GBIF is still searching and stay when the list a
   assert.deepEqual(calls.status.at(-1).layers, ['🗺️ Land cover: reading…']);
   lc.resolve(LC_ROW);
   await until(() => calls.setLayers.length === 1, 'the readout row');
-  assert.deepEqual(calls.setLayers[0], ['🗺️ Land cover: Evergreen Broadleaf Forests · 2024-01-01']);
-  pending.searches[0].resolve({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [] });
+  assert.deepEqual(calls.setLayers[0], ['🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024-01-01']);
+  pending.searches[0].resolve(asNear({ total: 5, species: [{ key: 5232437, count: 5 }], datasets: [] }));
   await done;
-  assert.deepEqual(calls.list.at(-1).layers, ['🗺️ Land cover: Evergreen Broadleaf Forests · 2024-01-01']);
+  assert.deepEqual(calls.list.at(-1).layers, ['🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024-01-01']);
 });
 
 test('a failed readout marks its row, the species list still shows', async () => {
@@ -790,7 +856,7 @@ test('a newer click drops the older click\'s late rows', async () => {
   await until(() => calls.setLayers.length === 1, 'the second click\'s row');
   first.resolve({ ...LC_ROW, text: 'Barren' });
   for (let i = 0; i < 20; i += 1) await tick();
-  assert.deepEqual(calls.setLayers, [['🗺️ Land cover: Evergreen Broadleaf Forests · 2024-01-01']]);
+  assert.deepEqual(calls.setLayers, [['🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024-01-01']]);
 });
 
 test('each readout status reads as a sentence with its own date', async () => {
@@ -808,7 +874,7 @@ test('each readout status reads as a sentence with its own date', async () => {
     '🗺️ Land cover: no data at or before 2000-06-01',
     '🌃 Night lights: view only (no values)',
     '🗺️ Land cover: outside the map',
-    '♨️ Surface temp: 25.6 °C · 2026-08-21',
+    '♨️ Surface temp: 25.6 °C · data of 2026-08-21',
   ]);
 });
 
@@ -849,4 +915,219 @@ test('a layer turned off before its reading lands says so, instead of reading…
 test('a gap with no selected time does not end on an empty date', () => {
   assert.equal(layerRowText({ ...LC_ROW, status: 'gap', observed: null }), '🗺️ Land cover: no date served yet');
   assert.equal(layerRowText({ ...LC_ROW, status: 'gap', observed: '2000-06-01T00' }), '🗺️ Land cover: no data at or before 2000-06-01');
+});
+
+// critic 2026-12-05: a click on sea surface temperature gave coordinates and no temperature; only an armed WHAT LIVES HERE read layers.
+const SST_ROW = { id: 'oisst', name: 'Sea surface temperature', icon: '🌡️', status: 'value', text: '26 °C', date: '2026-12-03' };
+const SST = () => [{ icon: '🌡️', name: 'Sea surface temperature', result: Promise.resolve(SST_ROW) }];
+
+test('not armed, a ground click with a value layer on reads it at the spot, marks the spot, and searches nothing', async () => {
+  const { controller, calls, areas } = rig({ readLayers: SST });
+  const done = controller.handleClick(CLICK);
+  assert.ok(done, 'a reading started');
+  assert.equal(calls.status.length, 1);
+  assert.equal(calls.status[0].heading, SPOT_HEADING);
+  assert.match(calls.status[0].message, /^44\.46\W+N, 110\.83\W+W$/, 'the spot, as the pointer readout writes it');
+  assert.deepEqual(calls.status[0].layers, ['🌡️ Sea surface temperature: reading…']);
+  await done;
+  assert.deepEqual(calls.setLayers.at(-1), ['🌡️ Sea surface temperature: 26 °C · data of 2026-12-03']);
+  assert.equal(calls.near.length, 0, 'no GBIF search');
+  assert.equal(areas.drawn.length, 1);
+  assert.ok(areas.drawn[0].markKm > 0 && areas.drawn[0].radiusKm === undefined, 'a cross, not a search circle');
+  assert.equal(controller.armed, false);
+});
+
+test('not armed: no value layer on, a marker or the sky does nothing; armed, the same click still searches', async () => {
+  const none = rig({ readLayers: () => [] });
+  assert.equal(none.controller.handleClick(CLICK), null);
+  assert.equal(none.calls.status.length + none.areas.drawn.length, 0);
+  const marker = rig({ readLayers: SST, picked: { id: 'occ:1' } });
+  assert.equal(marker.controller.handleClick(CLICK), null);
+  const sky = rig({ readLayers: SST, ground: null });
+  assert.equal(sky.controller.handleClick(CLICK), null);
+  assert.equal(marker.calls.status.length + sky.calls.status.length, 0);
+  // positive control: armed, a ground click is a species search with the rows beside it
+  const armed = rig({ readLayers: SST });
+  armed.controller.arm();
+  await armed.controller.handleClick(CLICK);
+  assert.equal(armed.calls.near.length, 1);
+  assert.equal(armed.calls.list.at(-1).heading, HEADING);
+});
+
+test('a spot reading replaces a search: the search is aborted and its circle goes; arming again removes the cross and drops late rows', async () => {
+  const sst = deferred();
+  const pending = pendingNear();
+  const { controller, calls, areas } = rig({ speciesNear: pending.speciesNear, readLayers: () => [{ icon: '🌡️', name: 'Sea surface temperature', result: sst.promise }] });
+  controller.arm();
+  void controller.handleClick(CLICK);
+  await until(() => pending.searches.length === 1, 'the GBIF search');
+  const reading = controller.handleClick(CLICK); // not armed any more: a spot reading
+  assert.equal(pending.searches[0].signal.aborted, true, 'the search is aborted');
+  assert.deepEqual(areas.cleared, [areas.drawn[0]], 'its circle is gone');
+  assert.ok(areas.drawn[1].markKm > 0);
+  controller.arm();
+  assert.deepEqual(areas.cleared, [areas.drawn[0], areas.drawn[1]], 'arming removes the cross');
+  sst.resolve(SST_ROW);
+  await reading;
+  assert.deepEqual(calls.setLayers.filter((rows) => rows.some((r) => r.includes('26 °C'))), [], 'the late row does not land on the prompt');
+});
+
+test('a spot reading whose layer list throws says so on the card and logs it', async () => {
+  const logged = await captureConsoleError(async () => {
+    const { controller, calls } = rig({ readLayers: () => { throw new Error('boom'); } });
+    await controller.handleClick(CLICK);
+    assert.deepEqual(calls.status.at(-1).layers, ['⚠ map layers could not be read: boom']);
+  });
+  assert.equal(logged.length, 1);
+  assert.match(String(logged[0][0]), /could not list the map layers/);
+});
+
+test('spotMark: a north–south and an east–west arm through the spot, each end markKm away', () => {
+  const [ns, ew] = spotMark({ lat: 10, lon: 20, markKm: 111.2 });
+  assert.ok(Math.abs(ns[0].lat - 11) < 0.01 && Math.abs(ns[1].lat - 9) < 0.01 && Math.abs(ns[0].lon - 20) < 1e-6);
+  assert.ok(Math.abs(ew[0].lon - ew[1].lon) > 1.9 && Math.abs(ew[0].lat - 10) < 0.01);
+  // the default primitive draws the cross alone for a spot, circle and cross for a search
+  assert.equal(areaOutlinePrimitive({ lat: 10, lon: 20, markKm: 5 }).geometryInstances.length, 2);
+  assert.equal(areaOutlinePrimitive({ lat: 10, lon: 20, radiusKm: 10 }).geometryInstances.length, 3);
+});
+
+test('review #211: not armed, a click another layer claims (a bird radar\'s drape) is left to it; armed, it is still a search', async () => {
+  const claimed = rig({ readLayers: SST, groundClaimed: () => true });
+  assert.equal(claimed.controller.handleClick(CLICK), null);
+  assert.equal(claimed.calls.status.length + claimed.areas.drawn.length, 0, 'no card, no cross over the radar popup');
+  claimed.controller.arm();
+  await claimed.controller.handleClick(CLICK);
+  assert.equal(claimed.calls.near.length, 1, 'armed, the search is the click\'s (birds stands aside by its own guard)');
+  // positive control: unclaimed, the same click reads the spot
+  const free = rig({ readLayers: SST, groundClaimed: () => false });
+  await free.controller.handleClick(CLICK);
+  assert.equal(free.calls.status[0].heading, SPOT_HEADING);
+});
+
+// critic 2026-12-05: on a phone the prompt said "Click" and "Esc" (no Escape key there), and the result card covered the
+// tapped spot. A touch screen is told to tap and that × cancels; each card about a spot asks revealSpot to keep it in view.
+test('a touch screen is told to tap and that × cancels; a mouse to click, with Esc', () => {
+  const phone = rig({ touch: () => true, ground: null });
+  phone.controller.arm();
+  assert.equal(phone.calls.status.at(-1).message, 'Tap a spot on the globe. × cancels.');
+  phone.controller.handleClick(CLICK);
+  assert.equal(phone.calls.status.at(-1).message, 'Tap on the globe, not the sky.');
+  const desk = rig({ touch: () => false, ground: null });
+  desk.controller.arm();
+  assert.equal(desk.calls.status.at(-1).message, 'Click a spot on the globe. Esc or × cancels.');
+  desk.controller.handleClick(CLICK);
+  assert.equal(desk.calls.status.at(-1).message, 'Click on the globe, not the sky.');
+});
+
+test('the spot is revealed after a spot reading, after the search status and again after the taller list', async () => {
+  const shown = [];
+  const spot = rig({ readLayers: SST, revealSpot: (p) => shown.push({ ...p, after: 'spot' }) });
+  await spot.controller.handleClick(CLICK);
+  assert.equal(shown.length, 1);
+  assert.ok(Math.abs(shown[0].lat - 44.46) < 1e-6 && Math.abs(shown[0].lon + 110.83) < 1e-6);
+  const searched = [];
+  const search = rig({ revealSpot: (p) => searched.push(p) });
+  search.controller.arm();
+  await search.controller.handleClick(CLICK);
+  assert.equal(searched.length, 2, 'status, then list');
+  // a search names its circle's radius, so the circle is kept in view too (critic 4, 2026-12-08); a read spot is a cross, with no radius
+  assert.deepEqual(searched.map((p) => p.radiusKm), [10, 10]);
+  assert.equal(shown[0].radiusKm, undefined);
+  // positive control: a marker click or no value layer reveals nothing
+  const none = [];
+  rig({ readLayers: () => [], revealSpot: (p) => none.push(p) }).controller.handleClick(CLICK);
+  assert.equal(none.length, 0);
+});
+
+// review #215: the empty and failed searches end on a card of their own, longer than "Searching…" (and the failure adds Retry),
+// so each is revealed too.
+test('the spot is revealed again when a search finds nothing or fails', async () => {
+  const empty = [];
+  const e = rig({ near: asNear({ total: 0, species: [], datasets: [] }), revealSpot: (p) => empty.push(p) });
+  e.controller.arm();
+  await e.controller.handleClick(CLICK);
+  assert.match(e.calls.status.at(-1).message, /^No CC0\/CC BY records/);
+  assert.equal(empty.length, 2, 'status, then the no-records card');
+  const failed = [];
+  const f = rig({ nearError: new Error('HTTP 503'), revealSpot: (p) => failed.push(p) });
+  f.controller.arm();
+  await f.controller.handleClick(CLICK);
+  assert.match(f.calls.status.at(-1).message, /^GBIF search failed/);
+  assert.equal(failed.length, 2, 'status, then the failure card');
+});
+
+test('a yearly layer\'s row names its year (dateLabel); a day stays a day', () => {
+  assert.equal(layerRowText({ ...LC_ROW, dateLabel: '2024' }), '🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024');
+  assert.equal(layerRowText({ ...LC_ROW, status: 'nodata', dateLabel: '2024' }), '🗺️ Land cover: no data here in 2024');
+  assert.equal(layerRowText({ ...LC_ROW, status: 'nodata' }), '🗺️ Land cover: no data here on 2024-01-01');
+  assert.equal(layerRowText(LC_ROW), '🗺️ Land cover: Evergreen Broadleaf Forests · data of 2024-01-01');
+});
+
+// critic 2026-12-05: a list 98% from eBird gave no hint that it ranks what birders log. One dataset holding half or more of the
+// records gets its share in the datasets heading; a mixed list keeps the plain heading. Live QA 2026-12-07: as a foot note
+// joined to the circle note it took three lines and starved the species rows, so it lives in the heading's one line.
+test('datasetLean puts the share of a dataset holding at least half the records in the datasets heading', async () => {
+  const { datasetLean, LEAN_SHARE } = await import('./whatLivesHere.js');
+  assert.equal(LEAN_SHARE, 0.5);
+  const ebird = { total: 1000, datasets: [{ key: 'a', count: 30 }, { key: 'b', count: 970 }] };
+  assert.equal(datasetLean({ total: 1000, datasets: [{ key: 'b', count: 970 }, { key: 'a', count: 30 }] }, []), 'Top datasets · one holds 97% of records');
+  assert.equal(datasetLean(ebird, [{ title: 'iNat' }, { title: 'eBird' }]), 'Top datasets · eBird holds 97% of records', 'not listed first: named');
+  assert.equal(datasetLean({ total: 10, datasets: [{ key: 'a', count: 5 }] }, [{ title: null }]), 'Top datasets · one holds 50% of records', 'at the bound');
+  assert.equal(datasetLean({ total: 10, datasets: [{ key: 'a', count: 4 }, { key: 'b', count: 4 }] }, []), null, 'positive control: mixed');
+  assert.equal(datasetLean({ total: 0, datasets: [] }, []), null);
+  // through the card: the default rig's one dataset holds all 5 records
+  const r = rig();
+  r.controller.arm();
+  await r.controller.handleClick(CLICK);
+  assert.equal(r.calls.list[0].datasetsHeading, 'Top datasets · one holds 100% of records');
+  assert.equal(r.calls.list[0].footerNote, null, 'the foot note is the circle note alone, and this circle is one');
+});
+
+// Critic 2026-12-07: Central Park, 10 km, listed 10 birds and "98% of records from the first" (eBird). The card names every group with
+// records and its count in one line, then each group's top species under its own heading. Counts from the live searches, 2026-12-07.
+const CENTRAL_PARK = (() => {
+  const totals = { birds: 3711162, mammals: 980, herps: 292, fish: 0, insects: 6066, plants: 23436, fungi: 600 };
+  const groups = LIFE_GROUPS.map(({ id, label, short }, i) => ({ id, label, short, total: totals[id], species: totals[id] ? [{ key: 100 + i, count: 10, group: id }] : [], error: null }));
+  return { total: 3745233, datasets: [], groups, species: groups.flatMap((g) => g.species) };
+})();
+
+test('groupsOverview names each group with records, most first, then the records in none of them, said as records in no listed group', () => {
+  // critic 5 (2026-12-08): "other 2.6K" read as a group named Other, which the list has no heading for
+  assert.equal(groupsOverview(CENTRAL_PARK), 'Records by group: birds 3.7M · plants 23.4K · insects 6.1K · mammals 980 · fungi & lichens 600 · reptiles & amphibians 292 · 2.7K in no listed group');
+  // a failed group is named as failed, and the rest cannot be told apart then
+  const failed = { ...CENTRAL_PARK, groups: CENTRAL_PARK.groups.map((g) => (g.id === 'plants' ? { ...g, total: null, species: [], error: 'timeout' } : g)) };
+  assert.equal(groupsOverview(failed), 'Records by group: birds 3.7M · insects 6.1K · mammals 980 · fungi & lichens 600 · reptiles & amphibians 292 · plants: search failed');
+  // nothing in any group: only the records in none
+  const none = { total: 12, datasets: [], groups: LIFE_GROUPS.map(({ id, label, short }) => ({ id, label, short, total: 0, species: [], error: null })), species: [] };
+  assert.equal(groupsOverview(none), 'Records by group: 12 in no listed group');
+  // every part of the line but that one is a listed group's short name: nothing else reads as a group
+  const shorts = new Set(LIFE_GROUPS.map((g) => g.short));
+  const parts = groupsOverview(CENTRAL_PARK).replace('Records by group: ', '').split(' · ');
+  assert.deepEqual(parts.filter((part) => !shorts.has(part.replace(/ [\d.]+[KM]?$/, ''))), ['2.7K in no listed group']);
+});
+
+test('groupSections: a heading per group with species, most records first, each with its own entries', () => {
+  const entries = CENTRAL_PARK.species.map((s) => ({ key: s.key, count: s.count, scientificName: `S${s.key}`, commonName: null, group: s.group }));
+  const sections = groupSections(CENTRAL_PARK, entries);
+  assert.deepEqual(sections.map((s) => s.heading), ['Birds · 3,711,162 records', 'Plants · 23,436 records', 'Insects · 6,066 records', 'Mammals · 980 records', 'Fungi and lichens · 600 records', 'Reptiles and amphibians · 292 records']);
+  assert.ok(sections.every((s) => s.entries.length === 1 && s.entries.every((e) => e.group === LIFE_GROUPS.find((g) => s.heading.startsWith(g.label)).id)));
+  // a failed group keeps a section, last, that says so; a group with records but no species (genus-level only) has none
+  const mixed = { ...CENTRAL_PARK, groups: CENTRAL_PARK.groups.map((g) => (g.id === 'birds' ? { ...g, total: null, species: [], error: 'HTTP 503' } : g.id === 'fungi' ? { ...g, species: [] } : g)) };
+  const headings = groupSections(mixed, entries.filter((e) => e.group !== 'birds' && e.group !== 'fungi')).map((s) => s.heading);
+  assert.deepEqual(headings, ['Plants · 23,436 records', 'Insects · 6,066 records', 'Mammals · 980 records', 'Reptiles and amphibians · 292 records', 'Birds: GBIF search failed (HTTP 503)']);
+});
+
+test('the card shows the overview and the group sections; a group search that failed is logged with the group', async () => {
+  const near = { ...CENTRAL_PARK, groups: CENTRAL_PARK.groups.map((g) => (g.id === 'fish' ? { ...g, total: null, error: 'timeout' } : g)) };
+  const r = rig({ near, realCard: true, speciesName: async (key) => ({ key, scientificName: `Species ${key}`, commonName: `Common ${key}` }) });
+  r.controller.arm();
+  const logged = await captureConsoleError(() => r.controller.handleClick(CLICK));
+  assert.deepEqual(logged.map((args) => [args[0], args[1].group, args[1].error]), [['[what-lives-here] GBIF group search failed', 'fish', 'timeout']]);
+  const root = r.card.element;
+  assert.match(root.querySelector('.bio-card-overview').textContent, /^Records by group: birds 3\.7M · plants 23\.4K/);
+  const body = root.querySelector('.bio-card-body');
+  const kinds = body.children.map((c) => (c.className === 'bio-card-group' ? `# ${c.textContent}` : c.children[0].textContent));
+  assert.deepEqual(kinds.slice(0, 4), ['# Birds · 3,711,162 records', 'Common 100', '# Plants · 23,436 records', 'Common 105']);
+  assert.equal(kinds.at(-1), '# Fish: GBIF search failed (timeout)');
+  assert.equal(body.children.filter((c) => c.className === 'bio-card-row').length, 6, 'one row per group with species');
 });

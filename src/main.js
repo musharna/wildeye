@@ -21,6 +21,7 @@ import { hotspotsLayer } from './data/hotspots.js';
 import speciesLayer, { DEFAULT_SPECIES_PARAMS } from './data/species.js';
 import { createBioClient } from './bio/gbif.js';
 import { createWhatLivesHere } from './bio/whatLivesHere.js';
+import { createRevealSpot } from './bio/revealSpot.js';
 import { createShortViewportRegions, SHORT_VIEWPORT_QUERY } from './bio/shortViewport.js';
 import { createSpeciesPanel } from './bio/speciesPanel.js';
 import { createPhoneFold } from './bio/phoneFold.js';
@@ -66,12 +67,12 @@ import { obisGridLayer } from './data/obisGrid.js';
 import { protectedAreasLayer } from './data/protectedAreas.js';
 import { cameraTrapsLayer, ednaLayer } from './data/gbifMethodGrid.js';
 import { invasivesLayer } from './data/invasives.js';
-import { installDrapeExclusivity } from './data/drapeExclusive.js';
+import { installDrapeExclusivity, replacedNotice } from './data/drapeExclusive.js';
 import { createCompare, encodeCompareParam, decodeCompareParam } from './compare.js';
 import { installCompareUi } from './compareUi.js';
 import { installAbout } from './about.js';
 import { stackAboveChrome } from './bottomStack.js';
-import { createObservedTime, attachObservedTime, installObservedTimeUi } from './observedTime.js';
+import { createObservedTime, attachObservedTime, installObservedTimeUi, rowTimeText, labelUnit, restoreSharedInstant } from './observedTime.js';
 import { LAYER_STATE_REGISTRY } from './data/layerState.js';
 import { LAYER_GROUPS } from './data/layerGroups.js';
 import { registerDataCredits } from './data/dataCredits.js';
@@ -264,7 +265,13 @@ async function init() {
         governorRequestRender('compare-divider');
       },
     });
-    installDrapeExclusivity(dataManager, drapeIds, { exempt: compare.exempt });
+    installDrapeExclusivity(dataManager, drapeIds, {
+      exempt: compare.exempt,
+      onReplaced: ({ off }) => {
+        const nameOf = new Map(dataManager.getAll().map((l) => [l.id, l.name]));
+        dataManager.showPanelNotice(replacedNotice(off.map((id) => nameOf.get(id) || id)));
+      },
+    });
     styleManager.shareLinkManager.setCompareParamProvider(() => encodeCompareParam(compare.getState()));
     compare.subscribe(() => styleManager.shareLinkManager.onCompareStateChange());
     const initialCmp = styleManager.initialCompareParam;
@@ -309,8 +316,36 @@ async function init() {
     // serve (getObservedExtent), so it cannot advertise hours no layer has data for.
     const observedTime = createObservedTime();
     const observedLayers = [birdsLayer, crwBleachingLayer, oisstLayer, chlorALayer, cmemsPftLayer, crwDhwLayer, crwHotspotLayer, crwSeaIceLayer, mhwLayer, ndviLayer, soilMoistureLayer, cmemsO2Layer, cmemsPhLayer, cmemsZoocLayer, occurrencesLayer, tracksLayer, wastewaterLayer, otnLayer, hpaiLayer, neonLayer, gfwLayer, whispersLayer, arbonetLayer, biotimeLayer, phenologyLayer, neonVectorsLayer, cetaceansLayer, droughtLayer, h5n1Layer, firesLayer, riversLayer, ...gibsLayers.filter((l) => l !== gibsBiomassLayer), esriLulcLayer, hansenLossLayer, humanFootprintLayer, malariaLayer, biiLayer, seagrassLayer, mangrovesLayer, haedatLayer];
-    attachObservedTime(observedTime, dataManager, observedLayers);
+    attachObservedTime(observedTime, dataManager, observedLayers, { requestRender: governorRequestRender });
     installObservedTimeUi(observedTime, dataManager, observedLayers);
+    // The share link carries the bar's instant when it is off Live (ot=). A link's instant waits for the restored layers' spans
+    // (restoreSharedInstant); until it lands the link keeps naming it, so the address bar does not drop to Live in between.
+    let sharedInstant = styleManager.initialObservedTimeMs;
+    styleManager.shareLinkManager.setObservedTimeProvider(() => observedTime.getMs() ?? sharedInstant);
+    observedTime.subscribe(() => styleManager.shareLinkManager.onObservedTimeChange());
+    if (sharedInstant !== null) {
+      styleManager.initialRestorePromise
+        .then(() => restoreSharedInstant(observedTime, sharedInstant, {
+          layerIds: observedLayers.map((l) => l.id),
+          isEnabled: (id) => dataManager.isEnabled(id),
+        }))
+        .then((r) => {
+          if (r.status === 'clamped' || r.status === 'no-span') console.warn(`[observedTime] share link ot=${new Date(sharedInstant).toISOString()}: ${r.status}, bar at ${r.iso ?? 'Live'}`);
+        })
+        .catch((e) => console.error('[observedTime] share link time not restored:', e))
+        .finally(() => {
+          sharedInstant = null;
+          styleManager.shareLinkManager.onObservedTimeChange();
+        });
+    }
+    // A layer that follows the time bar says which time its row shows once the bar is scrubbed, not when it was fetched,
+    // and where the bar is past that layer's own data, the edge it stops at (review #218).
+    const shownAt = (id) => {
+      const module = observedLayers.find((l) => l.id === id);
+      return module ? rowTimeText(observedTime.getMs(), observedTime.layerSpan(id), labelUnit([module], () => true)) : null;
+    };
+    dataManager.setObservedLabel(shownAt);
+    observedTime.subscribe(() => dataManager.setObservedLabel(shownAt));
     installAbout({ doc: document });
     // After the time bar's store exists: a scrub relabels each compare side (a gap has no restack).
     const compareUi = installCompareUi({
@@ -322,6 +357,13 @@ async function init() {
       groups: LAYER_GROUPS,
       onRestack: onDrapeRestack,
       observedTime,
+      // the divider's line stops short of these (and of the Compare panel) where it crosses them (critic 2026-12-07)
+      clearOf: () => [
+        ...['title-bar', 'top-center-actions', 'observed-time', 'command-dock', 'cesium-credits'].map((id) => document.getElementById(id)),
+        ...document.querySelectorAll('#left-panel-stack > *'),
+        // the captions hang below the top buttons' box (style.css: top: calc(100% + 3px))
+        ...document.querySelectorAll('#top-center-actions .action-label'),
+      ],
     });
     // Bottom-centre is one stack above the dock and the map credits: time bar, then compare pill | panel.
     // The details card (made below) sits beside it: its CSS bottom is a constant, the stack's is measured, so where
@@ -336,9 +378,14 @@ async function init() {
       beside: () => [document.getElementById('bio-card')],
       // the open Layers / Species panels: the time bar moves right of them instead of sitting under them
       walls: () => [...document.querySelectorAll('#left-panel-stack > *')], // a collapsed one is a header up top: no overlap
-      dodge: () => [document.getElementById('observed-time')],
+      // and so does the Compare panel: the open Layers panel hid its left picker and date (critic 2026-12-05)
+      dodge: () => [document.getElementById('observed-time'), compareUi.panel],
       topAnchored: () => window.matchMedia(SHORT_VIEWPORT_QUERY).matches,
     });
+    // Compare opening or closing re-places the stack (after compareUi's own listener has shown or hidden the panel): its
+    // ResizeObserver did not reliably see the panel's display change, so the panel stayed under the open Layers panel
+    // unless something else resized later (2026-12-06).
+    compare.subscribe(() => bottomStack.place());
     // Restoration starts only after the complete production registry is sealed.
     dataManager.finalizeRegistrations(LAYER_STATE_REGISTRY);
     if (import.meta.env.DEV) {
@@ -393,8 +440,8 @@ async function init() {
       client: bioClient,
       card: bioCard,
       getParams: () => dataManager.getLayerParams('species') || DEFAULT_SPECIES_PARAMS,
-      onPickSpecies: ({ taxonKey, name }) => {
-        speciesPanel?.chooseTaxon({ taxonKey, name }).catch((error) => console.error('[species] could not map the picked species', { taxonKey, error }));
+      onPickSpecies: ({ taxonKey, name, scientificName }) => {
+        speciesPanel?.chooseTaxon({ taxonKey, name, scientificName }).catch((error) => console.error('[species] could not map the picked species', { taxonKey, error }));
       },
       onArmedChange: (armed, reason) => {
         phoneFold.onArmedChange(armed, reason);
@@ -403,6 +450,17 @@ async function init() {
         if (reason === 'pick') { groundPickInFlight = true; setTimeout(() => { groundPickInFlight = false; }, 0); }
       },
       readLayers: readGibsLayers,
+      groundClaimed: (position) => birdsLayer.claimsGroundClick(position),
+      // A card over its own spot (a phone's wide card, a tap low on the screen) pans the globe to show the spot above it.
+      revealSpot: createRevealSpot({
+        viewer,
+        cardElement: bioCard.element,
+        // the lowest edge of the chrome in the spot's column: the panels and the title and actions at the top
+        topOf: (spot) => Math.max(0, ...[...document.querySelectorAll('#left-panel-stack > *, #title-bar, #top-center-actions')]
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.height > 0 && r.left <= spot.x && spot.x <= r.right && r.top < spot.y)
+          .map((r) => r.bottom)),
+      }),
     });
     // A ground click while "what lives here" is armed is its search, not a click on a radar's drape.
     birdsLayer.setGroundClickGuard(() => Boolean(whatLivesHere?.armed) || groundPickInFlight);

@@ -135,9 +135,10 @@ export function createHaedatLayer({ fetchImpl = (u) => fetch(u) } = {}) {
   const rebuild = () => {
     if (!_dataSource || !_data) return;
     const es = _dataSource.entities;
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
+    es.removeAll();
     es.suspendEvents();
     try {
-      es.removeAll();
       _shown = 0;
       for (const p of _data.positions) {
         const e = positionEntity(p, _year, _data.source);

@@ -757,13 +757,19 @@ export function createBirdsLayer() {
    * columns off by default the drape is the only thing there to click. Not while another tool owns ground clicks.
    */
   function selectRadarUnder(viewer, position) {
-    if (!_params.drape || !_columnSites.length || _groundClickBlocked()) return;
+    if (_groundClickBlocked()) return;
+    const ent = radarEntityUnder(viewer, position);
+    if (ent) viewer.selectedEntity = ent;
+  }
+
+  /** The popup entity of the radar whose drape is under a window position, or null (layer off, no drape, outside every range). */
+  function radarEntityUnder(viewer, position) {
+    if (!_enabled || !_params.drape || !_columnSites.length) return null;
     const ground = viewer.camera.pickEllipsoid(position, viewer.scene.globe.ellipsoid);
-    if (!ground) return;
+    if (!ground) return null;
     const c = Cesium.Cartographic.fromCartesian(ground);
     const site = radarAt(Cesium.Math.toDegrees(c.longitude), Cesium.Math.toDegrees(c.latitude), _columnSites);
-    const ent = site && _dataSource?.entities.getById(`birds:${site}`);
-    if (ent) viewer.selectedEntity = ent;
+    return (site && _dataSource?.entities.getById(`birds:${site}`)) || null;
   }
 
   const layer = {
@@ -834,6 +840,11 @@ export function createBirdsLayer() {
     setRowControlsListener(listener) { _rowControlsListener = typeof listener === 'function' ? listener : null; },
     /** blocked() true = a ground click belongs to another tool (What lives here, armed) and must not open a radar. */
     setGroundClickGuard(blocked) { _groundClickBlocked = typeof blocked === 'function' ? blocked : () => false; },
+    /**
+     * True when a bare-globe click at this window position opens a radar's popup (review #211): an unarmed What lives here
+     * then leaves the click to the radar instead of reading the value layers over it.
+     */
+    claimsGroundClick(position) { return Boolean(_viewer && radarEntityUnder(_viewer, position)); },
 
     /** Rebuild the per-radar columns from a FeatureCollection. Returns the count. */
     _renderColumns(gj, nights = null, seasons = null) {

@@ -1,5 +1,6 @@
 import * as Cesium from "cesium";
 import { extentFromWeekDates, pluck } from "./observedExtent.js";
+import { titleCaseName } from "./textCase.js";
 
 /**
  * HPAI detections in wild birds by county (polygon contract): one filled polygon per
@@ -98,7 +99,7 @@ export function describeCounty(p, scope, sum, source = {}) {
   const rows = Object.entries(sum.sp)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 6)
-    .map(([k, v]) => `${esc(k)}: ${v}`)
+    .map(([k, v]) => `${esc(titleCaseName(k))}: ${v}`)
     .join(" · ");
   return (
     `<b>${esc(p.name)} County, ${esc(p.st)}</b><br>` +
@@ -171,11 +172,15 @@ export function createHpaiLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
-    for (const f of _features)
-      for (const e of countyEntities(f, _observed, _today, _source)) es.add(e);
-    es.resumeEvents();
+    es.suspendEvents();
+    try {
+      for (const f of _features)
+        for (const e of countyEntities(f, _observed, _today, _source)) es.add(e);
+    } finally {
+      es.resumeEvents();
+    }
   };
   const classCounts = () => {
     const c = {};
@@ -237,7 +242,6 @@ export function createHpaiLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:HPAI] Load error:", e);
         _lastError = `hpai.geojson load error: ${e?.message || e}`;
         return false;

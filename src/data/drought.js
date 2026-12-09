@@ -125,13 +125,17 @@ export function createDroughtLayer() {
     if (!_dataSource) return;
     const scope = scopeNow();
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
-    if (scope.week)
-      for (const f of _features)
-        if (f.properties?.w === scope.week.w)
-          for (const e of categoryEntities(f, scope, _source)) es.add(e);
-    es.resumeEvents();
+    es.suspendEvents();
+    try {
+      if (scope.week)
+        for (const f of _features)
+          if (f.properties?.w === scope.week.w)
+            for (const e of categoryEntities(f, scope, _source)) es.add(e);
+    } finally {
+      es.resumeEvents();
+    }
   };
   const classAreas = () => {
     const c = {};
@@ -194,7 +198,6 @@ export function createDroughtLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:Drought] Load error:", e);
         _lastError = `drought.geojson load error: ${e?.message || e}`;
         return false;

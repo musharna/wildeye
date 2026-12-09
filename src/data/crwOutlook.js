@@ -42,7 +42,7 @@ async function decodeInBrowser(url, fetchImpl) {
 export function createCrwOutlookLayer({ fetchImpl = (u) => fetch(u), decodeImage = decodeInBrowser, ...drapeOptions } = {}) {
   const drape = createRasterDrapeLayer({
     id: 'crw-outlook', name: 'Coral bleaching heat stress outlook, next four months', icon: '🔮', source: 'NOAA Coral Reef Watch',
-    alpha: 0.75, zrank: 85, ...drapeOptions,
+    zrank: 85, ...drapeOptions,
   });
   let enabled = false;
   let grid = null; // { key, image } for the issue last read

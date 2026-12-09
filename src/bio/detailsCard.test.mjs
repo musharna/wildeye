@@ -156,10 +156,12 @@ function fakeViewer() {
   };
 }
 
-// R13-M1: the body and the foot are the two children of .bio-card-main, the grid that shares the card's height between them (style.css).
+// R13-M1: the body and the foot are the two lists of .bio-card-main, the grid that shares the card's height between them (style.css), with the
+// list's "more species ↓" cue between them, drawn over the body's last line, where the list is cut, and named apart from the Top datasets
+// rows' "more ↓" (critic 2026-12-08: two identical cues, the list's on its first heading far from the cut). The groups overview (critic 2026-12-07) is a fixed line between the filter and the grid, so it shows however far the list scrolls.
 test('the card skeleton puts the body and the foot in the shared grid', () => {
   const card = createDetailsCard({ viewer: fakeViewer(), doc: cardDoc(), sanitize: (html) => html });
-  assert.ok(card.element.innerHTML.includes('<div class="bio-card-filter"></div><div class="bio-card-main"><div class="bio-card-body"></div><div class="bio-card-foot"></div></div>'), card.element.innerHTML);
+  assert.ok(card.element.innerHTML.includes('<div class="bio-card-filter"></div><div class="bio-card-overview"></div><div class="bio-card-main"><div class="bio-card-body"></div><span class="bio-card-body-more" aria-hidden="true">more species ↓</span><div class="bio-card-foot"></div></div>'), card.element.innerHTML);
 });
 
 test('detail mode renders only what the sanitizer returns', () => {
@@ -296,6 +298,101 @@ test('a list too tall for its card folds the Top datasets block, then the note, 
   assert.deepEqual([...classes], [], 'a status card never folds');
 });
 
+// qa-species landscape-regions, 568x320 (2026-12-08): with the "Records by group" line the card's credit link was cut and no species row
+// was whole after both folds. The line repeats the group headings' counts, so it folds first, before the Top datasets block (and its
+// "one holds N% of records" caveat); with room it stays (positive control).
+test('a list with a groups overview folds it first, before the datasets and the note, and only when it does not fit', () => {
+  const doc = cardDoc();
+  const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });
+  const root = card.element;
+  const classes = new Set();
+  root.classList = { add: (c) => classes.add(c), remove: (...cs) => cs.forEach((c) => classes.delete(c)), contains: (c) => classes.has(c) };
+  const main = root.querySelector('.bio-card-main');
+  let room = 166;
+  const order = [];
+  Object.defineProperty(main, 'clientHeight', { get: () => room + (classes.has('bio-card--fold-overview') ? 31 : 0) });
+  Object.defineProperty(main, 'scrollHeight', { get: () => { order.push([...classes].join()); return 230 - (classes.has('bio-card--fold-datasets') ? 24 : 0) - (classes.has('bio-card--fold-note') ? 18 : 0); } });
+  const base = { heading: 'What lives here', filterLine: 'x', overview: 'Records by group: birds 3.7M · plants 22.7K · insects 6K', entries: [{ key: 1, count: 1, scientificName: 'A b', commonName: null }], onRow: () => {}, footer: 'Occurrence data: GBIF.org, CC0 and CC BY records, all locations', footerHref: 'https://www.gbif.org/occurrence/search', footerNote: "gbif.org can't show this area as a circle", datasets: [{ key: INAT_RG, count: 1, title: 't', doi: null }] };
+  card.showList(base);
+  assert.deepEqual([...classes].sort(), ['bio-card--fold-datasets', 'bio-card--fold-note', 'bio-card--fold-overview']);
+  assert.deepEqual(order.slice(0, 3), ['', 'bio-card--fold-overview', 'bio-card--fold-overview,bio-card--fold-datasets'], 'the overview folds first');
+  room = 200; // folding the overview is enough: the datasets and the note stay
+  card.showList(base);
+  assert.deepEqual([...classes], ['bio-card--fold-overview']);
+  room = 400; // positive control: room for everything
+  card.showList(base);
+  assert.deepEqual([...classes], []);
+  room = 166; // a list with no overview folds the datasets and the note, as before
+  card.showList({ ...base, overview: null });
+  assert.deepEqual([...classes].sort(), ['bio-card--fold-datasets', 'bio-card--fold-note']);
+});
+
+// Critic 4 (2026-12-08): at 375x667 the phone card (42vh) fit its grid with Central Park's 3-line overview, but the Top datasets rows rested at
+// their 6 px ring inset, no whole line (qa-species card-foot-rest wants one). Rows showing less than one line fold the overview too, though
+// nothing overflows; rows with a whole line keep it (positive control), and a card with no rows' style to read changes nothing.
+test('the overview folds when the Top datasets rows show less than one whole line, though the grid fits', () => {
+  const doc = cardDoc();
+  doc.defaultView = { getComputedStyle: () => ({ lineHeight: '15.6px', paddingTop: '3px', paddingBottom: '3px' }) };
+  const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });
+  const root = card.element;
+  const classes = new Set();
+  root.classList = { add: (c) => classes.add(c), remove: (...cs) => cs.forEach((c) => classes.delete(c)), contains: (c) => classes.has(c) };
+  const main = root.querySelector('.bio-card-main');
+  Object.defineProperty(main, 'clientHeight', { get: () => 300 });
+  Object.defineProperty(main, 'scrollHeight', { get: () => 300 });
+  let view = 6; // the rows' view at rest, with the overview showing; it grows by the overview's height once that folds
+  let grow = 54;
+  const make = doc.createElement;
+  doc.createElement = (tag) => {
+    const el = make(tag);
+    if (tag === 'ol') Object.defineProperty(el, 'clientHeight', { get: () => view + (classes.has('bio-card--fold-overview') ? grow : 0) });
+    return el;
+  };
+  const base = { heading: 'What lives here', filterLine: 'x', overview: 'Records by group: birds 3.7M · plants 22.7K', entries: [{ key: 1, count: 1, scientificName: 'A b', commonName: null }], onRow: () => {}, footer: 'Occurrence data: GBIF.org, CC0 and CC BY records only', footerHref: 'https://www.gbif.org/occurrence/search', datasets: [{ key: INAT_RG, count: 1, title: 't', doi: null }] };
+  card.showList(base);
+  assert.equal(classes.has('bio-card--fold-overview'), true, 'rows 6 px < 21.6 px: the overview folds');
+  assert.equal(classes.has('bio-card--fold-datasets'), false, 'the datasets stay: the grid does not overflow');
+  view = 18; // a line's 15.6 px, but not with the rows' 3 px insets: still short
+  card.showList(base);
+  assert.equal(classes.has('bio-card--fold-overview'), true, 'rows 18 px < 21.6 px');
+  grow = 0; // folding the overview does not help the rows: the datasets still stay (only overflow folds them)
+  card.showList(base);
+  assert.deepEqual([...classes], ['bio-card--fold-overview']);
+  grow = 54;
+  view = 24; // positive control: a whole line at rest keeps the overview
+  card.showList(base);
+  assert.deepEqual([...classes], []);
+  view = 6; // no rows: only overflow decides, as before
+  card.showList({ ...base, datasets: [] });
+  assert.deepEqual([...classes], []);
+  // review #233: starved rows with no overview to fold keep their floor; the Top datasets block does not fold for them (that would show less)
+  card.showList({ ...base, overview: null });
+  assert.deepEqual([...classes], []);
+  // positive control: the same list with its overview folds it
+  card.showList(base);
+  assert.deepEqual([...classes], ['bio-card--fold-overview']);
+});
+
+// Live 2026-12-08 (What lives here, area search 429): a list can carry a notice under its filter line, for a part that did not load, with a
+// Retry that calls back; positive control: a list without one has nothing under the filter.
+test('a list notice sits under the filter line with a Retry that calls back; without a notice there is none', () => {
+  const doc = cardDoc();
+  const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });
+  const filter = card.element.querySelector('.bio-card-filter');
+  const base = { heading: 'What lives here', filterLine: 'CC0 and CC BY records · 2017–2026 · within 10 km', entries: [{ key: 1, count: 1, scientificName: 'A b', commonName: null }], onRow: () => {}, footer: 'f', footerHref: 'https://www.gbif.org/occurrence/search' };
+  card.showList(base);
+  assert.deepEqual(filter.children, []);
+  let retried = 0;
+  card.showList({ ...base, notice: { text: 'GBIF was busy: the record total and top datasets did not load (HTTP\u00a0429).', retry: () => { retried += 1; } } });
+  assert.equal(filter.textContent, 'CC0 and CC BY records · 2017–2026 · within 10 km');
+  const [notice] = filter.children;
+  assert.deepEqual([notice.tag, notice.className, notice.textContent], ['span', 'bio-card-notice', 'GBIF was busy: the record total and top datasets did not load (HTTP\u00a0429).']);
+  const [button] = notice.children;
+  assert.deepEqual([button.tag, button.type, button.className, button.textContent], ['button', 'button', 'bio-card-retry', 'Retry']);
+  button.listeners.click();
+  assert.equal(retried, 1);
+});
+
 test('a list footer can carry a plain-text note before its link; without one the footer is just the link', () => {
   const doc = cardDoc();
   const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html });
@@ -334,6 +431,10 @@ test('a list foot names the top datasets above the gbif.org link; with none it i
   assert.deepEqual(list.children.map((li) => [li.children[0].target, li.children[0].rel]), [['_blank', 'noopener noreferrer'], ['_blank', 'noopener noreferrer']]);
   // #174: the card's rows scroll, so they show the start of a focused link taller than their view (showTallLinkStart; the heading does not listen)
   assert.deepEqual([typeof list.listeners.focusin, heading.listeners.focusin], ['function', undefined]);
+  // a list that leans on one dataset says so in the same one-line heading (live QA 2026-12-07); after the checks above, which
+  // read the first render's nodes (each showList builds new ones, review #220)
+  card.showList({ ...base, datasetsHeading: 'Top datasets · one holds 97% of records', datasets: [{ key: INAT_RG, count: 1179, title: 'iNat', doi: null }] });
+  assert.equal(foot.children[0].children[0].textContent, 'Top datasets · one holds 97% of records');
   card.showList({ ...base, footerNote: "gbif.org can't show this area as a circle", datasets: [{ key: INAT_RG, count: 1, title: 'iNaturalist Research-grade Observations', doi: null }] });
   assert.deepEqual(foot.children.map((c) => c.className), ['dataset-list', 'bio-card-foot-note', ''], 'the datasets, then the note about the link, then the link');
   card.showList(base);
@@ -566,4 +667,65 @@ test('a list line names its failed name and dataset lookups', () => {
     datasets: [{ key: INAT_RG, count: 3, title: null, doi: null, error: 'HTTP\u00a0503' }, { key: '6ac3f774-d9fb-4796-b3e9-92bf6c81c084', count: 1, title: 'Other', doi: null }],
   });
   assert.equal(card.announcer.textContent, 'What lives here: 4 species listed; 3 name lookups failed (HTTP\u00a0503, timeout); 1 dataset lookup failed (HTTP\u00a0503)');
+});
+
+// Critic 2026-12-07: the list names its groups of life. The overview line and the group headings belong to the list on show: a status or
+// a flat list after it shows neither.
+test('a list in sections renders each heading before its rows, the overview above; the next status clears both', () => {
+  const card = createDetailsCard({ viewer: fakeViewer(), doc: cardDoc(), sanitize: (html) => html });
+  const root = card.element;
+  const goose = { key: 1, count: 3, scientificName: 'Branta canadensis', commonName: 'Canada Goose', group: 'birds' };
+  const oak = { key: 2, count: 2, scientificName: 'Quercus rubra', commonName: 'Red Oak', group: 'plants' };
+  const base = { heading: 'What lives here', filterLine: 'x', onRow: () => {}, footer: 'GBIF.org', footerHref: 'https://www.gbif.org/' };
+  card.showList({ ...base, overview: 'Records by group: birds 3 · plants 2', entries: [goose, oak], sections: [{ heading: 'Birds · 3 records', entries: [goose] }, { heading: 'Plants · 2 records', entries: [oak] }] });
+  const body = root.querySelector('.bio-card-body');
+  assert.equal(root.querySelector('.bio-card-overview').textContent, 'Records by group: birds 3 · plants 2');
+  assert.deepEqual(body.children.map((c) => [c.className, c.className === 'bio-card-row' ? c.children[0].textContent : c.textContent]), [
+    ['bio-card-group', 'Birds · 3 records'], ['bio-card-row', 'Canada Goose'], ['bio-card-group', 'Plants · 2 records'], ['bio-card-row', 'Red Oak'],
+  ]);
+  // no section at all: one line says the records are of other life, and the credit link lists them
+  card.showList({ ...base, overview: 'Records by group: other 12', entries: [], sections: [] });
+  assert.deepEqual(body.children.map((c) => c.className), ['bio-card-status']);
+  card.showStatus({ heading: 'What lives here', message: 'Searching GBIF within 10 km…' });
+  assert.equal(root.querySelector('.bio-card-overview').textContent, '', 'a status has no overview');
+  // positive control: a flat list renders rows only
+  card.showList({ ...base, entries: [goose] });
+  assert.deepEqual(body.children.map((c) => c.className), ['bio-card-row']);
+});
+
+// critic 2026-12-08: at 375x667 two whole species rows filled the list's view and nothing said more followed. A list in groups watches its
+// body with the at-top rule (moreCue.js hasMoreBelowAtTop) and shows the skeleton's cue: on at rest with more below, off once scrolled. A flat
+// list and a status never show it, and a new list or a close stops the old watcher. Positive control first: the cue shows for a cut list.
+test('a list in groups shows the species list "more" cue at rest while more rows are below, and nothing else does', () => {
+  const watched = [];
+  const card = createDetailsCard({ viewer: fakeViewer(), doc: cardDoc(), sanitize: (html) => html, observeEnd: (scroller, onChange) => { const entry = { scroller, onChange, stopped: false }; watched.push(entry); return () => { entry.stopped = true; }; } });
+  const root = card.element;
+  const body = root.querySelector('.bio-card-body');
+  const cue = root.querySelector('.bio-card-body-more');
+  const goose = { key: 1, count: 3, scientificName: 'Branta canadensis', commonName: 'Canada Goose', group: 'birds' };
+  const base = { heading: 'What lives here', filterLine: 'x', onRow: () => {}, footer: 'GBIF.org', footerHref: 'https://www.gbif.org/' };
+  Object.assign(body, { scrollTop: 0, scrollHeight: 300, clientHeight: 116 });
+  card.showList({ ...base, entries: [goose], sections: [{ heading: 'Birds · 3 records', entries: [goose] }] });
+  assert.equal(watched.length, 1);
+  assert.equal(watched[0].scroller, body, 'the species list is watched');
+  assert.equal(cue.style.visibility, 'visible', 'positive control: at rest with more below, the cue shows');
+  body.scrollTop = 40;
+  body.listeners.scroll();
+  assert.equal(cue.style.visibility, 'hidden', 'scrolled: its line holds a row, so the cue goes');
+  body.scrollTop = 0;
+  body.listeners.scroll();
+  assert.equal(cue.style.visibility, 'visible', 'back at the top');
+  card.showList({ ...base, entries: [goose] });
+  assert.equal(watched[0].stopped, true, 'a new list stops the old watcher');
+  assert.equal(cue.style.visibility, 'hidden', 'a flat list has no group heading to carry the cue');
+  assert.equal(watched.length, 1, 'and is not watched');
+  card.showList({ ...base, entries: [goose], sections: [{ heading: 'Birds · 3 records', entries: [goose] }] });
+  assert.equal(cue.style.visibility, 'visible');
+  card.showStatus({ heading: 'What lives here', message: 'Searching GBIF within 10 km…' });
+  assert.equal(watched[1].stopped, true, 'a status stops it');
+  assert.equal(cue.style.visibility, 'hidden', 'and hides the cue');
+  card.showList({ ...base, entries: [goose], sections: [{ heading: 'Birds · 3 records', entries: [goose] }] });
+  card.close();
+  assert.equal(watched[2].stopped, true, 'a closed card stops it');
+  assert.equal(cue.style.visibility, 'hidden');
 });

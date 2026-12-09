@@ -1,3 +1,5 @@
+import { titleCaseName } from '../data/textCase.js';
+
 /**
  * GBIF and iNaturalist requests for species search and "what lives here". Runs in the browser, so it works
  * on the static host. Spec: docs/superpowers/specs/2026-09-13-species-search-design.md.
@@ -15,6 +17,22 @@ export const REQUEST_TIMEOUT_MS = 8000;
  */
 export const FACET_TIMEOUT_MS = 25000;
 /**
+ * GBIF's search API answers a burst with HTTP 429 and "Retry-After: 3" (its cache, Varnish; measured 2026-12-08: 8 searches a click every
+ * 1.5 s drew 429 on 2-4 of 8 from the 2nd click, every 8 s none; map tiles did not count). What lives here sends 8 searches at once, so
+ * those wait as told and try again, up to RATE_LIMIT_RETRIES times (qa-species, a card a few seconds for minutes on end, drew a second 429);
+ * a longer wait, or one more 429, fails as before.
+ */
+export const RATE_LIMIT_RETRY_MAX_MS = 5000;
+export const RATE_LIMIT_RETRIES = 2;
+/**
+ * The wait when a 429's Retry-After cannot be read. GBIF does not list Retry-After in Access-Control-Expose-Headers, so a page on another
+ * origin reads null for it (headless Chrome on musharna.github.io, 2026-12-08: 19 of 24 burst searches answered 429, every Retry-After null),
+ * and the retry above never ran in a browser. GBIF sent "Retry-After: 3" on every 429 measured outside the browser.
+ */
+export const RATE_LIMIT_DEFAULT_WAIT_MS = 3000;
+/** Spread over the retries of the 8 searches (fetchJson): qa-species saw 3 groups throttled, retried together, and throttled again twice. */
+export const RATE_LIMIT_JITTER_MS = 2000;
+/**
  * The GBIF Backbone Taxonomy's checklist. The app's taxon keys are Backbone keys, the default of api.gbif.org v1 and the map tiles. Since
  * 2026-06-18 www.gbif.org reads taxon keys under Catalogue of Life XR unless a link names a checklist, and there a Backbone key matches
  * no record, so a gbif.org link that filters a taxon carries this key. The area links (gbifPortalUrl, gbifPortalAnyLocationUrl) carry it
@@ -28,11 +46,13 @@ export const FACET_TIMEOUT_MS = 25000;
 export const GBIF_BACKBONE_CHECKLIST_KEY = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
 
 export class RequestError extends Error {
-  constructor(message, { status = null, url = null } = {}) {
+  constructor(message, { status = null, url = null, retryAfterMs = null } = {}) {
     super(message);
     this.name = 'RequestError';
     this.status = status;
     this.url = url;
+    /** An HTTP 429's Retry-After in ms, when it gives a number of seconds; else null. */
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -187,27 +207,63 @@ export function effortTileTemplate({ classKey, years, now = new Date() }) {
   return `${GBIF_API}/v2/map/occurrence/adhoc/{z}/{x}/{y}.mvt?${params}`;
 }
 
-/** Species rows in a what-lives-here list, dataset rows under it, and dataset rows under the species map legend (R-7u). */
-export const NEAR_SPECIES_LIMIT = 20;
+/** Species rows per life group in a what-lives-here list, dataset rows under it, and dataset rows under the species map legend (R-7u). */
+export const NEAR_GROUP_SPECIES_LIMIT = 3;
 export const NEAR_DATASET_LIMIT = 5;
 export const TAXON_DATASET_LIMIT = 3;
 
 /**
- * The 20 species and the 5 datasets with the most CC0 / CC BY records within `radiusKm` of a point, as two facets of one search, each
- * with its own limit: the circlePolygonWkt polygon, or GBIF's geoDistance where the circle cannot be a polygon (polygonRefusal), as every
- * search did before the polygon.
+ * The groups of life a what-lives-here list names, each searched on its own beside the area search, in the same round (createBioClient
+ * speciesNear). One list of the most-recorded species was all birds wherever eBird records: at Central Park, 10 km, 99% of 3.7 million
+ * records are birds and eBird holds 98% (live 2026-12-07; critic 2026-12-07: "reads as only birds live in NYC"). `filter` is a GBIF
+ * occurrence-search parameter and its keys (Backbone; several values of one parameter are OR-ed). The groups do not overlap, so the
+ * records in none of them are the area's total less theirs. Reptiles: the Backbone splits Reptilia into Testudines, Squamata,
+ * Crocodylia and Sphenodontia classes beside it. Fish: ray-finned, cartilaginous and lobe-finned. Fungi include the lichens.
  */
-export function speciesNearUrl({ lat, lon, radiusKm, years, now = new Date() }) {
+export const LIFE_GROUPS = Object.freeze([
+  Object.freeze({ id: 'birds', label: 'Birds', short: 'birds', filter: Object.freeze({ classKey: Object.freeze([212]) }) }),
+  Object.freeze({ id: 'mammals', label: 'Mammals', short: 'mammals', filter: Object.freeze({ classKey: Object.freeze([359]) }) }),
+  Object.freeze({ id: 'herps', label: 'Reptiles and amphibians', short: 'reptiles & amphibians', filter: Object.freeze({ classKey: Object.freeze([358, 11418114, 11592253, 11493978, 11569602, 131]) }) }),
+  Object.freeze({ id: 'fish', label: 'Fish', short: 'fish', filter: Object.freeze({ classKey: Object.freeze([204, 121, 238]) }) }),
+  Object.freeze({ id: 'insects', label: 'Insects', short: 'insects', filter: Object.freeze({ classKey: Object.freeze([216]) }) }),
+  Object.freeze({ id: 'plants', label: 'Plants', short: 'plants', filter: Object.freeze({ kingdomKey: Object.freeze([6]) }) }),
+  Object.freeze({ id: 'fungi', label: 'Fungi and lichens', short: 'fungi & lichens', filter: Object.freeze({ kingdomKey: Object.freeze([5]) }) }),
+]);
+
+/** The area filter and the record filters every what-lives-here search shares, so the area total and each group count the same records. */
+function nearParams({ lat, lon, radiusKm, years, now }) {
   checkPoint(lat, lon, radiusKm);
   const area = polygonRefusal({ lat, lon, radiusKm }) === null
     ? { geometry: circlePolygonWkt({ lat, lon, radiusKm }) }
     : { geoDistance: `${lat.toFixed(4)},${lon.toFixed(4)},${radiusKm}km` };
   // checklistKey: the speciesKey facet answers in the keys of the checklist the search names (GBIF_BACKBONE_CHECKLIST_KEY).
-  const params = new URLSearchParams({ ...area, checklistKey: GBIF_BACKBONE_CHECKLIST_KEY, hasCoordinate: 'true', hasGeospatialIssue: 'false' });
-  params.append('facet', 'speciesKey');
+  return new URLSearchParams({ ...area, checklistKey: GBIF_BACKBONE_CHECKLIST_KEY, hasCoordinate: 'true', hasGeospatialIssue: 'false' });
+}
+
+/**
+ * The area search: the count of CC0 / CC BY records within `radiusKm` of a point and the 5 datasets with the most of them, in the
+ * circlePolygonWkt polygon, or GBIF's geoDistance where the circle cannot be a polygon (polygonRefusal), as every search did before the polygon.
+ */
+export function speciesNearUrl({ lat, lon, radiusKm, years, now = new Date() }) {
+  const params = nearParams({ lat, lon, radiusKm, years, now });
   params.append('facet', 'datasetKey');
-  params.set('speciesKey.facetLimit', String(NEAR_SPECIES_LIMIT));
   params.set('datasetKey.facetLimit', String(NEAR_DATASET_LIMIT));
+  params.set('limit', '0');
+  appendRecordFilters(params, years, now);
+  return `${GBIF_API}/v1/occurrence/search?${params}`;
+}
+
+/**
+ * One life group's search in the same area: its record count and its NEAR_GROUP_SPECIES_LIMIT most-recorded species. The limit is the
+ * search's `facetLimit`: GBIF never returns more than that for a field (default 10), whatever `<field>.facetLimit` asks, so the old
+ * `speciesKey.facetLimit=20` listed 10 (live 2026-12-07).
+ */
+export function nearGroupUrl({ lat, lon, radiusKm, years, group, now = new Date() }) {
+  if (!group?.filter || !Object.keys(group.filter).length) throw new Error(`nearGroupUrl: group ${group?.id} has no filter`);
+  const params = nearParams({ lat, lon, radiusKm, years, now });
+  for (const [name, keys] of Object.entries(group.filter)) for (const key of keys) params.append(name, String(key));
+  params.append('facet', 'speciesKey');
+  params.set('facetLimit', String(NEAR_GROUP_SPECIES_LIMIT));
   params.set('limit', '0');
   appendRecordFilters(params, years, now);
   return `${GBIF_API}/v1/occurrence/search?${params}`;
@@ -323,7 +379,7 @@ export function parseInatSuggest(json) {
   return (json?.results || [])
     .filter((r) => r && typeof r.name === 'string' && r.name && typeof r.rank === 'string')
     // matched_term is the name iNaturalist matched, which can be another common name ("Hump-back Cicada" for Swamp Cicada)
-    .map((r) => ({ id: r.id ?? null, gbifKey: null, scientificName: r.name, commonName: r.preferred_common_name || null, rank: r.rank, matchedTerm: typeof r.matched_term === 'string' && r.matched_term ? r.matched_term : null }));
+    .map((r) => ({ id: r.id ?? null, gbifKey: null, scientificName: r.name, commonName: shownName(r.preferred_common_name || null), rank: r.rank, matchedTerm: typeof r.matched_term === 'string' && r.matched_term ? r.matched_term : null }));
 }
 
 /**
@@ -370,6 +426,60 @@ export function parseGbifMatch(json) {
 
 export function speciesUrl(key) {
   return `${GBIF_API}/v1/species/${key}`;
+}
+
+/** Every vernacular name GBIF holds for a taxon, from every checklist (a species has up to a few hundred). */
+export function vernacularNamesUrl(key) {
+  return `${GBIF_API}/v1/species/${key}/vernacularNames?limit=1000`;
+}
+
+/**
+ * A vernacular name with a qualifier in brackets, or a list of names: the Backbone's one `vernacularName` is a pick among the checklists'
+ * names, and for some species it is a name for part of the species or one written to tell homonyms apart ("Canada Goose (canadensis
+ * Group)", a Clements subspecies group; "Milkweed [butterfly]" for the monarch; live 2026-12-07), or several names in one ("Red maple, Swamp
+ * maple, Water maple, Soft maple" for Acer rubrum; live 2026-12-08). The common name of the whole species is one name, with no qualifier.
+ */
+export const QUALIFIED_NAME = /[()[\],;]/;
+
+/**
+ * A vernacular name of one bare word. The Backbone's pick is sometimes the genus-wide word a checklist lists the species under: "slider" for
+ * Trachemys scripta, which its checklists call "Pond Slider" 7 times and "slider" 4 (live 2026-12-08; critic 5: "slider" means nothing to a
+ * visitor). A real one-word name survives the same lookup: Procyon lotor "raccoon" → "Raccoon" (15 of 56), Pandion haliaetus "Osprey" (20 of 33).
+ * A hyphenated name ("Tree-of-Heaven") is not one bare word.
+ */
+export const BARE_WORD_NAME = /^\p{L}+$/u;
+
+/**
+ * A common name as shown in the card rows, the species panel and its folded pill, and the suggestions: titleCaseName
+ * (src/data/textCase.js), the one Title Case rule the layers' popups and legends use too. GBIF's checklists write "eastern gray squirrel"
+ * beside "House Sparrow" (critic 5), and a first-letter rule left "Common porecrust" beside "False Parasol" in one card (its follow-up,
+ * 2026-12-08). Null stays null.
+ */
+export function shownName(name) {
+  return titleCaseName(name);
+}
+
+/**
+ * The English name most of the checklists use, compared without case and in its most used spelling, from a vernacularNames response;
+ * names with a qualifier or lists (QUALIFIED_NAME) are not candidates. Null when there is none. Live 2026-12-07: Branta canadensis "Canada
+ * Goose" (15 of its 34 English names), Danaus plexippus "Monarch" (13 of 41 with "monarch"); 2026-12-08: Acer rubrum "red maple" (9 of 35).
+ */
+export function commonEnglishName(json) {
+  if (!json || !Array.isArray(json.results)) throw new Error('GBIF vernacular names: response has no results');
+  const byName = new Map();
+  for (const r of json.results) {
+    if (r?.language !== 'eng' || typeof r.vernacularName !== 'string') continue;
+    const name = r.vernacularName.trim();
+    if (!name || QUALIFIED_NAME.test(name)) continue;
+    const entry = byName.get(name.toLowerCase()) ?? { total: 0, spellings: new Map() };
+    entry.total += 1;
+    entry.spellings.set(name, (entry.spellings.get(name) ?? 0) + 1);
+    byName.set(name.toLowerCase(), entry);
+  }
+  let best = null;
+  for (const entry of byName.values()) if (!best || entry.total > best.total) best = entry;
+  if (!best) return null;
+  return [...best.spellings].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
 }
 
 export function parseSpeciesName(json) {
@@ -423,8 +533,43 @@ export function createPool(limit = 4) {
 /**
  * GET JSON with a timeout. HTTP errors and timeouts become RequestError; a caller abort stays an AbortError. An HTTP error's message is
  * "HTTP" and the status joined by a no-break space: the status lines show it, and a narrow panel wrapped "HTTP" and "503" apart.
+ * With `rateLimitRetries` (default 0), an HTTP 429 whose Retry-After is at most `retryAfterMaxMs` is tried again (logged), up to that many
+ * times: the n-th time after n times the Retry-After plus up to `retryJitterMs`, so searches throttled together do not all come back at
+ * once. The wait ends with the caller's signal.
  */
-export async function fetchJson(url, { signal = null, timeoutMs = REQUEST_TIMEOUT_MS, fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
+export async function fetchJson(url, {
+  signal = null, timeoutMs = REQUEST_TIMEOUT_MS, fetchImpl = (...args) => globalThis.fetch(...args),
+  rateLimitRetries = 0, retryAfterMaxMs = RATE_LIMIT_RETRY_MAX_MS, retryJitterMs = 0, random = Math.random, sleep = sleepUnlessAborted,
+} = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchJsonOnce(url, { signal, timeoutMs, fetchImpl });
+    } catch (error) {
+      const waitMs = error instanceof RequestError && error.status === 429 ? error.retryAfterMs : null;
+      if (attempt >= rateLimitRetries || waitMs === null || waitMs > retryAfterMaxMs) throw error;
+      const delayMs = waitMs * (attempt + 1) + Math.floor(random() * retryJitterMs);
+      console.warn('[gbif] HTTP 429: trying again after Retry-After', { url, waitMs, delayMs, attempt: attempt + 1 });
+      await sleep(delayMs, signal);
+    }
+  }
+}
+
+function sleepUnlessAborted(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(abortError(signal)); return; }
+    const onAbort = () => { clearTimeout(timer); reject(abortError(signal)); };
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve(); }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** A 429's Retry-After in ms: its seconds where the header can be read, else RATE_LIMIT_DEFAULT_WAIT_MS (a browser cannot read it from GBIF). */
+function retryAfterMs(res) {
+  const value = res.headers?.get?.('retry-after');
+  return typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) * 1000 : RATE_LIMIT_DEFAULT_WAIT_MS;
+}
+
+async function fetchJsonOnce(url, { signal, timeoutMs, fetchImpl }) {
   const controller = new AbortController();
   const onCallerAbort = () => controller.abort(signal.reason);
   if (signal?.aborted) onCallerAbort();
@@ -432,7 +577,7 @@ export async function fetchJson(url, { signal = null, timeoutMs = REQUEST_TIMEOU
   const timer = setTimeout(() => controller.abort(new RequestError('timeout', { url })), timeoutMs);
   try {
     const res = await fetchImpl(url, { signal: controller.signal });
-    if (!res.ok) throw new RequestError(`HTTP\u00a0${res.status}`, { status: res.status, url });
+    if (!res.ok) throw new RequestError(`HTTP\u00a0${res.status}`, { status: res.status, url, retryAfterMs: res.status === 429 ? retryAfterMs(res) : null });
     return await res.json();
   } catch (error) {
     if (error instanceof RequestError) throw error;
@@ -466,11 +611,14 @@ export function createBioClient({
   pool = createPool(4),
   timeoutMs = REQUEST_TIMEOUT_MS,
   facetTimeoutMs = FACET_TIMEOUT_MS,
+  random = Math.random,
 } = {}) {
   const names = new Map();
   const datasets = new Map();
   const get = (url, signal) => fetchJson(url, { signal, timeoutMs, fetchImpl });
   const getFacet = (url, signal) => fetchJson(url, { signal, timeoutMs: facetTimeoutMs, fetchImpl });
+  // what lives here's 8 searches at once (RATE_LIMIT_RETRIES)
+  const getNear = (url, signal) => fetchJson(url, { signal, timeoutMs: facetTimeoutMs, fetchImpl, rateLimitRetries: RATE_LIMIT_RETRIES, retryJitterMs: RATE_LIMIT_JITTER_MS, random });
   return {
     /** Name suggestions: iNaturalist first; GBIF scientific names, with a notice, when iNaturalist fails. */
     async suggest(q, { signal = null } = {}) {
@@ -499,8 +647,36 @@ export function createBioClient({
     async match(scientificName, { signal = null } = {}) {
       return parseGbifMatch(await get(gbifMatchUrl(scientificName), signal));
     },
+    /**
+     * The area search (total, datasets) and one search per LIFE_GROUPS group, all sent at once (one round). A failed group search is that
+     * group's `error`, and the others still list. A failed area search is `areaError` and `areaStatus` (its HTTP status, or null), with total
+     * null and no datasets, while any group search answered, so the card still lists what lives here (live 2026-12-08: GBIF answered the
+     * area search 429 and the card failed with its groups in hand); with every search failed it throws the area's error. An abort rejects
+     * with the AbortError.
+     * → { total, datasets, areaError, areaStatus, groups: [{ id, label, short, total, species, error }] in LIFE_GROUPS order, species: every
+     * group's species in that order, each with its `group` id }.
+     */
     async speciesNear(args, { signal = null } = {}) {
-      return parseSpeciesNear(await getFacet(speciesNearUrl(args), signal));
+      const settle = (run) => run.then((value) => ({ value, error: null }), (error) => {
+        if (error?.name === 'AbortError' || signal?.aborted) throw error;
+        return { value: null, error };
+      });
+      const [area, ...found] = await Promise.all([
+        settle(getNear(speciesNearUrl(args), signal).then(parseSpeciesNear)),
+        ...LIFE_GROUPS.map((group) => settle(getNear(nearGroupUrl({ ...args, group }), signal).then(parseSpeciesNear))),
+      ]);
+      if (area.error && found.every((g) => g.error)) throw area.error;
+      const groups = LIFE_GROUPS.map(({ id, label, short }, i) => (found[i].error
+        ? { id, label, short, total: null, species: [], error: found[i].error.message || String(found[i].error) }
+        : { id, label, short, total: found[i].value.total, species: found[i].value.species.map((s) => ({ ...s, group: id })), error: null }));
+      return {
+        total: area.error ? null : area.value.total,
+        datasets: area.error ? [] : area.value.datasets,
+        areaError: area.error ? area.error.message || String(area.error) : null,
+        areaStatus: area.error?.status ?? null,
+        groups,
+        species: groups.flatMap((g) => g.species),
+      };
     },
     async taxonDatasets(args, { signal = null } = {}) {
       return parseTaxonDatasets(await getFacet(taxonDatasetsUrl(args), signal));
@@ -511,7 +687,21 @@ export function createBioClient({
      */
     speciesName(key, { signal = null } = {}) {
       if (!names.has(key)) {
-        const pending = pool.run(() => get(speciesUrl(key), null)).then(parseSpeciesName);
+        // A qualified Backbone name (QUALIFIED_NAME) or one bare word (BARE_WORD_NAME) is replaced by the English name most checklists use,
+        // one more lookup for those only. When that lookup fails, or finds none for a qualified name, the Backbone's name stays, and the
+        // failure is logged with the key. Every name comes out as shownName writes it.
+        const pending = pool.run(() => get(speciesUrl(key), null)).then(parseSpeciesName).then(async (found) => {
+          const qualified = Boolean(found.commonName) && QUALIFIED_NAME.test(found.commonName);
+          if (!qualified && !(found.commonName && BARE_WORD_NAME.test(found.commonName))) return found;
+          try {
+            const name = commonEnglishName(await pool.run(() => get(vernacularNamesUrl(key), null)));
+            if (name) return { ...found, commonName: name };
+            if (qualified) console.error('[gbif] no unqualified English name for a qualified Backbone name', { key, commonName: found.commonName });
+          } catch (error) {
+            console.error('[gbif] vernacular names lookup failed; keeping the Backbone name', { key, commonName: found.commonName, error });
+          }
+          return found;
+        }).then((found) => ({ ...found, commonName: shownName(found.commonName) }));
         names.set(key, pending);
         pending.catch(() => names.delete(key));
       }

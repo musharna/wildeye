@@ -1904,6 +1904,11 @@ export class DataLayerManager {
     this._renderToggles();
   }
 
+  /** A line in the Layers panel under the layers that are on (grouped panel only; a flat panel has no place for it). */
+  showPanelNotice(text) {
+    this._groupedPanel?.notice(text);
+  }
+
   _renderToggles() {
     if (!this._toggleContainer) return;
     this._toggleContainer.innerHTML = '';
@@ -2059,13 +2064,19 @@ export class DataLayerManager {
       const entry = document.createElement('span');
       entry.className = 'data-toggle-legend-item';
       if (item.blurb) entry.title = item.blurb;
-      const swatch = document.createElement('span');
-      swatch.className = 'data-toggle-legend-swatch';
-      swatch.style.background = item.color;
       const text = document.createElement('span');
       // count: null marks a key-only entry (a raster class, a caption): label alone.
       text.textContent = item.count === null ? item.label : `${item.label} ${this._formatCount(item.count)}`;
-      entry.append(swatch, text);
+      // A caption is the color "transparent": it keys no color, so it gets no swatch (its hairline ring drew an empty
+      // circle beside every caption, critic 2026-12-07).
+      if (item.color !== 'transparent') {
+        const swatch = document.createElement('span');
+        // one ring for every swatch (style.css), so a light fill shows and no legend mixes edged and plain swatches (critic 2026-12-08)
+        swatch.className = 'data-toggle-legend-swatch';
+        swatch.style.background = item.color;
+        entry.append(swatch);
+      }
+      entry.append(text);
       container.appendChild(entry);
     }
   }
@@ -2106,6 +2117,15 @@ export class DataLayerManager {
     this._groupedPanel?.sync(layers);
   }
 
+  /**
+   * (layerId) → the row's time text when the time bar is scrubbed and the layer follows it ("showing 2005", "newest is 2025";
+   * observedTime.js rowTimeText), else null. It replaces "just now": the data was fetched just now, but for a past time (critic 2026-12-05).
+   */
+  setObservedLabel(fn) {
+    this._observedLabel = fn;
+    this._refreshTogglePanel();
+  }
+
   _buildMetaText(layer) {
     const stats = layer.stats || {};
     const feedState = layerFeedState(stats);
@@ -2127,7 +2147,8 @@ export class DataLayerManager {
       }
       return `${stateLabel} · ${source} · ${presentedError}`;
     }
-    const ago = stats.lastUpdate ? this._timeAgo(stats.lastUpdate) : 'never';
+    const shown = (layer.id && this._observedLabel?.(layer.id)) ?? null; // rows are built from getAll() views: an id, no module
+    const ago = shown ? shown : stats.lastUpdate ? this._timeAgo(stats.lastUpdate) : 'never';
     if (stats.loading) {
       const loadingLabel = typeof stats.loadingLabel === 'string' && stats.loadingLabel.trim()
         ? stats.loadingLabel.trim()

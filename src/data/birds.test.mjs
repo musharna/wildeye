@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import * as Cesium from 'cesium';
 import { mapBirdRecord, birdColumn, headingColor, createBirdsLayer, drapeFade, frameIdAtOrBefore, RAIN_SHARE, SAMPLING_ERROR, mostlyNotBirds, nightDate, scanTime, particleText, heightLine, seasonLines, SEASON_COMPARE, BIN_M, describe, columnEntity, nightText, nightLines, nightSpark, radarAt, DRAPE_RANGE_KM, airspeedLines, nightDates, AIRSPEED_NIGHTS, AIRSPEED_CUTOFF_MS } from './birds.js';
 
 test('birds: BIN_M is the height step of real vol2bird and Aloft profiles', () => {
@@ -413,4 +414,28 @@ test('birds: DRAPE_RANGE_KM is the range the pipeline draws the drape to (pipeli
   const m = ppi.match(/^RANGE_MIN_M, RANGE_MAX_M = [\d_.]+, ([\d_.]+)$/m);
   assert.ok(m, 'RANGE_MAX_M is still declared in pipeline/ppi.py');
   assert.equal(DRAPE_RANGE_KM, Number(m[1].replaceAll('_', '')) / 1000);
+});
+
+// review #211: a bare-globe click inside a radar's drape opens that radar's popup, so an unarmed What lives here asks
+// claimsGroundClick and leaves the click to it rather than reading value layers over the popup.
+test('birds: claimsGroundClick is true inside an enabled radar drape, false outside it, with the layer off or the drape off', () => {
+  const l = createBirdsLayer();
+  let at = Cesium.Cartesian3.fromDegrees(-77.0, 36.98); // KAKQ itself
+  const viewer = { dataSources: { add() {}, remove() {} }, scene: { globe: { ellipsoid: Cesium.Ellipsoid.WGS84 } }, camera: { pickEllipsoid: () => at } };
+  try {
+    l.init(viewer);
+    l._renderColumns({ features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [-77.0, 36.98] },
+      properties: { site: 'KAKQ', name: 'Wakefield VA', density_birds_km3: 3.2, heading_deg: 200, speed_ms: 9, peak_altitude_m: 400, scan_time: 't', bio_gate_share: 0.8 } }] });
+    const click = { x: 1, y: 1 };
+    assert.equal(l.claimsGroundClick(click), false, 'layer off');
+    l.enable(null);
+    assert.equal(l.claimsGroundClick(click), true, 'on the radar, drape on');
+    at = Cesium.Cartesian3.fromDegrees(-40, 30); // mid-Atlantic, outside every range
+    assert.equal(l.claimsGroundClick(click), false, 'outside the drape');
+    at = undefined;
+    assert.equal(l.claimsGroundClick(click), false, 'the sky');
+    at = Cesium.Cartesian3.fromDegrees(-77.0, 36.98);
+    l.setParams({ drape: false });
+    assert.equal(l.claimsGroundClick(click), false, 'drape off');
+  } finally { l.destroy({ dataSources: { remove() {} }, scene: {} }); }
 });

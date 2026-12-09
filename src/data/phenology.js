@@ -1,6 +1,7 @@
 import * as Cesium from "cesium";
 import { binsAt, LIVE_WEEKS } from "./hpai.js";
 import { extentFromWeekDates, pluck } from "./observedExtent.js";
+import { titleCaseName } from "./textCase.js";
 
 /**
  * Phenology status by site (site-series contract): one point per USA-NPN Nature's
@@ -79,7 +80,7 @@ export function describeSite(p, scope, sum, source = {}) {
       const names = Object.entries(sum.sp[c.key] || {})
         .sort((a, b) => b[1] - a[1])
         .slice(0, 4)
-        .map(([n, v]) => `${esc(n)} (${v})`)
+        .map(([n, v]) => `${esc(titleCaseName(n))} (${v})`)
         .join(", ");
       return `<span style="color:${c.color}">●</span> ${esc(c.name)}: ${y ? `<b>${y} yes</b>` : "none"} of ${sum.obs[c.key]} report${sum.obs[c.key] === 1 ? "" : "s"}${names ? ` · ${names}` : ""}`;
     })
@@ -148,10 +149,14 @@ export function createPhenologyLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
-    _features.forEach((f, i) => es.add(siteEntity(f, i, _observed, ctx())));
-    es.resumeEvents();
+    es.suspendEvents();
+    try {
+      _features.forEach((f, i) => es.add(siteEntity(f, i, _observed, ctx())));
+    } finally {
+      es.resumeEvents();
+    }
   };
   /** Sites with ≥1 "yes" in scope per class (a site counts in every class it reported), plus the active total. */
   const activeCounts = () => {
@@ -216,7 +221,6 @@ export function createPhenologyLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:Phenology] Load error:", e);
         _lastError = `phenology.geojson load error: ${e?.message || e}`;
         return false;

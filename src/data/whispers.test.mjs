@@ -29,6 +29,9 @@ test('describeCounty lists only the events in scope, newest first, with the prov
   assert.doesNotMatch(html, /Mallard/, 'April event is outside the live window');
   const april = binsAt(weeks, '2026-04-01T12:00:00Z', '2026-09-11');
   assert.match(describeCounty(p, april, sumBins(april.bins)), /week ending 2026-04-03: 5 events, ~1,002 animals.*Mallard · 1002 affected/s);
+  // a species written lowercase is shown in Title Case like the rest; the diagnosis keeps its own case
+  const lower = { ...p, events: [{ ...events[0], species: ['canada goose', 'Red-Eared Slider Turtle'], diagnoses: ['West Nile virus'] }] };
+  assert.match(describeCounty(lower, live, sumBins(live.bins)), /2026-09-10: Canada Goose, Red-Eared Slider Turtle · 40 affected · West Nile virus · open/);
 });
 
 test('layer: contract, observed-time recolour, legend counts, records', async () => {

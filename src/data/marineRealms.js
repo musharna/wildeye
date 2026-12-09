@@ -120,15 +120,19 @@ export function createMarineRealmsLayer({ fetchImpl = (u) => fetch(u), dataSourc
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
-    for (const f of _features) {
-      const g = Number(f.properties.group);
-      if (!(g in _groups)) _groups[g] = true;
-      for (const e of realmEntities(f, _source)) es.add(e);
+    es.suspendEvents();
+    try {
+      for (const f of _features) {
+        const g = Number(f.properties.group);
+        if (!(g in _groups)) _groups[g] = true;
+        for (const e of realmEntities(f, _source)) es.add(e);
+      }
+      applyVisibility();
+    } finally {
+      es.resumeEvents();
     }
-    applyVisibility();
-    es.resumeEvents();
   };
   const groupCounts = () => {
     const c = {};
@@ -183,7 +187,6 @@ export function createMarineRealmsLayer({ fetchImpl = (u) => fetch(u), dataSourc
         _rowControlsListener?.();
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         _lastError = `marine_realms.geojson load error: ${e?.message || e}`;
         console.error(`[Data:${id}] ${_lastError}`, e);
         return false;

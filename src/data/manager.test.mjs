@@ -2833,6 +2833,8 @@ test('a layer that declares row controls renders its chips and color legend', as
     const swatches = collectByClass(controls, 'data-toggle-legend-swatch');
     assert.deepEqual(swatches.map((s) => s.style.background), ['#4fd8ff', '#c89bff'],
       'each legend swatch is painted the exact class color');
+    // fills that show on the panel (1.6:1 and 2.1:1) keep the plain swatch, no light edge (critic 2026-12-08)
+    assert.deepEqual(swatches.map((s) => s.className), ['data-toggle-legend-swatch', 'data-toggle-legend-swatch']);
     const items = collectByClass(controls, 'data-toggle-legend-item');
     assert.deepEqual(items.map((i) => i.title), ['GNSS', 'belt']);
     assert.equal(items.length, 2);
@@ -2879,8 +2881,19 @@ test('a legend entry with count: null shows its label alone; real counts still s
     assert.equal(await mgr.setEnabled('drought', true), true);
     mgr._refreshTogglePanel();
     const controls = container.querySelector('[data-layer-id="drought"]').querySelector('.data-toggle-controls');
-    const texts = collectByClass(controls, 'data-toggle-legend-item').map((item) => item.children[1].textContent);
+    const items = collectByClass(controls, 'data-toggle-legend-item');
+    const texts = items.map((item) => item.children[item.children.length - 1].textContent);
     assert.deepEqual(texts, ['fill = USDM drought category', 'D0 0', 'D1 1.2K']);
+    // A caption (color "transparent") keys no color, so it has no swatch: its hairline ring drew an empty circle beside the
+    // caption text (critic 2026-12-07). The class entries keep theirs, painted their class color (positive control).
+    const swatchOf = (item) => collectByClass(item, 'data-toggle-legend-swatch').map((s) => s.style.background);
+    assert.deepEqual(items.map(swatchOf), [[], ['#ffff00'], ['#fcd37f']]);
+    // one class for every entry: nothing reads a caption-only class (review #229 removed an unread `is-caption`)
+    assert.deepEqual(items.map((item) => item.className), Array(3).fill('data-toggle-legend-item'));
+    // critic 2026-12-08: one swatch class for light and dark fills alike, so one ring (style.css); an edge only on fills under a contrast
+    // cutoff read as random. The ring and size are measured in the browser by scripts/qa-legend-swatch-contrast.mjs.
+    const classOf = (item) => collectByClass(item, 'data-toggle-legend-swatch').map((s) => s.className);
+    assert.deepEqual(items.map(classOf), [[], ['data-toggle-legend-swatch'], ['data-toggle-legend-swatch']]);
   } finally {
     await mgr.destroyAll();
     if (originalDocument === undefined) delete globalThis.document;
@@ -3113,4 +3126,20 @@ test('a layer that surrenders its row controls hides the block entirely', async 
     if (originalDocument === undefined) delete globalThis.document;
     else globalThis.document = originalDocument;
   }
+});
+
+// critic 2026-12-05: after a scrub a row said "just now" (it had just been fetched) though it showed a past time. A layer that
+// follows the bar names the time it shows; others, and every layer at Live, keep their age.
+test('a row names the time it shows once the bar is scrubbed, and keeps its age otherwise', () => {
+  const mgr = new DataLayerManager({});
+  // rows reach _buildMetaText as getAll() views: an id, no module (the first wiring keyed on the module and never fired)
+  const follows = 'loss', other = 'quakes';
+  const row = (id) => ({ id, enabled: true, source: 'GFW', stats: { count: 3, lastUpdate: Date.now() } });
+  assert.equal(mgr._buildMetaText(row(follows)), 'GFW · just now', 'before any label is set');
+  mgr.setObservedLabel((m) => (m === follows ? 'showing 2005' : null));
+  assert.equal(mgr._buildMetaText(row(follows)), 'GFW · showing 2005');
+  assert.equal(mgr._buildMetaText(row(other)), 'GFW · just now', 'positive control: a layer that does not follow keeps its age');
+  assert.match(mgr._buildMetaText({ ...row(follows), stats: { stale: true, count: 3, lastUpdate: Date.now() } }), /^Stale · GFW · showing 2005$/);
+  mgr.setObservedLabel(() => null);
+  assert.equal(mgr._buildMetaText(row(follows)), 'GFW · just now', 'back at Live');
 });

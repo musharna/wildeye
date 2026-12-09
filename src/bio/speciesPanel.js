@@ -42,22 +42,25 @@ export function legendLabel(classes, index) {
  * CSS px, in the colour the globe draws that class (`color`), and its bound as text, so the classes read out as a list labelled by the
  * caption.
  */
-export function renderLegendInto(container, doc, legend = SPECIES_MAP_LEGEND) {
+export function renderLegendInto(container, doc, legend = SPECIES_MAP_LEGEND, { compact = false } = {}) {
   const caption = doc.createElement('span');
   caption.id = 'species-legend-caption';
   caption.className = 'species-legend-caption';
   caption.textContent = legend.caption;
   const list = doc.createElement('ol');
   list.className = 'species-legend-classes';
-  list.setAttribute('aria-labelledby', caption.id);
+  // compact (the folded header): no caption, half-size circles; the list is labelled by its own name
+  if (compact) list.setAttribute('aria-label', 'Records per circle');
+  else list.setAttribute('aria-labelledby', caption.id);
   legend.classes.forEach((cls, index) => {
     const item = doc.createElement('li');
     item.className = 'species-legend-class';
     const swatch = doc.createElement('span');
     swatch.className = 'species-legend-swatch';
     swatch.setAttribute('aria-hidden', 'true');
-    swatch.style.width = `${cls.widthPx}px`;
-    swatch.style.height = `${cls.widthPx}px`;
+    const size = compact ? Math.max(4, Math.round(cls.widthPx / 2)) : cls.widthPx;
+    swatch.style.width = `${size}px`;
+    swatch.style.height = `${size}px`;
     swatch.style.backgroundColor = cls.color;
     const label = doc.createElement('span');
     label.className = 'species-legend-label';
@@ -66,7 +69,8 @@ export function renderLegendInto(container, doc, legend = SPECIES_MAP_LEGEND) {
     item.appendChild(label);
     list.appendChild(item);
   });
-  container.replaceChildren(caption, list);
+  if (compact) container.replaceChildren(list);
+  else container.replaceChildren(caption, list);
 }
 
 export function createSpeciesPanel({
@@ -87,6 +91,9 @@ export function createSpeciesPanel({
   const chosen = el('species-chosen');
   const chosenName = el('species-chosen-name');
   const chosenNote = el('species-chosen-note');
+  const chosenLatin = el('species-chosen-latin');
+  const headerLegend = el('species-header-legend');
+  const headerName = el('species-header-name');
   const toggle = el('species-toggle');
   const legend = el('species-legend');
   const datasetsBox = el('species-datasets');
@@ -108,6 +115,8 @@ export function createSpeciesPanel({
   let pendingLookingUp = null;
   // M1: { taxonKey, canonicalName } while the chosen taxon came from a GBIF match that was not EXACT.
   let shownAs = null;
+  // taxonKey → scientific name, from the suggestion chosen, the WHAT LIVES HERE row or a name lookup (shown under a common name)
+  const latinOf = new Map();
   // N-d: the status written for that choice ("No exact GBIF match …; shown as GBIF's …"), which goes when the note does.
   let shownAsStatus = null;
   // The top datasets block (R-7u): the taxon and years its content or its search in flight is for, that search's controller, and whether
@@ -117,6 +126,7 @@ export function createSpeciesPanel({
   let datasetsSettled = false;
   let datasetsFailed = false;
   renderLegendInto(legend, doc);
+  renderLegendInto(headerLegend, doc, SPECIES_MAP_LEGEND, { compact: true });
   // The body's size follows the window and the panel stack; its content's end follows the legend, the datasets and the suggestions.
   watchMoreBelow(body, more, observeEnd);
 
@@ -132,18 +142,23 @@ export function createSpeciesPanel({
     const note = shownAs && shownAs.taxonKey === p.taxonKey ? `shown as GBIF's ${shownAs.canonicalName}` : '';
     chosenNote.textContent = note;
     chosenNote.hidden = !note;
+    // the scientific name under a common one; a match that was not EXACT names GBIF's name in the note instead
+    const latin = latinOf.get(p.taxonKey) ?? '';
+    chosenLatin.textContent = latin && latin !== p.name && !note ? latin : '';
+    chosenLatin.hidden = !chosenLatin.textContent;
     if (shownAsStatus !== null && !note) {
       if (status.textContent === shownAsStatus) status.textContent = '';
       shownAsStatus = null;
     }
-    if (p.taxonKey && !p.name && lookingUpKey !== p.taxonKey) {
-      // A share link carries only the key; look the name up once.
+    if (p.taxonKey && (!p.name || !latinOf.has(p.taxonKey)) && lookingUpKey !== p.taxonKey) {
+      // A share link carries only the key; look the name up once (and the scientific name of a choice that came without one).
       lookingUpKey = p.taxonKey;
       client.speciesName(p.taxonKey).then((found) => {
+        if (found.scientificName) latinOf.set(found.key, found.scientificName);
         const current = params();
         if (current.taxonKey === found.key && !current.name) {
           dataManager.setLayerParams('species', { name: found.commonName || found.scientificName }, { origin: 'programmatic' });
-        }
+        } else if (current.taxonKey === found.key) render();
       }, (error) => {
         console.error('[species] name lookup failed', { taxonKey: p.taxonKey, error });
         status.textContent = `GBIF name lookup failed (${error.message})`;
@@ -153,6 +168,12 @@ export function createSpeciesPanel({
     toggle.setAttribute('aria-checked', String(on));
     const mapped = Boolean(on && p.taxonKey);
     legend.hidden = !mapped; // below the action, outside the chosen-species block
+    headerLegend.hidden = !mapped; // shown only while the panel is folded (style.css)
+    // the folded pill names what its legend counts (critic 2026-12-07: a phone saw orange dots and five sizes, and no species); the whole
+    // name is its title where the pill cuts it
+    headerName.textContent = mapped ? chosenName.textContent : '';
+    headerName.title = headerName.textContent;
+    headerName.hidden = !mapped;
     datasetsBox.hidden = !mapped; // the datasets behind the map show and hide with its legend
     if (mapped) void showDatasets(p);
     else stopDatasets();
@@ -311,8 +332,9 @@ export function createSpeciesPanel({
   }
 
   /** Put a GBIF taxon on the map. `shownAsName` is the GBIF name a match that was not EXACT found (M1); any other choice clears it. */
-  async function mapTaxon({ taxonKey, name, shownAsName = null }) {
+  async function mapTaxon({ taxonKey, name, scientificName = null, shownAsName = null }) {
     shownAs = shownAsName ? { taxonKey, canonicalName: shownAsName } : null;
+    if (scientificName) latinOf.set(taxonKey, scientificName);
     if (!dataManager.setLayerParams('species', { taxonKey, name }, { origin: 'user' })) {
       throw new Error(`species layer rejected taxon ${taxonKey}`);
     }
@@ -323,9 +345,9 @@ export function createSpeciesPanel({
   }
 
   /** A GBIF taxon chosen by key ("what lives here" rows): a new choice, mapped at once. */
-  async function chooseTaxon({ taxonKey, name }) {
+  async function chooseTaxon({ taxonKey, name, scientificName = null }) {
     startChoice();
-    return mapTaxon({ taxonKey, name });
+    return mapTaxon({ taxonKey, name, scientificName });
   }
 
   /**
@@ -373,7 +395,7 @@ export function createSpeciesPanel({
           if (signal.aborted) return superseded();
         }
       }
-      await mapTaxon({ taxonKey, name: item.commonName || item.scientificName, shownAsName });
+      await mapTaxon({ taxonKey, name: item.commonName || item.scientificName, scientificName: shownAsName ?? item.scientificName, shownAsName });
       if (signal.aborted) return superseded();
       input.value = '';
       status.textContent = shownAsName ? `No exact GBIF match for ${item.scientificName}; shown as GBIF's ${shownAsName}.` : '';

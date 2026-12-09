@@ -219,7 +219,7 @@ try {
     return items.length === 2 && items.every((t) => !t.includes('reading…')) ? items : false;
   }, { timeout: 30000 }).then((h) => h.jsonValue(), () => page.evaluate(() => [...document.querySelectorAll('#bio-card .bio-card-layers li')].map((li) => li.textContent)));
   report('card-shows', arm.hits && Array.isArray(card) && card.length === 2
-    && card.some((t) => t.includes('Evergreen Broadleaf Forests · 20')) && card.some((t) => /°C · \d{4}-\d{2}-\d{2}$/.test(t)) && !card.some((t) => t.includes('⚠')),
+    && card.some((t) => t.includes('Evergreen Broadleaf Forests · data of 20')) && card.some((t) => /°C · data of \d{4}-\d{2}-\d{2}$/.test(t)) && !card.some((t) => t.includes('⚠')),
   { arm, centre, card });
 } catch (e) {
   report('run', false, { error: String(e?.message || e).slice(0, 300) });

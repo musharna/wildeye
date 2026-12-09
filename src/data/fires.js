@@ -1,12 +1,13 @@
 import * as Cesium from "cesium";
+import { describeObservedTime } from "../observedTime.js";
 
 /**
- * Active fires, gridded (point contract, dated): one point per 0.5° cell with at least the
- * file's FRP floor of VIIRS 375 m detections in the last 7 days, from pipeline/fires.py (NASA
+ * Active fires, gridded (point contract, dated): the file holds every 0.5° cell with at least
+ * its FRP floor of VIIRS 375 m detections in the last 7 days, from pipeline/fires.py (NASA
  * FIRMS, full and open sharing, cite "NASA FIRMS"). Each cell carries a 6-hour bin series
- * [[k, n, frp], …] where k indexes from the file's `bin0`. Colour = summed fire radiative power
- * (MW) in scope: with the shared observed time set, the 6-hour bin containing the instant; live,
- * the bins starting within LIVE_HOURS of the newest bin's end. Detections are thermal anomalies
+ * [[k, n, frp], …] where k indexes from the file's `bin0`. A point is drawn for a cell with fire
+ * radiative power in scope, colored by its sum (MW): with the shared observed time set, the 6-hour
+ * bin containing the instant; live, the bins starting within LIVE_HOURS of the newest bin's end. Detections are thermal anomalies
  * at overpass time (volcanoes, gas flares and hot rooftops included), not fire perimeters, and
  * the info box says so.
  */
@@ -30,9 +31,9 @@ export const FRP_CLASSES = Object.freeze([
   },
   { key: "intense", label: "250+ MW", color: "#7f1d1d", test: () => true },
 ]);
+// no label and no legend row: a cell with no fire radiative power in scope is not drawn (cellEntity)
 export const NO_DATA = Object.freeze({
   key: "none",
-  label: "no detections in scope",
   color: "#6b7280",
 });
 
@@ -65,6 +66,13 @@ const isoOf = (ms) =>
  * within LIVE_HOURS of the file's newest bin end (the newest bin is still filling, so the
  * label names the latest detection rather than the bin end). Returns { bins, label }.
  */
+/** Start (ms) of the 6-hour bin containing `iso`; null without geometry or a parseable time. One home for the bin math. */
+export function binStartMs(iso, geom) {
+  const t = Date.parse(iso ?? "");
+  if (!geom || !Number.isFinite(t)) return null;
+  return geom.bin0Ms + Math.floor((t - geom.bin0Ms) / geom.binMs) * geom.binMs;
+}
+
 export function binsAt(bins, iso, geom) {
   if (!geom) return { bins: [], label: "no bin geometry" };
   const list = bins || [];
@@ -75,11 +83,10 @@ export function binsAt(bins, iso, geom) {
       label: `6-h bins since ${isoOf(cutoff)} (latest detection ${geom.latestMs === null ? "?" : isoOf(geom.latestMs)})`,
     };
   }
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return { bins: [], label: "invalid time" };
-  const k = Math.floor((t - geom.bin0Ms) / geom.binMs);
+  const start = binStartMs(iso, geom);
+  if (start === null) return { bins: [], label: "invalid time" };
+  const k = (start - geom.bin0Ms) / geom.binMs;
   const hit = list.filter((b) => b[0] === k);
-  const start = geom.bin0Ms + k * geom.binMs;
   return {
     bins: hit,
     label: hit.length
@@ -117,24 +124,26 @@ export function describeCell(p, lon, lat, scope, sum, source = {}) {
   );
 }
 
-/** Entity options for one cell at the observed instant (index-based id: cells are unique by construction). */
+/**
+ * Entity options for one cell at the observed instant (index-based id: cells are unique by construction), or null when the
+ * cell has no fire radiative power in scope: only cells burning in the shown window are drawn, so every dot has a legend class.
+ */
 export function cellEntity(f, index, observedIso, ctx) {
   const p = f.properties || {};
   const [lon, lat] = f.geometry.coordinates;
   const scope = binsAt(p.bins, observedIso, ctx.geom);
   const sum = sumBins(scope.bins);
   const cls = frpClass(sum.frp);
-  const active = sum.n > 0;
-  const color = Cesium.Color.fromCssColorString(cls.color).withAlpha(
-    active ? 0.9 : 0.12,
-  );
+  // Cells that burned elsewhere in the file's window but not in scope were drawn as faded gray dots; three styles in a row
+  // read as hollow rings, as nothing, then as a halftone grid over the Sahara (critics 2026-12-08), so they are not drawn.
+  if (cls === NO_DATA) return null;
   return {
     id: `fires:${index}`,
     position: Cesium.Cartesian3.fromDegrees(lon, lat, 0),
     point: {
-      pixelSize: active ? 4 + Math.min(10, 3 * Math.log10(sum.n + 1)) : 3,
-      color,
-      outlineColor: Cesium.Color.BLACK.withAlpha(active ? 0.6 : 0.1),
+      pixelSize: 4 + Math.min(10, 3 * Math.log10(sum.n + 1)),
+      color: Cesium.Color.fromCssColorString(cls.color).withAlpha(0.9),
+      outlineColor: Cesium.Color.BLACK.withAlpha(0.6),
       outlineWidth: 1,
       disableDepthTestDistance: 50_000,
       scaleByDistance: new Cesium.NearFarScalar(2.0e5, 1.4, 1.5e7, 0.5),
@@ -169,10 +178,17 @@ export function createFiresLayer() {
   const rebuild = () => {
     if (!_dataSource) return;
     const es = _dataSource.entities;
-    es.suspendEvents();
+    // before suspendEvents: re-added ids would keep their old graphics (entityRebuild.test.mjs)
     es.removeAll();
-    _features.forEach((f, i) => es.add(cellEntity(f, i, _observed, ctx())));
-    es.resumeEvents();
+    es.suspendEvents();
+    try {
+      _features.forEach((f, i) => {
+        const e = cellEntity(f, i, _observed, ctx());
+        if (e) es.add(e);
+      });
+    } finally {
+      es.resumeEvents();
+    }
   };
   const classCounts = () => {
     const c = {};
@@ -225,7 +241,7 @@ export function createFiresLayer() {
           return false;
         }
         _features = gj.features;
-        _source = { ...(gj.source || {}), days: gj.days };
+        _source = { ...(gj.source || {}), days: gj.days, minFrp: gj.min_frp };
         _geom = geom;
         _newest = gj.newest ?? null;
         _latest = gj.latest ?? null;
@@ -239,7 +255,6 @@ export function createFiresLayer() {
         );
         return true;
       } catch (e) {
-        _dataSource?.entities.resumeEvents();
         console.warn("[Data:Fires] Load error:", e);
         _lastError = `fires.geojson load error: ${e?.message || e}`;
         return false;
@@ -277,17 +292,37 @@ export function createFiresLayer() {
 
     getRowControls() {
       const counts = classCounts();
-      const legend = [...FRP_CLASSES, NO_DATA].map((c) => ({
+      const legend = FRP_CLASSES.map((c) => ({
         label: c.label,
         color: c.color,
         count: counts[c.key] ?? 0,
       }));
+      // the caption says what a dot is (a cell burning in the shown hours) and that those hours color it
+      // A past bin names its end as well as its start, so the row's "showing 17:00" reads as inside "from 12:00 to 18:00"
+      // (critic 2026-12-08). An end on the start's day, or at the midnight closing it ("24:00"), is written without its date;
+      // a bin crossing midnight names the next day's date (review of PR 244: today's bins are 6 h from the epoch, but bin_hours is read).
+      const startMs = _observed === null ? null : binStartMs(_observed, _geom);
+      const binStart = startMs === null ? null : new Date(startMs).toISOString();
+      const binEnd = () => {
+        const end = new Date(startMs + _geom.binMs).toISOString();
+        const day = (iso) => iso.slice(0, 10);
+        if (day(end) === day(binStart)) return end.slice(11, 16);
+        const nextDay = new Date(Date.parse(day(binStart)) + 24 * HOUR_MS).toISOString();
+        return end === nextDay ? "24:00" : `${day(end)} ${end.slice(11, 16)}`;
+      };
       const deg = Number(_source.cell_deg) || 0.5;
+      const when =
+        _observed === null
+          ? `over the last ${LIVE_HOURS} h (latest detection ${_latest ? describeObservedTime(_latest) : "?"})`
+          : binStart
+            ? `from ${binStart.slice(0, 10)} ${binStart.slice(11, 16)} to ${binEnd()} UTC`
+            : "in an unknown 6 h";
+      // the file keeps only cells at or over its FRP floor across the window (pipeline/fires.py --min-frp), so a weaker cell is never a dot;
+      // the size of a dot grows with its detections (cellEntity). Both unsaid left a dense band's edge and the dot sizes unexplained (critic 2026-12-08).
+      const minFrp = Number(_source.minFrp);
+      const floor = minFrp > 0 ? `; only cells with ${minFrp}+ MW over the ${Number(_source.days) || "?"} days of data are shown` : "";
       legend.push({
-        label:
-          _observed === null
-            ? `dot = ${deg}° cell, color = fire radiative power in the last ${LIVE_HOURS} h of 6-h bins (latest detection ${_latest ?? "?"}); thermal anomalies, not perimeters`
-            : `dot = ${deg}° cell, color = fire radiative power in the 6-hour bin of the observed time; faded = none detected; thermal anomalies, not perimeters`,
+        label: `dot = ${deg}° cell with fire detections ${when}; color = their total fire radiative power; bigger dot = more detections${floor}; thermal anomalies, not fire perimeters`,
         color: "transparent",
         count: null,
       });
@@ -318,15 +353,18 @@ export function createFiresLayer() {
     },
 
     getStats() {
+      const classes = classCounts();
       return {
-        count: _features.length,
+        // the row header's number: cells burning in scope, the dots drawn, matching the legend (not every cell in the file)
+        count: _dataSource?.entities.values.length ?? 0,
+        cells: _features.length,
         lastUpdate: _lastUpdate,
         error: _lastError,
         generatedAt: _generatedAt,
         newest: _newest,
         latest: _latest,
         observed: _observed,
-        classes: classCounts(),
+        classes,
       };
     },
   };

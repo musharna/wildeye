@@ -235,6 +235,23 @@ html, body {
   margin: 0 0 10px;
 }
 
+/* Links in the site's ink, not the browser's default blue (critic 2026-12-07); the underline, not a hue, marks them,
+   and a visited link keeps the same color. */
+#about-dialog a,
+#about-dialog a:visited {
+  color: var(--accent);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  text-underline-offset: 2px;
+}
+
+#about-dialog a:hover,
+#about-dialog a:focus-visible {
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+}
+
 #about-dialog .about-close {
   padding: 3px 12px;
   border: 1px solid var(--glass-border-hover);
@@ -528,8 +545,16 @@ body.ui-clean-view #data-panel {
   left: 50%;
   z-index: 100;
   display: flex;
-  gap: 8px;
+  /* room for the caption chips ("Clear layers" is the widest, 66 px, so 54 px between centres); 8px where captions hide, below */
+  gap: 18px;
   transform: translateX(-50%);
+}
+
+/* From 721 px up the title's tagline row (to 312 px) is level with the captions: centred at 768 px, "Clear layers" ran 11 px
+   into it. The group moves right just enough: 312 + 8 gap + the caption's 15 px overhang + half the 144 px group = 407 px.
+   scripts/qa-top-actions.mjs checks the captions clear the title at 740, 768 and 1024 px. */
+@media (min-width: 721px) {
+  #top-center-actions { left: max(50%, 407px); }
 }
 
 #top-center-actions button {
@@ -539,10 +564,13 @@ body.ui-clean-view #data-panel {
   width: 36px;
   height: 36px;
   padding: 0;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
+  /* Slate like the title and the panel headers, with a light ring: white paper circles vanished over ice and snow (critic
+     2026-12-07), and the ring keeps the edge over dark ocean. scripts/qa-top-actions.mjs measures both against white and black. */
+  background: var(--band);
+  border: 1px solid rgba(255, 255, 255, 0.75);
   border-radius: 50%;
-  color: var(--text-secondary);
+  box-shadow: 0 1px 3px rgba(20, 34, 45, 0.35);
+  color: var(--band-text);
   cursor: pointer;
   transition: all var(--transition-fast);
   outline: none;
@@ -550,8 +578,8 @@ body.ui-clean-view #data-panel {
 
 #top-center-actions button:hover,
 #top-center-actions button:focus-visible {
-  border-color: var(--glass-border-hover);
-  background: rgba(29, 58, 79, 0.06);
+  border-color: var(--band-accent);
+  background: var(--accent);
   transform: scale(1.1);
 }
 
@@ -574,10 +602,12 @@ body.ui-clean-view #data-panel {
 }
 
 /* A word under each circle, since a hover title never reaches a finger and the icons alone did not say what they do (critic
-   2026-12-05). It hangs below the button without taking layout room. Hidden at 720 px and below, where the panel stack is pinned at
-   70 px, just under the buttons (review #202: from 480 to 720 px it painted over the captions), and on a short landscape viewport, whose
-   columns start under the measured button boxes. */
+   2026-12-05). It hangs below the button without taking layout room. Shown on a phone too (critic 2026-12-07: three bare icons there),
+   where the panel stack starts below the captions (the max-width: 720px rules); hidden only on a short landscape viewport, whose columns
+   start under the measured button boxes (src/bio/shortViewport.js) and have no height to spare. */
 #top-center-actions button { position: relative; }
+/* Each word sits on a paper chip and the buttons spread to fit them: bare grey text was unreadable over dark imagery, and
+   "Share" ran into "Reset view" (critic 2026-12-05). */
 #top-center-actions .action-label {
   position: absolute;
   top: calc(100% + 3px);
@@ -585,11 +615,24 @@ body.ui-clean-view #data-panel {
   transform: translateX(-50%);
   white-space: nowrap;
   font: 10px/1.2 var(--font-sans);
-  color: var(--text-secondary);
+  color: var(--band-text);
+  background: var(--band);
+  border-radius: 6px;
+  padding: 1px 5px;
+  box-shadow: 0 1px 2px rgba(20, 34, 45, 0.3);
   pointer-events: none;
 }
-@media (max-width: 720px), (max-height: 600px) and (orientation: landscape) {
+/* On a narrow upright screen the buttons sit level with the wordmark (its 30 px box from 20 px, so a 36 px circle from 17 px), not 12 px
+   below it: their captions then end at 70 px, and the panel stack starts only 6 px lower than it did without captions (a folded Species
+   panel must still end in the top fifth, scripts/qa-species-phone.mjs). */
+@media (max-width: 720px) and (min-height: 601px), (max-width: 720px) and (orientation: portrait) {
+  #top-center-actions { top: 17px; }
+}
+
+/* Below 360 px the spread group would reach the About button, so the narrowest phones keep bare icons. */
+@media (max-height: 600px) and (orientation: landscape), (max-width: 359px) {
   #top-center-actions .action-label { display: none; }
+  #top-center-actions { gap: 8px; }
 }
 
 /* Below 480 px the centred actions would sit over the title, so they move to the top-right corner, inset like the title. */
@@ -998,12 +1041,13 @@ body.ui-clean-view #data-panel {
 }
 
 .data-toggle-legend-swatch {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  /* The swatch IS the datum — keep it exactly the point color, with only a
-     hairline ring so a near-white class still reads on the panel's paper. */
-  box-shadow: 0 0 0 1px rgba(29, 58, 79, 0.12);
+  /* The swatch IS the datum: exactly the point color, inside one ring for every swatch. The 0.5 ring is 2.75:1 on an on row's tint, so a
+     light fill (Esri's "Snow or ice") still shows. An edge only on fills under a contrast cutoff read as random on the hotspots legend and
+     left Clouds (1.58:1) without one; at 6 px the fires classes' red and maroon were hard to tell apart (critics 2026-12-08). */
+  box-shadow: 0 0 0 1px rgba(29, 58, 79, 0.5);
   flex: none;
 }
 
@@ -1137,6 +1181,22 @@ body.ui-clean-view #data-panel {
   display: none;
 }
 
+/* What the last click turned off, and why (layerPanelGroups.js notice). */
+.layers-notice {
+  margin: 6px 0 0;
+  padding: 5px 8px;
+  border-left: 3px solid var(--accent);
+  background: var(--paper);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--text-primary);
+}
+
+.layers-notice[hidden] {
+  display: none;
+}
+
 /* In the header row, in the divider's place (layerPanelGroups.js). */
 #data-panel .panel-header .layers-search {
   flex: 1 1 auto;
@@ -1213,7 +1273,9 @@ body.ui-clean-view #data-panel {
   background: rgba(29, 58, 79, 0.03);
 }
 
-.layer-group-caret {
+/* The app's one chevron: the Layers groups' caret, and the Compare pickers' arrow (src/compareUi.js), which drew a "▾" glyph before. */
+.layer-group-caret,
+.cmp-caret {
   flex: none;
   width: 6px;
   height: 6px;
@@ -1226,6 +1288,12 @@ body.ui-clean-view #data-panel {
 
 .layer-group.open .layer-group-caret {
   transform: rotate(45deg);
+}
+
+/* A closed picker's arrow points down, as an open group's does; 3 px up so its point sits on the name's middle. */
+.cmp-caret {
+  transform: rotate(45deg);
+  margin: 0 3px 3px 2px;
 }
 
 .layer-group-label {
@@ -1481,7 +1549,7 @@ body.recording-mode #data-panel {
   }
 
   #left-panel-stack {
-    top: 70px;
+    top: 76px; /* below the top buttons' captions (17 + 36 + 3 + 14 = 70 px), shown on phones since critic 2026-12-07; 70 px before */
     right: 16px;
     left: 16px;
     width: auto;
@@ -1573,12 +1641,11 @@ body.recording-mode #cesium-credits {
 }
 /* ── Compact accordion command dock ──────────── */
 #command-dock {
-  --dock-side-compact: clamp(9.5rem, 12vw, 10.5rem);
+  --dock-side-compact: 6.75rem; /* a tab as wide as its label, not a 150 px card (critic 2026-12-07) */
   display: flex;
   align-items: center;
   width: fit-content;
   max-width: calc(100vw - 4vw);
-  min-height: 3.75rem;
   border-radius: 0.4rem;
   transform: translateX(-50%);
   transition:
@@ -1603,8 +1670,7 @@ body.recording-mode #cesium-credits {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  min-height: 3.75rem;
-  padding: 0.45rem 0.75rem;
+  padding: 0.4rem 0.75rem;
 }
 
 #command-dock .panel-header,
@@ -1662,9 +1728,9 @@ body.recording-mode #cesium-credits {
   display: inline-flex;
   align-items: center;
   gap: 0.42rem;
-  color: var(--text-secondary);
+  color: var(--band-text);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 #command-dock .dock-label-icon {
@@ -1672,7 +1738,7 @@ body.recording-mode #cesium-credits {
   flex: 0 0 1rem;
   width: 1rem;
   height: 1rem;
-  background: rgba(29, 58, 79, 0.3);
+  background: var(--band-text);
   mask-position: center;
   mask-repeat: no-repeat;
   mask-size: contain;
@@ -1688,11 +1754,11 @@ body.recording-mode #cesium-credits {
 }
 
 #command-dock :is(#control-panel):hover .dock-label-icon, #command-dock :is(#control-panel).dock-pinned .dock-label-icon {
-  background: var(--accent);
+  background: var(--band-text);
 }
 
 #command-dock :is(#control-panel):hover .panel-title{
-  color: var(--accent);
+  color: var(--band-text);
 }
 
 #command-dock #control-panel .dock-tray-toggle {
@@ -1714,7 +1780,6 @@ body.recording-mode #cesium-credits {
 
 #command-dock #control-panel .panel-title {
   position: relative;
-  padding-bottom: 0.4rem;
 }
 
 #command-dock #control-panel .panel-title::after {
@@ -1762,7 +1827,7 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 
 @media (max-width: 900px) {
   body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
-    bottom: calc(2vh + 5rem);
+    bottom: calc(2vh + 2.75rem); /* 13 px over the 31 px dock tab; 5rem when the tab was a 62 px card (critic 2026-12-07) */
     left: 0.75rem;
     max-width: calc(100vw - 1.5rem);
   }
@@ -1915,10 +1980,10 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
      keeps the position every other state gives it.
 
      The tray hangs off the dock, so its clearance is
-       dock bottom + dock height 62px + offset − (credit bottom + 28px).
+       dock bottom + dock height 31px + offset − (credit bottom + 28px).
      Across 721–900px the dock is anchored at 2vh and the credit at
-     calc(2vh + 5rem), so those terms cancel and 3rem + the tray's own 10px
-     margin leaves a flat 12px. That cancellation is NOT universal: at 720px
+     calc(2vh + 2.75rem), so those terms cancel and 2.75rem + the tray's own 10px
+     margin leaves a flat 13px. That cancellation is NOT universal: at 720px
      and below the dock re-anchors to a flat 8px while the credit keeps its
      2vh base, which is what the max-width:720px override further down
      repairs. Nothing here may be reasoned about "at every viewport height"
@@ -1929,7 +1994,7 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
      over a viewport grid and fails if the tray re-enters the credit
      band. */
   #command-dock #control-panel .dock-popover-content {
-    bottom: calc(100% + 3rem);
+    bottom: calc(100% + 2.75rem);
   }
 }
 
@@ -1937,11 +2002,11 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
    max-width:720px block above), while the credit keeps its 2vh base — so the
    clearance above stops being height-independent and goes negative on tall
    narrow viewports (0 at 1000px high, −4px at 1200px). Carrying the 2vh back
-   into the tray's own offset restores the same flat 12px the wider band gets.
+   into the tray's own offset restores the same flat 13px the wider band gets.
    This block must stay AFTER the max-width:900px rules to win the cascade. */
 @media (max-width: 720px) {
   #command-dock #control-panel .dock-popover-content {
-    bottom: calc(100% + 2vh + 2.5rem);
+    bottom: calc(100% + 2vh + 2.25rem);
   }
 }
 
@@ -2000,16 +2065,14 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
   border-bottom-left-radius: 0;
 }
 
-/* The dock button is the same paper as the left panels. */
+/* The dock button is a slate tab like the Layers and Species headers: a white card around one word read as an empty card
+   and vanished over ice (critic 2026-12-07). */
 #command-dock > #control-panel {
   box-sizing: border-box;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
+  background: var(--band);
+  border: 1px solid rgba(255, 255, 255, 0.6);
   border-radius: var(--panel-radius);
-  box-shadow:
-    0 8px 32px rgba(29, 58, 79, 0.16),
-    0 0 0 1px rgba(29, 58, 79, 0.03) inset,
-    0 1px 0 rgba(29, 58, 79, 0.06) inset;
+  box-shadow: 0 1px 3px rgba(20, 34, 45, 0.3);
   transition:
     border-color 160ms ease,
     background-color 160ms ease,
@@ -2017,14 +2080,12 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 }
 
 #command-dock > :is(#control-panel):hover {
-  background: var(--glass-bg);
-  border-color: var(--glass-border-hover);
-  color: var(--accent);
-
+  background: var(--accent);
+  border-color: var(--band-accent);
 }
 
 #command-dock > :is(#control-panel).dock-pinned {
-  border-color: rgba(29, 58, 79, 0.55);
+  border-color: var(--band-accent);
 }
 
 /* One button, its label centred: the right-aligned label, the square left corners and the hairline under it were the
@@ -2082,6 +2143,13 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
   font: 12px/1.45 var(--font-sans);
 }
 .bio-card[hidden] { display: none; }
+/* Critic 4 (2026-12-08): on an upright phone the globe between the folded panels and the bottom stack is 380-550 px, and the card at 52vh
+   took 439 of the 553 at 390x844 (347 of 380 at 375x667), so a What lives here circle had no room left above it (revealSpot.js). Lower
+   there, it leaves the circle the room above it; the list and the Top datasets rows scroll inside it, and the credit keeps its fixed track.
+   42vh, not 38: at 375x667 38vh left the Top datasets rows 10 px at rest, less than one whole line (qa-species card-foot-rest). A width query, the phone composition's (ui.js): the short landscape block below comes later and gives the card its own region there. */
+@media (max-width: 720px) {
+  .bio-card { max-height: 42vh; padding: 10px 12px; gap: 4px; }
+}
 /* Brief B fix round 1 (critic S1): a short window (phone landscape: 195 px of card between the header and the bottom bar) has width to spare,
    and at 360 px the filter line and the gbif.org credit wrap to two lines each. Wider there, each is one line, which is the height one whole
    species row needs above the fixed parts (measured at 667x375: 1 whole row and the credit whole at 560 px, none at 360). Only the width
@@ -2120,6 +2188,16 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 .bio-card-layers { list-style: none; margin: 0 0 6px; padding: 0; color: var(--text-primary); font-size: 12px; line-height: 1.45; }
 .bio-card-layers[hidden] { display: none; }
 .bio-card-filter:empty { display: none; }
+/* a part of the list that did not load (What lives here's area search), on its own line with its Retry */
+.bio-card-notice { display: block; margin-top: 3px; }
+.bio-card-notice .bio-card-retry { margin-left: 8px; padding: 2px 8px; }
+/* The groups of life the list names and their record counts (whatLivesHere.js groupsOverview): fixed above the list, so a phone that shows
+   only the first group's rows still says what else lives here. */
+.bio-card-overview { color: var(--text-primary); font-size: 12px; line-height: 1.3; }
+.bio-card-overview:empty { display: none; }
+/* A group's heading in the list: its name and record count, between its species rows. */
+.bio-card-group { margin: 6px 0 3px; color: var(--accent); font-size: 12px; font-weight: 600; line-height: 1.3; }
+.bio-card-group:first-child { margin-top: 0; }
 /* R13-M1: the species list (the body) and the Top datasets rows share the card's height. .bio-card-main is a flex item of the card, so it takes
    what the card has left under its 52vh cap after the heading and the filter line, and that height is definite for its grid. The grid gives
    its two scrolling tracks their floors first and then the rest in equal steps, each track stopping at its
@@ -2144,11 +2222,34 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 .bio-card-body { grid-row: body; overflow-y: auto; min-height: 0; }
 /* One whole species row: its 12 px name (1.45) and 12 px secondary line (1.3; 11 px at 1.45 until 2026-10-20, 48 px either way) plus 15 px. */
 .bio-card-body:has(> .bio-card-row) { min-height: calc(12px * 1.45 + 12px * 1.3 + 15px); }
+/* A list in groups starts with a group's heading (12 px at 1.3, 3 px under it): the floor keeps it and the whole row under it. */
+.bio-card-body:has(> .bio-card-group:first-child + .bio-card-row) { min-height: calc(12px * 1.3 + 3px + 12px * 1.45 + 12px * 1.3 + 15px); }
+/* A short landscape card (166-221 px) has no room for the group headings (a 19 px line over the one-row floor) or the "Records by group"
+   line (2 lines): at 568x320 the credit link was cut, and at 667x375 the Top datasets rows rested at 8 px instead of 25, so a focused dataset
+   link no longer got a whole line (qa-species landscape-regions, card-foot-rest). There the list is flat, in the same group order, with the
+   one-row floor. */
+@media (max-height: 600px) and (orientation: landscape) {
+  .bio-card-group, .bio-card-overview, .bio-card-body-more { display: none; }
+  .bio-card-body:has(> .bio-card-group:first-child + .bio-card-row) { min-height: calc(12px * 1.45 + 12px * 1.3 + 15px); }
+}
+/* The species list's "more species ↓" (critic 2026-12-08): at 375x667 the view holds exactly two whole rows, so no cut row peeks under the
+   fade, and nothing said the list goes on. It sits where the list is cut, centred on the rule under the list at its right end, on the
+   card's paper so it breaks the line, placed in the list's grid cell and moved down by the foot's gap (--bio-card-foot-gap) and half its own
+   height, so it takes no height from the rows. On the first group heading's line it read as far from the cut and as a twin of the Top
+   datasets rows' "more ↓"; on the list's last line it hid a cut row's count (390x844) and clipped a whole row's corner (375x667) (critics
+   2026-12-08). 11 px with no leading and centred 1 px above the rule, it fits the phone's 9 px gap: 2 px into the list's view, clear of a
+   whole row (its 3 px margin), and touching but not over the datasets heading's line. Every child of the grid names column 1: with rows
+   alone, auto-placement moves an item whose cell is taken into a new implicit column, which narrowed the whole card. It shows only while the list rests at its top with more below (moreCue.js
+   hasMoreBelowAtTop): scrolled, the view's bottom can hold any part of a row. */
+.bio-card-main > * { grid-column: 1; }
+.bio-card-main { --bio-card-foot-gap: 6px; }
+.bio-card-body-more { grid-row: body; align-self: end; justify-self: end; position: relative; z-index: 1; transform: translateY(calc(50% + var(--bio-card-foot-gap) - 0.5px)); color: var(--accent); font: 11px/1 var(--font-sans); padding-left: 6px; background: var(--paper); visibility: hidden; pointer-events: none; }
 /* Fix round 5 (critic r4 S1): the list keeps its one whole row at every size. Where the card's content still overflows its box (a short
    window), detailsCard.js folds, in order, the Top datasets block and then the antimeridian note (its text goes to the credit link's title);
    the gbif.org credit is never folded. */
 .bio-card--fold-datasets .bio-card-foot .dataset-list { display: none; }
 .bio-card--fold-note .bio-card-foot-note { display: none; }
+.bio-card--fold-overview .bio-card-overview { display: none; }
 /* A list longer than the card fades out at the bottom while more is below, like the species suggestions; with nothing to scroll the
    timeline is inactive and the fade stays 0 px. */
 @property --bio-card-body-fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
@@ -2175,7 +2276,7 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 /* R12-I1: only the foot's Top datasets rows shrink and scroll, with a fade while more of them is below; its heading, note and gbif.org credit
    link are fixed tracks of .bio-card-main, so the credit is visible at rest. (One scrolling foot capped at 26vh hid the credit below its
    scroll with no cue.) */
-.bio-card-foot { grid-row: foot-start / foot-end; display: grid; grid-template-rows: subgrid; margin-top: 6px; font-size: 12px; line-height: 1.3; color: var(--text-primary); border-top: 1px solid var(--glass-border); padding-top: 6px; }
+.bio-card-foot { grid-row: foot-start / foot-end; display: grid; grid-template-rows: subgrid; margin-top: var(--bio-card-foot-gap); font-size: 12px; line-height: 1.3; color: var(--text-primary); border-top: 1px solid var(--glass-border); padding-top: 6px; }
 .bio-card-foot:empty { display: none; }
 .bio-card-foot-note { grid-row: foot-note; display: block; margin-bottom: 2px; }
 .bio-card-foot > a { grid-row: foot-link; justify-self: start; }
@@ -2274,6 +2375,46 @@ body.recording-mode #bio-card { display: none !important; }
 .species-chosen-name { flex: 1; min-width: 0; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* M1: "shown as GBIF's <name>" on a line of its own under the name and the switch, in the notes' amber, when a match was not EXACT. */
 .species-chosen-note { flex: 1 0 100%; color: var(--warn); font-size: 12px; }
+/* The scientific name beside a common name (critic 2026-12-05: a species shown without its Latin name), on the name's own line:
+   on a line of its own it pushed the radius control out of a phone's panel (live QA 2026-12-07). The common name keeps its width;
+   the Latin name takes what is left before the switch and is cut first. */
+.species-chosen-name:has(+ .species-chosen-latin:not([hidden])) { flex: 0 1 auto; }
+/* the switch keeps its own width, as in .species-modeled, so the Latin name gets the rest (.scene-btn's flex: 1 split it, review #220) */
+.species-chosen > .species-switch { flex: 0 0 auto; }
+.species-chosen-latin { flex: 1 1 0; min-width: 0; color: var(--text-secondary); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.species-chosen-latin[hidden] { display: none; }
+/* The record-count classes in the folded panel's header while a species is mapped: a phone folds the panel when it maps one, and the
+   legend inside went with it (critic 2026-12-05: a beige blob with no legend). Small circles, no caption; the list is labelled. */
+.species-header-legend { display: flex; align-items: center; min-width: 0; margin-left: 8px; }
+.species-header-legend[hidden], #species-panel:not(.collapsed) .species-header-legend { display: none; }
+.species-header-legend .species-legend-classes { display: flex; gap: 6px; max-width: none; }
+.species-header-legend .species-legend-class { flex-direction: row; align-items: center; gap: 2px; }
+/* The header is the navy band (#left-panel-stack ... .panel-header): its labels are band text, as the title is. Ink there measured about
+   1.1:1 (critic 2026-12-07, qa-species-phone.mjs). */
+.species-header-legend .species-legend-label { font-size: 10px; color: var(--band-text); }
+/* The mapped species' name in the folded pill, in the title's place (critic 2026-12-07: a phone saw orange dots and no species). One row:
+   name, legend, +; the name is cut with an ellipsis, its whole name in its title. The desktop pill is 176 px and the legend alone needs 167,
+   so a pill with a name is wider there. It grew to fit its row (max-content), which left "Pond Slider" 326 px wide beside the 176 px Layers
+   pill, their right edges 150 px apart (critic 5 follow-up, 2026-12-08). Now both collapsed pills take the open panels' 320 px while the
+   Species pill names a species: the pills end on one edge, as the open panels do. The name gets the 85 px left of the legend and wraps there
+   to at most 3 lines; only a name past 3 lines ends in an ellipsis. Cut to one line it read "Eastern Gray Sq…" (review of #241), and
+   "Eastern Gray Squirrel" (133 px on one line) and "Spotted Lanternfly" (117) show whole in 2, "Common Eastern Bumble Bee" in 3 (qa-species-phone).
+   A short landscape window keeps the 176 px column clear of the globe's centre and its pills 38 px tall (fix rounds 3 and 4 below), so
+   there the pill keeps its title and has no name. */
+.species-header-name { display: none; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--band-text); font: 600 13px var(--font-sans); }
+@media not all and (max-height: 600px) and (orientation: landscape) {
+  #species-panel.collapsed .species-header-name:not([hidden]) { display: block; }
+  #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .panel-title { display: none; }
+  #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .species-header-legend { margin-left: 0; flex: 0 0 auto; }
+  @media (min-width: 721px) {
+    #left-panel-stack:has(> #species-panel.collapsed .species-header-name:not([hidden])) { --left-collapsed-width: 320px; }
+    #species-panel.collapsed .species-header-name:not([hidden]) { flex: 1 1 auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; white-space: normal; line-height: 1.2; }
+    /* the name takes the room the hidden divider held, 8 px gaps (from 12), and the + keeps its 22 px: squeezed by a long name it was cut */
+    #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) { gap: 8px; }
+    #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .panel-divider { display: none; }
+    #species-panel.collapsed .panel-header:has(> .species-header-name:not([hidden])) > .panel-collapse-btn { flex: none; }
+  }
+}
 /* Modeled range (spec 2026-09-30-modeled-range-design.md): the switch when the geomodel range may be shown, and always one line saying
    what it is or why there is none. Its own row under the species name. */
 /* Under WHAT LIVES HERE, not in the chosen row: there it pushed the action below the fold on a phone held landscape (qa-species panel-fold). */
@@ -2333,6 +2474,42 @@ body.recording-mode #bio-card { display: none !important; }
   }
   .bio-card-foot .dataset-list-rows:focus-within { -webkit-mask-image: none; mask-image: none; }
 }
+/* Critic 5 (2026-12-08): on an upright phone the 42vh card shared its list height equally between the species and the Top datasets rows, so
+   Central Park at 390x844 showed one whole species row above five dataset lines. There the rows hold one line (a dataset link's 12 px at
+   1.35 inside their 3 px insets, and 1 px to spare: clientHeight rounds 22.2 down to 22, and a one-line link then read as taller than its
+   view, qa-species card-foot-rest at 375x667) and scroll under their "more ↓" cue, and the species list takes the rest. Their fade is the bottom inset's
+   6 px, not 20: 20 px over a 22 px view dimmed the one line it shows, while a second line of a wrapped link shows at most its 3 px inset.
+   The share still holds on desktop and in the short landscape region, which has its own floors. */
+@keyframes bio-card-datasets-fade-line { from { --bio-card-datasets-fade: 6px; } to { --bio-card-datasets-fade: 0px; } }
+@media (max-width: 720px) {
+  .bio-card-foot .dataset-list-rows { max-height: calc(12px * 1.35 + 6px + 1px); animation-name: bio-card-datasets-fade-line; }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .bio-card-foot .dataset-list-rows { max-height: none; animation-name: bio-card-datasets-fade; }
+}
+/* Two whole species rows on an upright phone (critic 5 follow-up, 2026-12-08): at 375x667 the 280 px card gave the list 102.6 px, one row
+   and a half under the group heading (head 20, filter 31, Top datasets 15 + 23, credit 31, and 46 px of padding, gaps and the foot's
+   spacing). Tighter there: the card's padding 10 px (from 12) and its gaps 4 (from 6; with its 42vh cap above), the foot's spacing 4 (from
+   6), and each row's padding 4 (from 5) give the list about 116 px for the 108 that two rows under their heading take. The list's fade is
+   18 px, not 28: 28 px over a two-row view dimmed the second row's scientific name while more was below, and 18 covers the tallest line
+   (a name, 17.4 px) a cut at the list's edge can show, so a cut line still sits inside the fade (qa-species card-foot-rest, sliced). The 42vh height is unchanged, so the tapped spot
+   keeps its room (qa-wlh-phone-spot). A short landscape window, narrow or not, keeps its own spacing (the block after this one). */
+@keyframes bio-card-body-fade-phone { from { --bio-card-body-fade: 18px; } to { --bio-card-body-fade: 0px; } }
+@media (max-width: 720px) {
+  .bio-card-main { --bio-card-foot-gap: 4px; }
+  .bio-card-foot { padding-top: 4px; }
+  .bio-card-foot .dataset-list { margin-bottom: 4px; }
+  .bio-card-row { padding: 4px 8px; }
+  .bio-card-body { animation-name: bio-card-body-fade-phone; }
+}
+@media (max-height: 600px) and (orientation: landscape) {
+  .bio-card-main { --bio-card-foot-gap: 6px; }
+  .bio-card-foot { padding-top: 6px; }
+  .bio-card-foot .dataset-list { margin-bottom: 6px; }
+  .bio-card-row { padding: 5px 8px; }
+  .bio-card-body { animation-name: bio-card-body-fade; }
+}
+
 /* Brief B S-1: the rows' "more below" cue is the SPECIES panel's: the same "more ↓" label and style (.species-more), shown by moreCue.js while
    more rows are below their view and hidden at the end, only its visibility changing. It sits on the heading's line at the right, so it
    covers no row and takes no height from the rows or the species list (at 667x375 the card has 4 px to spare). It replaces the 20 px fade,

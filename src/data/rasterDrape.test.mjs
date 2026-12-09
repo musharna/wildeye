@@ -100,6 +100,23 @@ const fakeImagery = () => {
   };
 };
 
+// critic 2026-12-05: sea surface temperature at 0.5 over the ocean read as colours its legend does not have
+test('a raster drape draws opaque: its colour is its value, and an alpha option cannot make it translucent', async () => {
+  const layers = [];
+  const viewer = { imageryLayers: { add: (l) => layers.push(l), remove: () => {}, contains: (l) => layers.includes(l) } };
+  const entry = { id: 'y', png: 'data/rasters/y.png', time: '2026-09-11T12:00:00Z', bounds: { west: -1, south: -1, east: 1, north: 1 } };
+  const saved = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ products: [entry] }) });
+  try {
+    const l = createRasterDrapeLayer({ id: 'y', name: 'y', icon: 'i', source: 's', alpha: 0.5,
+      providerFor: async (url) => ({ url }), imageryLayerFor: (p, opts) => ({ p, show: true, ...opts }) });
+    l.init(viewer); l.enable();
+    assert.equal(await l.update(), true);
+    assert.equal(layers.at(-1).alpha, 1);
+    l.destroy(viewer);
+  } finally { globalThis.fetch = saved; _drapeStackForTest().clear(); }
+});
+
 test('a drape split survives the drape rebuilding its ImageryLayer; other drapes draw full-globe', () => {
   const il = fakeImagery();
   const a1 = { id: 'a1' }, a2 = { id: 'a2' }, b = { id: 'b' };
@@ -112,8 +129,8 @@ test('a drape split survives the drape rebuilding its ImageryLayer; other drapes
   setStackedImagery(il, 'split-a', a2, 10);
   assert.equal(a2.splitDirection, -1);
   assert.deepEqual(drapeStackState(il).filter((e) => e.id.startsWith('split-')), [
-    { id: 'split-a', splitDirection: -1, onGlobe: true },
-    { id: 'split-b', splitDirection: 0, onGlobe: true },
+    { id: 'split-a', splitDirection: -1, alpha: 1, onGlobe: true },
+    { id: 'split-b', splitDirection: 0, alpha: 1, onGlobe: true },
   ]);
   setDrapeSplit(il, 'split-a', 0);
   assert.equal(a2.splitDirection, 0);

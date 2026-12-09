@@ -8,6 +8,7 @@ import puppeteer from 'puppeteer';
 import { mkdirSync } from 'node:fs';
 import { GBIF_BACKBONE_CHECKLIST_KEY, SPECIES_MAP_LEGEND, SPECIES_TILE_SIZE_PX } from '../src/bio/gbif.js';
 import { MORE_SLACK_PX } from '../src/bio/moreCue.js';
+import { titleCaseName } from '../src/data/textCase.js';
 import { bootSettled } from './bootSettled.mjs';
 
 const argv = process.argv.slice(2);
@@ -27,10 +28,15 @@ const page = await browser.newPage();
 const requests = [];
 const failed = [];
 page.on('request', (r) => requests.push(r.url()));
-// Every dataset-facet occurrence search the page sends, never reset: the panel reuses a finished list when the same taxon and years return
+// What lives here sends an area search (the record count and the dataset facet, in a geometry or geoDistance) and, beside it, one species
+// search per life group in the same area (src/bio/gbif.js speciesNearUrl, nearGroupUrl); the panel's taxon dataset search carries a taxonKey.
+const isAreaSearch = (u) => u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && (u.searchParams.has('geometry') || u.searchParams.has('geoDistance')) && u.searchParams.getAll('facet').join() === 'datasetKey';
+const isGroupSearch = (u) => u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && (u.searchParams.has('geometry') || u.searchParams.has('geoDistance')) && u.searchParams.getAll('facet').join() === 'speciesKey';
+const isTaxonDatasetSearch = (u) => u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && u.searchParams.has('taxonKey') && u.searchParams.getAll('facet').join() === 'datasetKey';
+// Every taxon dataset-facet search the page sends, never reset: the panel reuses a finished list when the same taxon and years return
 // (panel-layout maps the monarch before the search check chooses it again), so a check cannot rely on a request after its own start.
 const datasetSearches = [];
-page.on('request', (r) => { let u; try { u = new URL(r.url()); } catch { return; } if (u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && u.searchParams.getAll('facet').join() === 'datasetKey') datasetSearches.push(u); });
+page.on('request', (r) => { let u; try { u = new URL(r.url()); } catch { return; } if (isTaxonDatasetSearch(u)) datasetSearches.push(u); });
 const tileStatus = new Map(); // species map tile URL -> HTTP status, so the search check decodes only tiles GBIF drew (200, not 204)
 page.on('response', (r) => { if (r.url().includes('/v2/map/occurrence/')) tileStatus.set(r.url(), r.status()); });
 const upstreamTileErrors = [];
@@ -39,10 +45,17 @@ const upstreamTileErrors = [];
 // 5xx map tile from api.gbif.org carrying that marker is reported under upstreamTileErrors instead of failing
 // no-failed-requests (R-6c). The search check's stats.error === null still catches a run of tile failures.
 const isUpstreamTileError = (url, status, xError) => { let u; try { u = new URL(url); } catch { return false; } return u.hostname === 'api.gbif.org' && u.pathname.startsWith('/v2/map/occurrence/') && status >= 500 && status <= 599 && typeof xError === 'string' && xError.startsWith('Error from backend'); };
+// GBIF's search API answers a burst with HTTP 429 and a Retry-After, and what lives here's searches wait as told and try once more
+// (src/bio/gbif.js RATE_LIMIT_RETRY_MAX_MS). A 429 whose URL a later response answers 2xx is listed under throttled; one never answered is a
+// failure like any other (no-failed-requests).
+const throttled = [];
+const answeredOk = new Set();
 page.on('response', (r) => {
+  if (r.status() >= 200 && r.status() < 300) answeredOk.add(r.url());
   if (r.status() < 400 || /google|gstatic|cesium\.com/.test(r.url())) return;
   const xError = r.headers()['x-error'];
   if (isUpstreamTileError(r.url(), r.status(), xError)) upstreamTileErrors.push({ status: r.status(), url: r.url(), xError });
+  else if (r.status() === 429 && r.url().startsWith('https://api.gbif.org/v1/occurrence/search?') && /^\d+$/.test(r.headers()['retry-after'] ?? '')) throttled.push(r.url());
   else failed.push(`${r.status()} ${r.url()}`);
 });
 page.on('requestfailed', (r) => { if (!/google|gstatic|cesium\.com|tile/.test(r.url())) failed.push(`REQFAIL ${r.url()} ${r.failure()?.errorText}`); });
@@ -57,7 +70,7 @@ page.on('requestfailed', (r) => { pendingTiles.delete(r.url()); });
 const datasetSearchCounts = new Map();
 page.on('response', (r) => {
   let u; try { u = new URL(r.url()); } catch { return; }
-  if (u.hostname !== 'api.gbif.org' || u.pathname !== '/v1/occurrence/search' || u.searchParams.getAll('facet').join() !== 'datasetKey' || r.status() !== 200) return;
+  if (!isTaxonDatasetSearch(u) || r.status() !== 200) return;
   r.json().then((json) => { datasetSearchCounts.set(r.url(), json.count); }, (error) => { failed.push(`BODY ${r.url()} ${error}`); });
 });
 
@@ -848,8 +861,10 @@ if (CHECKS.has('contrast')) {
       const panelTiles = await waitForMapTiles();
       const panel = await measureSurface(`panel-${size}`, { root: '#species-panel .species-panel-inner', scrollers: ['#species-body'], nonText: '.panel-collapse-btn' });
       surfaces.push({ ...panel, ok: panel.ok && panelForced.retry && panelForced.note === "shown as GBIF's Danaus plexippus" && Boolean(panel.classes['span#species-chosen-note.species-chosen-note']), viewport: size, forced: { ...panelForced, requests: await forcedCount() }, tiles: panelTiles.settled });
-      // A status card: the what-lives-here search fails. The panel is collapsed, so the map is what shows behind the card.
-      await setFailures(['^https://api\\.gbif\\.org/v1/occurrence/search\\?(?=.*facet=speciesKey)']);
+      // A status card: the what-lives-here searches fail, the area search and its group searches alike, so none reaches the network (a group
+      // search left to GBIF is aborted when the area search fails, a request no-failed-requests would count). The panel is collapsed, so the
+      // map is what shows behind the card.
+      await setFailures(['^https://api\\.gbif\\.org/v1/occurrence/search\\?(?=.*(?:geometry|geoDistance)=)(?=.*facet=(?:datasetKey|speciesKey))']);
       await page.evaluate(async () => { await window.__godsEyeView.dataManager.setEnabled('species', false, { origin: 'user' }); });
       await page.click('#species-what-lives-here');
       await collapseSpecies();
@@ -919,7 +934,7 @@ if (CHECKS.has('contrast')) {
 // bought by hiding the lists. qa contrast scrolls to find text and cannot see this.
 // R13-M1: also just above 850 px (1400x851), on tall phones (393x852, 412x915, 430x932) and in phone landscape (667x375), where a window-height
 // cap on the foot lost a species row. The species list and the dataset rows share the card from their floors up in equal steps: the list's
-// floor is one whole species row (BODY_FLOOR_PX), the rows' floor only their focus-ring inset (ROWS_FLOOR_PX), so on a short card the dataset
+// floor is one whole species row under its group heading (bodyFloorPx), the rows' floor only their focus-ring inset (ROWS_FLOOR_PX), so on a short card the dataset
 // rows give way to their heading and "more ↓" cue before the species list does (brief B fix round 1, critic S1). While the list is cut the
 // rows are no taller than the list minus the difference of the floors, and while the rows are cut the list is no taller than the rows plus it.
 // At least one whole species row at every size: no size and no measured quantity waives it (review I-1). At least one whole dataset line at
@@ -945,7 +960,8 @@ if (CHECKS.has('card-foot-rest')) {
         if (url.startsWith('https://api.gbif.org/v1/dataset/')) return Promise.resolve(new Response('{"qa":"forced failure"}', { status: 503, headers: { 'content-type': 'application/json' } }));
         let u = null;
         try { u = new URL(url); } catch { /* not a URL: passed through */ }
-        if (u && u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && u.searchParams.getAll('facet').includes('speciesKey')) {
+        // the what-lives-here area search, the one with the dataset facet (isAreaSearch, inlined: this runs in the page)
+        if (u && u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && (u.searchParams.has('geometry') || u.searchParams.has('geoDistance')) && u.searchParams.getAll('facet').join() === 'datasetKey') {
           return window.__qaRestFetch.call(window, input, init).then(async (res) => {
             if (!res.ok) return res;
             const json = await res.json();
@@ -1032,21 +1048,28 @@ if (CHECKS.has('card-foot-rest')) {
     };
   });
   // R13-M1: the share between the list and the rows, and whether the card can hold a whole species row at all (see above).
-  // One species row (12 px and 11 px lines at line-height 1.45, 5 px padding and a 1 px border each side, a 3 px margin), and the rows' 3 px
-  // ring inset each side. Pinned here, not read from the page, so a build that changes the floors fails instead of moving the target.
-  const BODY_FLOOR_PX = 12 * 1.45 + 11 * 1.45 + 15;
-  const ROWS_FLOOR_PX = 6;
+  // One species row (12 px and 11 px lines at line-height 1.45, 5 px padding and a 1 px border each side, a 3 px margin) under its group's
+  // heading (one 12 px line at line-height 1.3 and a 3 px margin; critic 2026-12-07: what lives here lists its species by group of life), and
+  // the rows' 3 px ring inset each side. Pinned here, not read from the page, so a build that changes the floors fails instead of moving the target.
+  // A short landscape card shows no group headings (style.css), so its floor is the row alone.
   const LANDSCAPE = '667x375';
+  const ROW_FLOOR_PX = 12 * 1.45 + 11 * 1.45 + 15;
+  const bodyFloorPx = (viewport) => (viewport === LANDSCAPE ? ROW_FLOOR_PX : 12 * 1.3 + 3 + ROW_FLOOR_PX);
+  const ROWS_FLOOR_PX = 6;
   const share = (s, viewport) => {
     if (!s.body) return { ok: false, why: 'no body' };
     const bodyCut = s.body.scrollHeight - s.body.clientHeight > 1;
     const rows = s.datasetList;
     const rowsCut = Boolean(rows) && rows.scrollHeight - rows.clientHeight > 1;
-    const listNotStarved = !bodyCut || !rows || rows.clientHeight <= s.body.clientHeight - (BODY_FLOOR_PX - ROWS_FLOOR_PX) + 2;
-    const rowsNotStarved = !rowsCut || s.body.clientHeight <= rows.clientHeight + (BODY_FLOOR_PX - ROWS_FLOOR_PX) + 2;
+    const floors = bodyFloorPx(viewport) - ROWS_FLOOR_PX;
+    const listNotStarved = !bodyCut || !rows || rows.clientHeight <= s.body.clientHeight - floors + 2;
+    // Critic 5 (2026-12-08): on an upright phone the species list comes first, and the Top datasets rows hold one line (a 12 px link at 1.35
+    // inside their 3 px insets, and 1 px to spare, style.css) however long both lists are; elsewhere neither list is starved while the other has room.
+    const phone = Number(viewport.split('x')[0]) <= 720 && viewport !== LANDSCAPE;
+    const rowsNotStarved = phone ? !rows || rows.clientHeight <= 12 * 1.35 + 6 + 1 + 0.5 : !rowsCut || s.body.clientHeight <= rows.clientHeight + floors + 2;
     const speciesRowOk = s.speciesRowsWhole >= 1;
     const datasetLineOk = viewport === LANDSCAPE ? rowsCut : s.datasetFirstLinesWhole >= 1;
-    return { ok: listNotStarved && rowsNotStarved && speciesRowOk && datasetLineOk, bodyCut, rowsCut, listNotStarved, rowsNotStarved, speciesRowOk, datasetLineOk, speciesRowHeight: s.speciesRowHeight && +s.speciesRowHeight.toFixed(1), cardMaxHeight: s.cardMaxHeight };
+    return { ok: listNotStarved && rowsNotStarved && speciesRowOk && datasetLineOk, phone, bodyCut, rowsCut, listNotStarved, rowsNotStarved, speciesRowOk, datasetLineOk, speciesRowHeight: s.speciesRowHeight && +s.speciesRowHeight.toFixed(1), cardMaxHeight: s.cardMaxHeight };
   };
   // Fix round 3 (critic r2 S2): the species list as focus in the rows leaves it: its height, and every species text line its bottom edge cuts,
   // each of which must sit inside the list's fade (mask on, fade at least as tall as the part that shows).
@@ -1555,8 +1578,10 @@ if (CHECKS.has('card')) {
     const time = viewer.clock.currentTime;
     const canvasXY = viewer.scene.cartesianToCanvasCoordinates(entity.position.getValue(time));
     const rect = viewer.scene.canvas.getBoundingClientRect();
-    return { id: entity.id, name: entity.properties.name.getValue(time), x: rect.left + canvasXY.x, y: rect.top + canvasXY.y };
+    return { id: entity.id, name: entity.properties.name.getValue(time), sci: entity.properties.sci?.getValue(time) ?? null, x: rect.left + canvasXY.x, y: rect.top + canvasXY.y };
   });
+  // the card names the species as the popup writes it: the file's common name in Title Case (titleCaseName)
+  target.name = titleCaseName(target.name, target.sci);
   await page.mouse.click(target.x, target.y);
   await sleep(2500);
   const card = await page.evaluate(() => {
@@ -1844,7 +1869,7 @@ if (CHECKS.has('card-a11y')) {
     }).catch((caught) => { error = `${error ?? ''} restoring: ${caught}`; });
     await sleep(500);
   }
-  const ok = error === null && tree?.role === 'complementary' && tree.name === dom?.title && dom.title !== '' && dom.live === null && dom.announce === `${dom.title}: Click or tap a spot on the globe. Esc or × cancels.`;
+  const ok = error === null && tree?.role === 'complementary' && tree.name === dom?.title && dom.title !== '' && dom.live === null && dom.announce === `${dom.title}: Click a spot on the globe. Esc or × cancels.`;
   report('card-a11y', ok, { tree, dom, ...(error ? { error } : {}) });
 }
 
@@ -1932,7 +1957,7 @@ if (CHECKS.has('panel-datasets')) {
 
 let hereSearch = null;
 let hereCard = null; // the here check's card: its gbif.org link and filter line, for portal-link
-const isHereSearch = (url) => { let u; try { u = new URL(url); } catch { return false; } return u.hostname === 'api.gbif.org' && u.pathname === '/v1/occurrence/search' && u.searchParams.get('facet') === 'speciesKey'; };
+const isHereSearch = (url) => { let u; try { u = new URL(url); } catch { return false; } return isAreaSearch(u); };
 const AREA_OUTLINE_ROLE = 'what-lives-here-area'; // src/bio/whatLivesHere.js
 const countOutlines = () => page.evaluate((role) => {
   const scene = window.__godsEyeView.viewer.scene;
@@ -2017,17 +2042,22 @@ if (CHECKS.has('here')) {
   const outlineOk = outline.count === 1 && outline.inPrimitives === 0 && outline.allowPicking === false && outline.controlHit === true && outline.outlineHit === false && click?.selectedAfter === null && click?.cardUnchanged === true;
   hereCard = { href: result.link, filter: result.filter };
   report('here', mapTiles.settled && result.rows >= 1 && Boolean(result.link) && outlineOk, { mapTiles, ...result, outline, click, outlineOk });
-  // R-7u: after a real search the card foot names 1-5 top datasets, each a DOI or gbif.org dataset link, above the gbif.org link; the search
-  // asked for both facets with their own limits.
+  // R-7u: after a real search the card foot names 1-5 top datasets, each a DOI or gbif.org dataset link, above the gbif.org link; the area
+  // search asked for the dataset facet with its own limit, and the 7 life-group searches for 3 species each in the same circle.
   const hereUrl = hereSearch ? new URL(hereSearch) : null;
-  const facetsOk = Boolean(hereUrl) && hereUrl.searchParams.getAll('facet').join() === 'speciesKey,datasetKey' && hereUrl.searchParams.get('speciesKey.facetLimit') === '20' && hereUrl.searchParams.get('datasetKey.facetLimit') === '5' && !hereUrl.searchParams.has('facetLimit');
+  // distinct URLs: a group search GBIF answers 429 is sent again (src/bio/gbif.js, a browser retries after RATE_LIMIT_DEFAULT_WAIT_MS)
+  const groupUrls = [...new Set(requests.slice(hereRequestsFrom))].map((href) => { try { return new URL(href); } catch { return null; } }).filter((u) => u && isGroupSearch(u));
+  const facetsOk = Boolean(hereUrl) && hereUrl.searchParams.getAll('facet').join() === 'datasetKey' && hereUrl.searchParams.get('datasetKey.facetLimit') === '5' && !hereUrl.searchParams.has('facetLimit')
+    && groupUrls.length === 7 && groupUrls.every((u) => u.searchParams.get('facetLimit') === '3' && u.searchParams.get('geometry') === hereUrl.searchParams.get('geometry'));
   const orderOk = result.footOrder.indexOf('dataset-list') === 0 && result.footOrder.at(-1) === 'a';
   // M3: the gbif.org link in the same foot opens with no opener and no referrer, like the dataset rows.
   const footRelOk = /\bnoopener\b/.test(result.footRel || '') && /\bnoreferrer\b/.test(result.footRel || '');
-  // S3: the heading says whose datasets these are, and a species list taller than the card shows the scroll fade.
-  const headingOk = result.cardHeading === 'Top datasets in this area';
+  // S3: the heading says whose datasets these are, and a species list taller than the card shows the scroll fade. A list that leans
+  // on one dataset says its share there instead (critic 2026-12-05; the heading's one line, live QA 2026-12-07), at 50% or more.
+  const lean = /^Top datasets · .+ holds (\d+)% of records$/.exec(result.cardHeading || '');
+  const headingOk = result.cardHeading === 'Top datasets in this area' || Boolean(lean && Number(lean[1]) >= 50);
   const cueOk = Boolean(result.body) && (result.body.scrollHeight <= result.body.clientHeight ? result.body.fade === '0px' : result.body.fade !== '0px');
-  report('card-datasets', datasetRowsOk(cardDatasets, 5) && facetsOk && orderOk && footRelOk && headingOk && cueOk, { rows: cardDatasets, facetsOk, footOrder: result.footOrder, orderOk, footRel: result.footRel, footRelOk, cardHeading: result.cardHeading, headingOk, body: result.body, cueOk });
+  report('card-datasets', datasetRowsOk(cardDatasets, 5) && facetsOk && orderOk && footRelOk && headingOk && cueOk, { rows: cardDatasets, facetsOk, groupSearches: groupUrls.length, footOrder: result.footOrder, orderOk, footRel: result.footRel, footRelOk, cardHeading: result.cardHeading, headingOk, body: result.body, cueOk });
 }
 
 if (CHECKS.has('here')) {
@@ -2502,6 +2532,8 @@ if (CHECKS.has('phone-accordion')) {
   report('phone-accordion', error === null && only(steps.shareLink, 'species-panel') && pillsBack && only(steps.dataOpened, 'data-panel') && only(steps.landscapeData, 'data-panel') && reachable(steps.collapsed667x375) && reachable(steps.collapsed640x360), { steps, ...(error ? { error } : {}) });
 }
 
-report('no-failed-requests', failed.length === 0, { failed: [...new Set(failed)].slice(0, 10), upstreamTileErrors: upstreamTileErrors.slice(0, 10) });
+for (const url of throttled) if (!answeredOk.has(url)) failed.push(`429 (no 2xx after it) ${url}`);
+// an aborted request (REQFAIL) usually follows another failure, so the failures that answered come first
+report('no-failed-requests', failed.length === 0, { failed: [...new Set(failed)].sort((x, y) => Number(x.startsWith('REQFAIL')) - Number(y.startsWith('REQFAIL'))).slice(0, 10), upstreamTileErrors: upstreamTileErrors.slice(0, 10), throttledThenAnswered: throttled.filter((url) => answeredOk.has(url)).length });
 await browser.close();
 process.exit(bad ? 1 : 0);

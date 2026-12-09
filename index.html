@@ -35,7 +35,7 @@
   <dialog id="about-dialog" aria-labelledby="about-title">
     <h2 id="about-title">About wildeye</h2>
     <p>wildeye puts live and recent biodiversity data on a 3D globe: bird migration measured by weather radar, tracked animals, wildlife sightings, fires, forest loss, sea temperature and dozens more layers.</p>
-    <p><strong>Try:</strong> open <strong>Layers</strong> and turn one on. Under <strong>Species</strong>, search for a species, or press <strong>What lives here</strong> and click the globe.</p>
+    <p><strong>Try:</strong> open <strong>Layers</strong> and turn one on. Open <strong>Species</strong> to search for a species, or press <strong>What lives here</strong> inside the Species panel and click the globe.</p>
     <p>Built by Jaret Arnold with Claude (Anthropic), which wrote most of the code at his direction. A fork of <a href="https://github.com/bilawalsidhu/gods-eye-view" target="_blank" rel="noopener">God's Eye View</a> by Bilawal Sidhu. The data comes from NASA, NOAA, GBIF and many other providers, credited under Data attribution. Visits are counted without cookies.</p>
     <p><a href="https://github.com/musharna/wildeye" target="_blank" rel="noopener">Source code</a> · <a href="https://github.com/musharna/wildeye/blob/main-wildeye/DATA_SOURCES.md" target="_blank" rel="noopener">Data sources and licenses</a></p>
     <form method="dialog"><button type="submit" class="about-close">Close</button></form>
@@ -45,7 +45,7 @@
   <nav id="top-center-actions" aria-label="Globe actions">
     <button id="clear-selected-layers" type="button" aria-label="Clear selected data layers" title="Turn off all selected data layers">
       <svg class="action-icon" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="m631-455-51-51 119-94-219-173-93 74-51-51 144-114 336 264-185 145Zm108 108-52-52 71-55 58 46-77 61Zm29 233L624-258 480-144 144-408l58-46 278 218 93-73-56-57-37 30-336-264 77-61L90-793l51-51 678 679-51 51ZM480-603Z"/></svg>
-      <span class="action-label" aria-hidden="true">Clear</span>
+      <span class="action-label" aria-hidden="true">Clear layers</span>
     </button>
     <button id="share-btn" type="button" aria-label="Copy share link" title="Copy share link">
       <svg class="action-icon" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="M440-280H280q-83 0-141.5-58.5T80-480q0-83 58.5-141.5T280-680h160v80H280q-50 0-85 35t-35 85q0 50 35 85t85 35h160v80ZM320-440v-80h320v80H320Zm200 160v-80h160q50 0 85-35t35-85q0-50-35-85t-85-35H520v-80h160q83 0 141.5 58.5T880-480q0 83-58.5 141.5T680-280H520Z"/></svg>
@@ -113,6 +113,8 @@
     <div class="species-panel-inner">
       <div class="panel-header">
         <span class="panel-title">Species</span>
+        <span id="species-header-name" class="species-header-name" hidden></span>
+        <span id="species-header-legend" class="species-header-legend" hidden></span>
         <span class="panel-divider"></span>
         <button class="panel-collapse-btn" data-collapse-target="species-panel" title="Collapse panel"></button>
       </div>
@@ -123,6 +125,7 @@
         <div id="species-status" class="species-status" role="status" aria-live="polite"></div>
         <div id="species-chosen" class="species-chosen" hidden>
           <span id="species-chosen-name" class="species-chosen-name"></span>
+          <i id="species-chosen-latin" class="species-chosen-latin" hidden></i>
           <button type="button" id="species-toggle" class="scene-btn species-switch" role="switch" aria-checked="false" aria-label="Species map">Map off</button>
           <span id="species-chosen-note" class="species-chosen-note" hidden></span>
         </div>
