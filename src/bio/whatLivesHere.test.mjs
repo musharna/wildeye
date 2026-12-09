@@ -407,8 +407,11 @@ test('an area search that failed while groups answered lists the groups with a n
   r.controller.arm();
   const logged = await captureConsoleError(() => r.controller.handleClick(CLICK));
   const busy = r.calls.card.at(-1);
+  // 'recent' = the 10 UTC calendar years ending this one, read off the clock: a fixed '2017–2026' failed the clock +400 days job.
+  const thisYear = new Date().getUTCFullYear();
+  const recent = `${thisYear - 9}–${thisYear}`;
   assert.equal(busy.kind, 'list');
-  assert.equal(busy.filterLine, 'CC0 and CC BY records · 2017–2026 · within 10 km');
+  assert.equal(busy.filterLine, `CC0 and CC BY records · ${recent} · within 10 km`);
   assert.equal(busy.notice.text, 'GBIF was busy: the record total and top datasets did not load (HTTP\u00a0429).');
   assert.deepEqual(busy.datasets, []);
   assert.equal(busy.overview, 'Records by group: birds 2', 'no "other" without the total');
@@ -418,7 +421,7 @@ test('an area search that failed while groups answered lists the groups with a n
   await busy.notice.retry();
   assert.equal(r.calls.near.length, 2, 'Retry sends a new search');
   const full = r.calls.card.at(-1);
-  assert.deepEqual([full.kind, full.filterLine, full.notice], ['list', 'CC0 and CC BY records · 2017–2026 · within 10 km · 2 records', null]);
+  assert.deepEqual([full.kind, full.filterLine, full.notice], ['list', `CC0 and CC BY records · ${recent} · within 10 km · 2 records`, null]);
   // review #234: "busy" is GBIF's 429; another failure is said as it is
   r.controller.arm();
   await captureConsoleError(() => r.controller.handleClick(CLICK));
