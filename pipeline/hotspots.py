@@ -107,13 +107,14 @@ NAMES = (
 )
 
 
-# One colour per hotspot (2026-12-10). The app fills each hotspot at 35% over Esri imagery (src/data/hotspots.js FILL_ALPHA),
-# so each colour, blended there over the mean imagery under that hotspot (zoom-3 tiles, 80 points inside it), differs from that
+# One colour per hotspot (2026-12-10). The app fills each hotspot at 50% over Esri imagery (src/data/hotspots.js FILL_ALPHA;
+# at 35% mid-chroma fills washed out, critic 19). Each colour, blended at 35% over the mean imagery under that hotspot (zoom-3 tiles, 80 points inside it), differs from that
 # ground by at least 18 in CIEDE2000 and from open sea by at least 22: blue made Wallacea's islands read as sea and olive hid
 # Maputaland-Pondoland-Albany (critic 12), while one bound over every kind of ground left only reds and violets (critic 15).
-# No fill is pale (lightness 78+ with chroma under 40): those read as haze, cloud or snow, pale cyan Madrean Pine-Oak Woodlands
-# and khaki Mountains of Southwest China among them (critic 16). Thirty colours are farthest-point picks; the six pale ones were
-# replaced by saturated colours chosen against their neighbours. Hotspots that touch or nearly touch on the map (vertices within
+# No fill is pale (lightness 78+ with chroma under 40) or greyed (chroma under 35): those read as haze, cloud or snow, pale cyan
+# Madrean Pine-Oak Woodlands, khaki Mountains of Southwest China and grey-lilac Coastal Forests of Eastern Africa among them
+# (critics 16, 18, 19). Twenty-nine colours are farthest-point picks; the seven pale or greyed ones were replaced by saturated
+# colours chosen against their neighbours. Hotspots that touch or nearly touch on the map (vertices within
 # one 2° cell, longitude wrapping) are at least 19.9 apart (17.8 under simulated deuteranopia, Machado et al. 2009), names next
 # to each other in the legend at least 20.1, any two at least 6.1, and each 60° hue sector holds three or more. The
 # golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart and California Floristic Province
@@ -126,7 +127,7 @@ PALETTE = {
     "Caucasus": "#fe5910",
     "Cerrado": "#a7a1fc",
     "Chilean Winter Rainfall and Valdivian Forests": "#bbe40d",
-    "Coastal Forests of Eastern Africa": "#cb9cc9",
+    "Coastal Forests of Eastern Africa": "#fc94f1",
     "East Melanesian Islands": "#b12db4",
     "Eastern Afromontane": "#f53b43",
     "Forests of East Australia": "#9d74b5",

@@ -261,7 +261,11 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
     # Madrean Pine-Oak, khaki Mountains of Southwest China)
     pale = [n for n, (L, a, b) in lab.items() if L >= 78 and math.hypot(a, b) < 40]
     assert pale == [], pale
-    # each fill shows over the ground it is drawn on and does not read as water: blended at the app's fill opacity over the
+    # nor greyed at any lightness: the chroma-30 grey-lilac Coastal Forests read as haze at 35% and still at 50% (critics 18, 19)
+    grey = [n for n, (L, a, b) in lab.items() if math.hypot(a, b) < 35]
+    assert grey == [], grey
+    # each fill shows over the ground it is drawn on and does not read as water: blended at 35% (the app fills at 50%, so this
+    # is the harder case) over the
     # imagery under that hotspot, at least 18 from it and 22 from open sea (critic 12: blue Wallacea read as sea, olive
     # Maputaland-Pondoland-Albany vanished on brown land; critic 14: pale cyan Madrean Pine-Oak vanished on tan)
     alpha = float(
@@ -270,7 +274,8 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
             (Path(__file__).parents[2] / "src/data/hotspots.js").read_text(),
         ).group(1)
     )
-    assert alpha == 0.35
+    assert alpha == 0.5
+    alpha = 0.35
     assert set(HOTSPOT_GROUND) == set(names)
     for n in names:
         rgb = tuple(int(hs.colour(n)[i : i + 2], 16) for i in (1, 3, 5))
