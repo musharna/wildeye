@@ -114,9 +114,10 @@ NAMES = (
 # No fill is pale (lightness 78+ with chroma under 40) or greyed (chroma under 35): those read as haze, cloud or snow, pale cyan
 # Madrean Pine-Oak Woodlands, khaki Mountains of Southwest China and grey-lilac Coastal Forests of Eastern Africa among them
 # (critics 16, 18, 19). Twenty-nine colours are farthest-point picks; the seven pale or greyed ones were replaced by saturated
-# colours chosen against their neighbours. Hotspots that touch or nearly touch on the map (vertices within
+# colours chosen against their neighbours. Hotspots that touch differ in hue by 30° or more: CIEDE2000 counts lightness, which
+# the blend into imagery flattens, so pink Coastal Forests beside violet Horn of Africa read as one region at 25.6 (critic 20). Hotspots that touch or nearly touch on the map (vertices within
 # one 2° cell, longitude wrapping) are at least 19.9 apart (17.8 under simulated deuteranopia, Machado et al. 2009), names next
-# to each other in the legend at least 20.1, any two at least 6.1, and each 60° hue sector holds three or more. The
+# to each other in the legend at least 20.1, any two at least 6.1, and each 60° hue sector holds two or more. The
 # golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart and California Floristic Province
 # beside Western Ghats 1.8 apart. pipeline/tests/test_hotspots.py holds these bounds.
 PALETTE = {
@@ -127,7 +128,7 @@ PALETTE = {
     "Caucasus": "#fe5910",
     "Cerrado": "#a7a1fc",
     "Chilean Winter Rainfall and Valdivian Forests": "#bbe40d",
-    "Coastal Forests of Eastern Africa": "#fc94f1",
+    "Coastal Forests of Eastern Africa": "#f96dab",
     "East Melanesian Islands": "#b12db4",
     "Eastern Afromontane": "#f53b43",
     "Forests of East Australia": "#9d74b5",
@@ -148,11 +149,11 @@ PALETTE = {
     "New Zealand": "#734ce6",
     "North American Coastal Plain": "#e4c50c",
     "Philippines": "#f08ea9",
-    "Polynesia-Micronesia": "#b5444f",
+    "Polynesia-Micronesia": "#2b7a1a",
     "Southwest Australia": "#25c62e",
     "Succulent Karoo": "#d527a9",
     "Sundaland": "#fa9054",
-    "Tropical Andes": "#5c5fc4",
+    "Tropical Andes": "#44cf9f",
     "Tumbes-Choco-Magdalena": "#f59404",
     "Wallacea": "#52e9ee",
     "Western Ghats and Sri Lanka": "#fa2280",

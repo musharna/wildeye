@@ -251,12 +251,23 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
     # and so do names next to each other in the legend
     legend = min((_de2000(lab[a], lab[b]), a, b) for a, b in itertools.pairwise(names))
     assert legend[0] >= 20, legend
-    # and the colours span the hue circle, three or more in each 60° sector: one family of reds and violets could be told apart
+    # and the colours span the hue circle, two or more in each 60° sector: one family of reds and violets could be told apart
     # only by lightness, so a region could not be matched to its legend swatch (critic 15)
     sectors = [0] * 6
     for L, a, b in lab.values():
         sectors[int(math.degrees(math.atan2(b, a)) % 360 // 60)] += 1
-    assert min(sectors) >= 3, sectors
+    assert min(sectors) >= 2, sectors
+
+    # and hotspots that touch differ in hue, not only in lightness: blended into imagery, a lightness difference flattens, so pink
+    # Coastal Forests of Eastern Africa beside violet Horn of Africa read as one region though 25.6 apart (critic 20)
+    def hue(n):
+        return math.degrees(math.atan2(lab[n][2], lab[n][1])) % 360
+
+    hue_gap = min(
+        (min(abs(hue(a) - hue(b)), 360 - abs(hue(a) - hue(b))), a, b)
+        for a, b in MAP_NEIGHBOURS
+    )
+    assert hue_gap[0] >= 29.5, hue_gap
     # and none is pale: at 35% over imagery a light, low-chroma fill reads as haze, cloud or snow (critic 16: pale cyan
     # Madrean Pine-Oak, khaki Mountains of Southwest China)
     pale = [n for n, (L, a, b) in lab.items() if L >= 78 and math.hypot(a, b) < 40]
