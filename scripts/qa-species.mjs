@@ -638,9 +638,8 @@ if (CHECKS.has('left-stack')) {
   const recordingOff = await step('recording mode off to shown', setRecording(false), { transition: true });
   // A frame part-way through the F show fade, for the critic: F hides, then F shows. Two frames later, after the lane's passes at the start of
   // the show, the data panel's transitions are paused; once the lane is in the shown layout and the stack's own 150 ms top/bottom slide has ended
-  // they are set to 150 ms, half
-  // their duration, because a capture under swiftshader takes longer than the whole fade. Its opacity and height are read just before and
-  // after the capture, and the transitions then play on. The slide is waited out because it squeezes the panel below 100 px while it runs
+  // they are set to half their duration, because a capture under swiftshader takes longer than the whole fade. Its opacity and height are read
+  // just before and after the capture, and the transitions then finish. The slide is waited out because it squeezes the panel below 100 px while it runs
   // (see showRule): held two frames in, the read landed mid-slide on a fast host (97.7 px, 2026-09-26) and past it on a slow one.
   await step('F hide before the mid-fade shot', pressKey('f'), { transition: true });
   const midFadeRead = () => page.evaluate(() => {
@@ -649,10 +648,32 @@ if (CHECKS.has('left-stack')) {
     const pill = (id) => { const el = document.getElementById(id); return { display: getComputedStyle(el).display, height: +el.getBoundingClientRect().height.toFixed(1) }; };
     return { visibility: cs.visibility, opacity: +Number(cs.opacity).toFixed(3), height: +data.getBoundingClientRect().height.toFixed(1), mode: document.getElementById('left-panel-stack').dataset.layoutMode, species: pill('species-panel') };
   });
+  // The hold is armed in the page before F, and the panel's transitions run 30 s instead of 0.3 s while it is held, so no host is too slow to
+  // catch the fade part-way: pausing from Node after F and two frames took three round trips, longer than the whole 0.3 s fade on a loaded
+  // host, and the fade had ended with nothing to hold (2026-12-10: 1 of 4 runs beside 16 busy loops, 2 of 3 at 6x CPU throttle). The pause
+  // still waits two frames after the opacity transition starts: the lane measures a hidden panel in full only while its visibility
+  // transition is running (panelStackLayout.js, R10-I1), and paused before the lane's pass it laid out the shown panel as hidden (tail mode).
+  await page.evaluate(() => {
+    const data = document.getElementById('data-panel');
+    data.style.transitionDuration = '30s';
+    window.__qaHeld = new Promise((resolve) => {
+      const onRun = (event) => {
+        if (event.target !== data || event.propertyName !== 'opacity') return;
+        data.removeEventListener('transitionrun', onRun);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const animations = data.getAnimations();
+          for (const animation of animations) animation.pause();
+          resolve(animations.map((animation) => animation.transitionProperty));
+        }));
+      };
+      data.addEventListener('transitionrun', onRun);
+      // A bound, not a wait: no opacity transition within 3 s is the failure below.
+      setTimeout(() => { data.removeEventListener('transitionrun', onRun); resolve([]); }, 3000);
+    });
+  });
   await page.keyboard.press('f');
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  const held = await page.evaluate(() => { const animations = document.getElementById('data-panel').getAnimations(); for (const animation of animations) animation.pause(); return animations.map((animation) => animation.transitionProperty); });
-  if (!held.includes('opacity')) throw new Error(`left-stack: no opacity transition to hold two frames into the mid-fade F show (held: ${held}); page: ${JSON.stringify(await laneContext())}`);
+  const held = await page.evaluate(() => window.__qaHeld);
+  if (!held.includes('opacity')) throw new Error(`left-stack: no opacity transition to hold in the mid-fade F show (held: ${held}); page: ${JSON.stringify(await laneContext())}`);
   // Arrived = the lane is in the shown state's mode and allocation, and the slide is not running (before it starts, nothing is sliding either).
   const slideEndedMs = await page.evaluate(({ mode, allocated }) => new Promise((resolve) => {
     const stack = document.getElementById('left-panel-stack');
@@ -668,11 +689,12 @@ if (CHECKS.has('left-stack')) {
     poll();
   }), { mode: shown.mode, allocated: shown.data.allocated });
   if (slideEndedMs === null) throw new Error(`left-stack: the lane had not reached the shown layout with its slide ended 3 s into the mid-fade F show; page: ${JSON.stringify(await laneContext())}`);
-  await page.evaluate(() => { for (const animation of document.getElementById('data-panel').getAnimations()) animation.currentTime = 150; });
+  await page.evaluate(() => { for (const animation of document.getElementById('data-panel').getAnimations()) animation.currentTime = 15000; });
   const midFadeBefore = await midFadeRead();
   await shot('left-stack-f-show-midfade');
   const midFadeAfter = await midFadeRead();
-  await page.evaluate(() => { for (const animation of document.getElementById('data-panel').getAnimations()) animation.play(); });
+  // Ended where they were going, then the panel's own 0.3 s transitions again.
+  await page.evaluate(() => { const data = document.getElementById('data-panel'); for (const animation of data.getAnimations()) animation.finish(); data.style.removeProperty('transition-duration'); });
   await sleep(1500);
   const final = await stackState();
   // Back to the state before the check.
