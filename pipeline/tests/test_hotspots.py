@@ -151,7 +151,15 @@ HOTSPOT_GROUND = {
     "Wallacea": (53, 85, 46),
     "Western Ghats and Sri Lanka": (110, 106, 61),
 }
-IMAGERY_SEA = ((13, 91, 118), (24, 93, 120), (16, 109, 136))
+IMAGERY_SEA = (
+    (13, 91, 118),
+    (24, 93, 120),
+    (16, 109, 136),
+    (65, 146, 159),
+)  # open sea x3, shallow Java Sea (critic 21)
+# the globe renders imagery lighter and greyer than the tiles: rendered = k * tile + c per sRGB channel, fitted on shots of
+# the live globe; it predicts the fills critic 21 sampled from shots within 2.8-5.5 CIEDE2000
+RENDER_FIT = ((0.856, 27.1), (0.735, 55.3), (0.878, 53.2))
 
 
 def _lab(hexc):
@@ -230,7 +238,6 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
     assert round(_de2000((50.0, 2.6772, -79.7751), (50.0, 0.0, -82.7485)), 4) == 2.0425
     assert round(_de2000((50.0, 0.0, 0.0), (50.0, -1.0, 2.0)), 4) == 2.3669
     lab = {n: _lab(hs.colour(n)) for n in hs.NAMES}
-    deut = {n: _lab(_deuteranope(hs.colour(n))) for n in hs.NAMES}
     names = list(hs.NAMES)
     # no two hotspots are near-duplicates (the golden-angle hues had 41 pairs under 10, the closest 1.8); hotspots far apart on
     # the globe are never seen side by side, so the tight bounds are for neighbours
@@ -240,15 +247,10 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
         for b in names[i + 1 :]
     )
     assert closest[0] >= 6, closest
-    # hotspots side by side on the map differ most, also to a deuteranope (golden-angle hues: 7.2)
     assert len(MAP_NEIGHBOURS) == 41 and {n for p in MAP_NEIGHBOURS for n in p} <= set(
         names
     )
-    near = min((_de2000(lab[a], lab[b]), a, b) for a, b in MAP_NEIGHBOURS)
-    assert near[0] >= 19.5, near
-    near_deut = min((_de2000(deut[a], deut[b]), a, b) for a, b in MAP_NEIGHBOURS)
-    assert near_deut[0] >= 17.5, near_deut
-    # and so do names next to each other in the legend
+    # names next to each other in the legend differ (the legend draws the raw colours)
     legend = min((_de2000(lab[a], lab[b]), a, b) for a, b in itertools.pairwise(names))
     assert legend[0] >= 20, legend
     # and the colours span the hue circle, two or more in each 60° sector: one family of reds and violets could be told apart
@@ -258,16 +260,6 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
         sectors[int(math.degrees(math.atan2(b, a)) % 360 // 60)] += 1
     assert min(sectors) >= 2, sectors
 
-    # and hotspots that touch differ in hue, not only in lightness: blended into imagery, a lightness difference flattens, so pink
-    # Coastal Forests of Eastern Africa beside violet Horn of Africa read as one region though 25.6 apart (critic 20)
-    def hue(n):
-        return math.degrees(math.atan2(lab[n][2], lab[n][1])) % 360
-
-    hue_gap = min(
-        (min(abs(hue(a) - hue(b)), 360 - abs(hue(a) - hue(b))), a, b)
-        for a, b in MAP_NEIGHBOURS
-    )
-    assert hue_gap[0] >= 29.5, hue_gap
     # and none is pale: at 35% over imagery a light, low-chroma fill reads as haze, cloud or snow (critic 16: pale cyan
     # Madrean Pine-Oak, khaki Mountains of Southwest China)
     pale = [n for n, (L, a, b) in lab.items() if L >= 78 and math.hypot(a, b) < 40]
@@ -275,10 +267,11 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
     # nor greyed at any lightness: the chroma-30 grey-lilac Coastal Forests read as haze at 35% and still at 50% (critics 18, 19)
     grey = [n for n, (L, a, b) in lab.items() if math.hypot(a, b) < 35]
     assert grey == [], grey
-    # each fill shows over the ground it is drawn on and does not read as water: blended at 35% (the app fills at 50%, so this
-    # is the harder case) over the
-    # imagery under that hotspot, at least 18 from it and 22 from open sea (critic 12: blue Wallacea read as sea, olive
-    # Maputaland-Pondoland-Albany vanished on brown land; critic 14: pale cyan Madrean Pine-Oak vanished on tan)
+    # judged as seen, blended at the app's fill opacity over the rendered imagery under each hotspot: hotspots side by side on the
+    # map differ, also to a deuteranope (golden-angle hues: Philippines beside Wallacea 10.4; raw distances mispredicted it, pink
+    # Coastal Forests of Eastern Africa beside violet Horn of Africa were 25.6 apart raw and one pink blended, critics 20-21), and
+    # each fill shows over its own ground and does not read as sea (critic 12: blue Wallacea read as sea, olive
+    # Maputaland-Pondoland-Albany vanished on brown land; critic 21: teal Wallacea read as the shallow Java Sea)
     alpha = float(
         re.search(
             r"export const FILL_ALPHA = ([0-9.]+);",
@@ -286,21 +279,39 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
         ).group(1)
     )
     assert alpha == 0.5
-    alpha = 0.35
     assert set(HOTSPOT_GROUND) == set(names)
+
+    def hexc(rgb):
+        return "#" + "".join(f"{round(min(max(c, 0), 255)):02x}" for c in rgb)
+
+    ground = {
+        n: [k * g + c for g, (k, c) in zip(HOTSPOT_GROUND[n], RENDER_FIT)]
+        for n in names
+    }
+    seen = {
+        n: hexc(
+            alpha * int(hs.colour(n)[i : i + 2], 16) + (1 - alpha) * g
+            for i, g in zip((1, 3, 5), ground[n])
+        )
+        for n in names
+    }
+    near = min(
+        (
+            min(
+                _de2000(_lab(seen[a]), _lab(seen[b])),
+                _de2000(_lab(_deuteranope(seen[a])), _lab(_deuteranope(seen[b]))),
+            ),
+            a,
+            b,
+        )
+        for a, b in MAP_NEIGHBOURS
+    )
+    assert near[0] >= 18, near
     for n in names:
-        rgb = tuple(int(hs.colour(n)[i : i + 2], 16) for i in (1, 3, 5))
-        for ground in (HOTSPOT_GROUND[n],):
-            mix = "#" + "".join(
-                f"{round(alpha * c + (1 - alpha) * g):02x}" for c, g in zip(rgb, ground)
-            )
-            shows = _de2000(_lab(mix), _lab("#{:02x}{:02x}{:02x}".format(*ground)))
-            assert shows >= 18, (n, ground, shows)
-            sea = min(
-                _de2000(_lab(mix), _lab("#{:02x}{:02x}{:02x}".format(*s)))
-                for s in IMAGERY_SEA
-            )
-            assert sea >= 22, (n, ground, sea)
+        shows = _de2000(_lab(seen[n]), _lab(hexc(ground[n])))
+        assert shows >= 17, (n, shows)
+        sea = min(_de2000(_lab(seen[n]), _lab(hexc(s))) for s in IMAGERY_SEA)
+        assert sea >= 17, (n, sea)
     with pytest.raises(ValueError, match="'Amazonia' is not one of the 36 hotspots"):
         hs.colour("Amazonia")
 

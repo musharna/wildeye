@@ -108,54 +108,52 @@ NAMES = (
 
 
 # One colour per hotspot (2026-12-10). The app fills each hotspot at 50% over Esri imagery (src/data/hotspots.js FILL_ALPHA;
-# at 35% mid-chroma fills washed out, critic 19). Each colour, blended at 35% over the mean imagery under that hotspot (zoom-3 tiles, 80 points inside it), differs from that
-# ground by at least 18 in CIEDE2000 and from open sea by at least 22: blue made Wallacea's islands read as sea and olive hid
-# Maputaland-Pondoland-Albany (critic 12), while one bound over every kind of ground left only reds and violets (critic 15).
-# No fill is pale (lightness 78+ with chroma under 40) or greyed (chroma under 35): those read as haze, cloud or snow, pale cyan
-# Madrean Pine-Oak Woodlands, khaki Mountains of Southwest China and grey-lilac Coastal Forests of Eastern Africa among them
-# (critics 16, 18, 19). Twenty-nine colours are farthest-point picks; the seven pale or greyed ones were replaced by saturated
-# colours chosen against their neighbours. Hotspots that touch differ in hue by 30° or more: CIEDE2000 counts lightness, which
-# the blend into imagery flattens, so pink Coastal Forests beside violet Horn of Africa read as one region at 25.6 (critic 20). Hotspots that touch or nearly touch on the map (vertices within
-# one 2° cell, longitude wrapping) are at least 19.9 apart (17.8 under simulated deuteranopia, Machado et al. 2009), names next
-# to each other in the legend at least 20.1, any two at least 6.1, and each 60° hue sector holds two or more. The
-# golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart and California Floristic Province
-# beside Western Ghats 1.8 apart. pipeline/tests/test_hotspots.py holds these bounds.
+# at 35% mid-chroma fills washed out, critic 19), so each colour is judged as it is seen: blended at 50% over the imagery under
+# that hotspot (mean of zoom-3 tiles at 80 points inside it, mapped to the globe's rendered colour). Blended so, hotspots that
+# touch or nearly touch on the map (vertices within one 2° cell, longitude wrapping) are at least 18.5 apart in CIEDE2000, also
+# under simulated deuteranopia (Machado et al. 2009); every fill is at least 17 from its own ground and from sea, shallow Java
+# Sea included. Distances between the raw colours mispredicted what critics saw: pink Coastal Forests of Eastern Africa beside
+# violet Horn of Africa were 25.6 apart raw yet blended into one pink (critics 20, 21), and teal Wallacea read as shallow sea.
+# No fill is pale (lightness 78+ with chroma under 40) or greyed (chroma under 35): those read as haze, cloud or snow (critics
+# 16, 18, 19). Names next to each other in the legend are at least 20 apart, any two at least 6, and each 60° hue sector holds
+# two or more. The golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart and California
+# Floristic Province beside Western Ghats 1.8 apart. pipeline/tests/test_hotspots.py holds these bounds.
 PALETTE = {
     "Atlantic Forest": "#fc8c78",
-    "California Floristic Province": "#9d5080",
+    "California Floristic Province": "#5557a1",
     "Cape Floristic Region": "#03b570",
-    "Caribbean Islands": "#d66da9",
+    "Caribbean Islands": "#6964ef",
     "Caucasus": "#fe5910",
-    "Cerrado": "#a7a1fc",
-    "Chilean Winter Rainfall and Valdivian Forests": "#bbe40d",
-    "Coastal Forests of Eastern Africa": "#f96dab",
-    "East Melanesian Islands": "#b12db4",
-    "Eastern Afromontane": "#f53b43",
+    "Cerrado": "#6d6ec4",
+    "Chilean Winter Rainfall and Valdivian Forests": "#865304",
+    "Coastal Forests of Eastern Africa": "#ef8acb",
+    "East Melanesian Islands": "#8834bb",
+    "Eastern Afromontane": "#944a07",
     "Forests of East Australia": "#9d74b5",
     "Guinean Forests of West Africa": "#fabb56",
-    "Himalaya": "#c73302",
-    "Horn of Africa": "#a034d1",
-    "Indo-Burma": "#c19af2",
+    "Himalaya": "#9a4431",
+    "Horn of Africa": "#0a5bfc",
+    "Indo-Burma": "#7e469d",
     "Irano-Anatolian": "#3bbeaa",
     "Japan": "#9e61ff",
     "Madagascar and the Indian Ocean Islands": "#31f285",
     "Madrean Pine-Oak Woodlands": "#13eddd",
-    "Maputaland-Pondoland-Albany": "#b7e286",
-    "Mediterranean Basin": "#7389f4",
-    "Mesoamerica": "#b2493f",
+    "Maputaland-Pondoland-Albany": "#524fc3",
+    "Mediterranean Basin": "#608bfe",
+    "Mesoamerica": "#8e4d2b",
     "Mountains of Central Asia": "#ec69ed",
     "Mountains of Southwest China": "#fecf48",
     "New Caledonia": "#c56777",
     "New Zealand": "#734ce6",
     "North American Coastal Plain": "#e4c50c",
-    "Philippines": "#f08ea9",
-    "Polynesia-Micronesia": "#2b7a1a",
+    "Philippines": "#ff9cb5",
+    "Polynesia-Micronesia": "#037c01",
     "Southwest Australia": "#25c62e",
-    "Succulent Karoo": "#d527a9",
-    "Sundaland": "#fa9054",
-    "Tropical Andes": "#44cf9f",
-    "Tumbes-Choco-Magdalena": "#f59404",
-    "Wallacea": "#52e9ee",
+    "Succulent Karoo": "#5ea0f7",
+    "Sundaland": "#84bc0a",
+    "Tropical Andes": "#28d0aa",
+    "Tumbes-Choco-Magdalena": "#f8a909",
+    "Wallacea": "#8e81f4",
     "Western Ghats and Sri Lanka": "#fa2280",
 }
 
