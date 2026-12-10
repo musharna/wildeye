@@ -312,6 +312,19 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
         assert shows >= 17, (n, shows)
         sea = min(_de2000(_lab(seen[n]), _lab(hexc(s))) for s in IMAGERY_SEA)
         assert sea >= 17, (n, sea)
+    # a strip along a coast in a sea hue reads as surf or shallow water whatever its distance from sea (critic 22: pale-blue
+    # Succulent Karoo, while bluer-measuring Irano-Anatolian and Madrean Pine-Oak read as land); sea hues are 215-243
+    strips = (
+        "Coastal Forests of Eastern Africa",
+        "North American Coastal Plain",
+        "Succulent Karoo",
+    )
+    watery = [
+        n
+        for n in strips
+        if 180 <= math.degrees(math.atan2(lab[n][2], lab[n][1])) % 360 <= 300
+    ]
+    assert watery == [], watery
     with pytest.raises(ValueError, match="'Amazonia' is not one of the 36 hotspots"):
         hs.colour("Amazonia")
 

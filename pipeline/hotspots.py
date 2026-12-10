@@ -107,17 +107,18 @@ NAMES = (
 )
 
 
-# One colour per hotspot (2026-12-10). The app fills each hotspot at 50% over Esri imagery (src/data/hotspots.js FILL_ALPHA;
-# at 35% mid-chroma fills washed out, critic 19), so each colour is judged as it is seen: blended at 50% over the imagery under
+# One colour per hotspot (2026-12-10). The app fills each hotspot at 50% over Esri imagery (src/data/hotspots.js FILL_ALPHA; at
+# 35% mid-chroma fills washed out, critic 19), so each colour is judged as it is seen: blended at 50% over the imagery under
 # that hotspot (mean of zoom-3 tiles at 80 points inside it, mapped to the globe's rendered colour). Blended so, hotspots that
 # touch or nearly touch on the map (vertices within one 2° cell, longitude wrapping) are at least 18.5 apart in CIEDE2000, also
 # under simulated deuteranopia (Machado et al. 2009); every fill is at least 17 from its own ground and from sea, shallow Java
-# Sea included. Distances between the raw colours mispredicted what critics saw: pink Coastal Forests of Eastern Africa beside
-# violet Horn of Africa were 25.6 apart raw yet blended into one pink (critics 20, 21), and teal Wallacea read as shallow sea.
-# No fill is pale (lightness 78+ with chroma under 40) or greyed (chroma under 35): those read as haze, cloud or snow (critics
-# 16, 18, 19). Names next to each other in the legend are at least 20 apart, any two at least 6, and each 60° hue sector holds
-# two or more. The golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart and California
-# Floristic Province beside Western Ghats 1.8 apart. pipeline/tests/test_hotspots.py holds these bounds.
+# Sea included, and no hotspot drawn as a strip along a coast is blue or cyan: pale-blue Succulent Karoo read as surf (critic
+# 22). Distances between the raw colours mispredicted what critics saw: pink Coastal Forests of Eastern Africa beside violet
+# Horn of Africa were 25.6 apart raw yet blended into one pink (critics 20, 21), and teal Wallacea read as shallow sea. No fill
+# is pale (lightness 78+ with chroma under 40) or greyed (chroma under 35): those read as haze, cloud or snow (critics 16, 18,
+# 19). Names next to each other in the legend are at least 20 apart, any two at least 6, and each 60° hue sector holds two or
+# more. The golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart and California Floristic
+# Province beside Western Ghats 1.8 apart. pipeline/tests/test_hotspots.py holds these bounds.
 PALETTE = {
     "Atlantic Forest": "#fc8c78",
     "California Floristic Province": "#5557a1",
@@ -149,7 +150,7 @@ PALETTE = {
     "Philippines": "#ff9cb5",
     "Polynesia-Micronesia": "#037c01",
     "Southwest Australia": "#25c62e",
-    "Succulent Karoo": "#5ea0f7",
+    "Succulent Karoo": "#f93dd3",
     "Sundaland": "#84bc0a",
     "Tropical Andes": "#28d0aa",
     "Tumbes-Choco-Magdalena": "#f8a909",
