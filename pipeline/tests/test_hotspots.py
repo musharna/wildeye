@@ -1,10 +1,11 @@
 """Biodiversity hotspots pipeline: the pinned Zenodo zip, the 36-hotspot rule, outer limits, the land premise gate, the
 budget (spec 2026-10-07-hotspots-design.md)."""
 
-import colorsys
 import hashlib
 import io
+import itertools
 import json
+import math
 import os
 import random
 import re
@@ -50,7 +51,9 @@ def make_zip(path, rows):
         g = shape(geom)
         rings = []
         for p in getattr(g, "geoms", [g]):
-            p = orient(p, sign=-1.0)  # shapefile outer rings run clockwise, holes anticlockwise
+            p = orient(
+                p, sign=-1.0
+            )  # shapefile outer rings run clockwise, holes anticlockwise
             rings.append(list(p.exterior.coords))
             rings.extend(list(h.coords) for h in p.interiors)
         w.poly(rings)
@@ -60,6 +63,164 @@ def make_zip(path, rows):
         for ext, buf in (("shp", shp), ("shx", shx), ("dbf", dbf)):
             z.writestr(f"hotspots_2016_1.{ext}", buf.getvalue())
     return path
+
+
+# Hotspot pairs whose areas or outer limits have vertices in the same or an adjacent 2° cell (longitude wrapping at
+# ±180°), read from the built public/data/hotspots.geojson (2016.1, 2026-12-10): the pairs a viewer sees side by side.
+MAP_NEIGHBOURS = (
+    ("Atlantic Forest", "Cerrado"),
+    ("California Floristic Province", "Madrean Pine-Oak Woodlands"),
+    ("Cape Floristic Region", "Maputaland-Pondoland-Albany"),
+    ("Cape Floristic Region", "Succulent Karoo"),
+    ("Caribbean Islands", "Mesoamerica"),
+    ("Caribbean Islands", "North American Coastal Plain"),
+    ("Caribbean Islands", "Tropical Andes"),
+    ("Caucasus", "Irano-Anatolian"),
+    ("Caucasus", "Mediterranean Basin"),
+    ("Cerrado", "Tropical Andes"),
+    ("Chilean Winter Rainfall and Valdivian Forests", "Tropical Andes"),
+    ("Coastal Forests of Eastern Africa", "Eastern Afromontane"),
+    ("Coastal Forests of Eastern Africa", "Horn of Africa"),
+    ("Coastal Forests of Eastern Africa", "Madagascar and the Indian Ocean Islands"),
+    ("Coastal Forests of Eastern Africa", "Maputaland-Pondoland-Albany"),
+    ("East Melanesian Islands", "New Caledonia"),
+    ("East Melanesian Islands", "Polynesia-Micronesia"),
+    ("Eastern Afromontane", "Horn of Africa"),
+    ("Eastern Afromontane", "Maputaland-Pondoland-Albany"),
+    ("Himalaya", "Indo-Burma"),
+    ("Himalaya", "Mountains of Central Asia"),
+    ("Himalaya", "Mountains of Southwest China"),
+    ("Indo-Burma", "Mountains of Southwest China"),
+    ("Indo-Burma", "Philippines"),
+    ("Indo-Burma", "Sundaland"),
+    ("Irano-Anatolian", "Mediterranean Basin"),
+    ("Japan", "Philippines"),
+    ("Japan", "Polynesia-Micronesia"),
+    ("Madrean Pine-Oak Woodlands", "Mesoamerica"),
+    ("Madrean Pine-Oak Woodlands", "North American Coastal Plain"),
+    ("Maputaland-Pondoland-Albany", "Succulent Karoo"),
+    ("Mesoamerica", "North American Coastal Plain"),
+    ("Mesoamerica", "Tropical Andes"),
+    ("Mesoamerica", "Tumbes-Choco-Magdalena"),
+    ("New Zealand", "Polynesia-Micronesia"),
+    ("Philippines", "Polynesia-Micronesia"),
+    ("Philippines", "Sundaland"),
+    ("Philippines", "Wallacea"),
+    ("Polynesia-Micronesia", "Wallacea"),
+    ("Sundaland", "Wallacea"),
+    ("Tropical Andes", "Tumbes-Choco-Magdalena"),
+)
+
+# The mean Esri World Imagery colour under each hotspot: 80 random points inside its area, read from zoom-3 tiles
+# (services.arcgisonline.com World_Imagery, 2026-12-10). Open sea: the Atlantic, Indian and Pacific on the 1280x800 globe.
+HOTSPOT_GROUND = {
+    "Atlantic Forest": (88, 94, 42),
+    "California Floristic Province": (119, 108, 62),
+    "Cape Floristic Region": (126, 112, 71),
+    "Caribbean Islands": (79, 100, 66),
+    "Caucasus": (116, 116, 66),
+    "Cerrado": (100, 97, 44),
+    "Chilean Winter Rainfall and Valdivian Forests": (107, 105, 67),
+    "Coastal Forests of Eastern Africa": (89, 92, 50),
+    "East Melanesian Islands": (35, 83, 55),
+    "Eastern Afromontane": (129, 114, 61),
+    "Forests of East Australia": (80, 85, 52),
+    "Guinean Forests of West Africa": (63, 80, 28),
+    "Himalaya": (103, 101, 60),
+    "Horn of Africa": (196, 162, 121),
+    "Indo-Burma": (89, 98, 51),
+    "Irano-Anatolian": (187, 160, 115),
+    "Japan": (60, 83, 42),
+    "Madagascar and the Indian Ocean Islands": (111, 103, 53),
+    "Madrean Pine-Oak Woodlands": (130, 109, 65),
+    "Maputaland-Pondoland-Albany": (111, 96, 57),
+    "Mediterranean Basin": (160, 141, 99),
+    "Mesoamerica": (78, 88, 44),
+    "Mountains of Central Asia": (170, 154, 109),
+    "Mountains of Southwest China": (82, 77, 24),
+    "New Caledonia": (53, 82, 58),
+    "New Zealand": (83, 95, 57),
+    "North American Coastal Plain": (74, 88, 41),
+    "Philippines": (62, 95, 56),
+    "Polynesia-Micronesia": (27, 77, 88),
+    "Southwest Australia": (105, 100, 68),
+    "Succulent Karoo": (185, 147, 100),
+    "Sundaland": (61, 84, 38),
+    "Tropical Andes": (130, 115, 63),
+    "Tumbes-Choco-Magdalena": (73, 98, 54),
+    "Wallacea": (53, 85, 46),
+    "Western Ghats and Sri Lanka": (110, 106, 61),
+}
+IMAGERY_SEA = (
+    (13, 91, 118),
+    (24, 93, 120),
+    (16, 109, 136),
+    (65, 146, 159),
+)  # open sea x3, shallow Java Sea (critic 21)
+# the globe renders imagery lighter and greyer than the tiles: rendered = k * tile + c per sRGB channel, fitted on shots of
+# the live globe; it predicts the fills critic 21 sampled from shots within 2.8-5.5 CIEDE2000
+RENDER_FIT = ((0.856, 27.1), (0.735, 55.3), (0.878, 53.2))
+
+
+def _lab(hexc):
+    """sRGB hex -> CIELAB (D65)."""
+    rgb = [int(hexc[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    r, g, b = [((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92 for c in rgb]
+    x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
+    y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+    f = [v ** (1 / 3) if v > 0.008856 else 7.787 * v + 16 / 116 for v in (x, y, z)]
+    return 116 * f[1] - 16, 500 * (f[0] - f[1]), 200 * (f[1] - f[2])
+
+
+def _deuteranope(hexc):
+    """The colour as a deuteranope sees it (Machado, Oliveira & Fernandes 2009, severity 1)."""
+    m = (
+        (0.367322, 0.860646, -0.227968),
+        (0.280085, 0.672501, 0.047413),
+        (-0.011820, 0.042940, 0.968881),
+    )
+    rgb = [int(hexc[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    lin = [((c + 0.055) / 1.055) ** 2.4 if c > 0.04045 else c / 12.92 for c in rgb]
+    out = [min(max(sum(k * c for k, c in zip(row, lin)), 0.0), 1.0) for row in m]
+    enc = [12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055 for c in out]
+    return "#" + "".join(f"{round(c * 255):02x}" for c in enc)
+
+
+def _de2000(lab1, lab2):
+    """CIEDE2000 colour difference (Sharma, Wu & Dalal 2005)."""
+    (l1, a1, b1), (l2, a2, b2) = lab1, lab2
+    cbar = (math.hypot(a1, b1) + math.hypot(a2, b2)) / 2
+    g = 0.5 * (1 - math.sqrt(cbar**7 / (cbar**7 + 25**7)))
+    a1p, a2p = (1 + g) * a1, (1 + g) * a2
+    c1p, c2p = math.hypot(a1p, b1), math.hypot(a2p, b2)
+    h1p = math.degrees(math.atan2(b1, a1p)) % 360 if c1p else 0.0
+    h2p = math.degrees(math.atan2(b2, a2p)) % 360 if c2p else 0.0
+    dh = 0.0 if c1p * c2p == 0 else (h2p - h1p + 180) % 360 - 180
+    dhp = 2 * math.sqrt(c1p * c2p) * math.sin(math.radians(dh / 2))
+    lbp, cbp = (l1 + l2) / 2, (c1p + c2p) / 2
+    if c1p * c2p == 0:
+        hbp = h1p + h2p
+    elif abs(h1p - h2p) > 180:
+        hbp = (h1p + h2p + 360) / 2 if h1p + h2p < 360 else (h1p + h2p - 360) / 2
+    else:
+        hbp = (h1p + h2p) / 2
+    t = (
+        1
+        - 0.17 * math.cos(math.radians(hbp - 30))
+        + 0.24 * math.cos(math.radians(2 * hbp))
+        + 0.32 * math.cos(math.radians(3 * hbp + 6))
+        - 0.20 * math.cos(math.radians(4 * hbp - 63))
+    )
+    rt = (
+        -2
+        * math.sqrt(cbp**7 / (cbp**7 + 25**7))
+        * math.sin(math.radians(60 * math.exp(-(((hbp - 275) / 25) ** 2))))
+    )
+    sl = 1 + 0.015 * (lbp - 50) ** 2 / math.sqrt(20 + (lbp - 50) ** 2)
+    sc, sh = 1 + 0.045 * cbp, 1 + 0.015 * cbp * t
+    dl, dc, dhh = (l2 - l1) / sl, (c2p - c1p) / sc, dhp / sh
+    return math.sqrt(dl**2 + dc**2 + dhh**2 + rt * dc * dhh)
 
 
 def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
@@ -73,13 +234,97 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
     assert len(set(colours)) == 36 and all(
         re.fullmatch(r"#[0-9a-f]{6}", c) for c in colours
     )
-    lightness = [
-        colorsys.rgb_to_hls(*(int(c[i : i + 2], 16) / 255 for i in (1, 3, 5)))[1]
-        for c in colours
-    ]
-    assert all(abs(a - b) >= 0.1 for a, b in zip(lightness, lightness[1:])), (
-        "neighbours alternate two lightness steps"
+    # positive control for the distance: two of Sharma, Wu & Dalal's (2005) CIEDE2000 test pairs
+    assert round(_de2000((50.0, 2.6772, -79.7751), (50.0, 0.0, -82.7485)), 4) == 2.0425
+    assert round(_de2000((50.0, 0.0, 0.0), (50.0, -1.0, 2.0)), 4) == 2.3669
+    lab = {n: _lab(hs.colour(n)) for n in hs.NAMES}
+    names = list(hs.NAMES)
+    # no two hotspots are near-duplicates (the golden-angle hues had 41 pairs under 10, the closest 1.8); hotspots far apart on
+    # the globe are never seen side by side, so the tight bounds are for neighbours
+    closest = min(
+        (_de2000(lab[a], lab[b]), a, b)
+        for i, a in enumerate(names)
+        for b in names[i + 1 :]
     )
+    assert closest[0] >= 6, closest
+    assert len(MAP_NEIGHBOURS) == 41 and {n for p in MAP_NEIGHBOURS for n in p} <= set(
+        names
+    )
+    # names next to each other in the legend differ (the legend draws the raw colours)
+    legend = min((_de2000(lab[a], lab[b]), a, b) for a, b in itertools.pairwise(names))
+    assert legend[0] >= 20, legend
+    # and the colours span the hue circle, two or more in each 60° sector: one family of reds and violets could be told apart
+    # only by lightness, so a region could not be matched to its legend swatch (critic 15)
+    sectors = [0] * 6
+    for L, a, b in lab.values():
+        sectors[int(math.degrees(math.atan2(b, a)) % 360 // 60)] += 1
+    assert min(sectors) >= 2, sectors
+
+    # and none is pale: at 35% over imagery a light, low-chroma fill reads as haze, cloud or snow (critic 16: pale cyan
+    # Madrean Pine-Oak, khaki Mountains of Southwest China)
+    pale = [n for n, (L, a, b) in lab.items() if L >= 78 and math.hypot(a, b) < 40]
+    assert pale == [], pale
+    # nor greyed at any lightness: the chroma-30 grey-lilac Coastal Forests read as haze at 35% and still at 50% (critics 18, 19)
+    grey = [n for n, (L, a, b) in lab.items() if math.hypot(a, b) < 35]
+    assert grey == [], grey
+    # judged as seen, blended at the app's fill opacity over the rendered imagery under each hotspot: hotspots side by side on the
+    # map differ, also to a deuteranope (golden-angle hues: Philippines beside Wallacea 10.4; raw distances mispredicted it, pink
+    # Coastal Forests of Eastern Africa beside violet Horn of Africa were 25.6 apart raw and one pink blended, critics 20-21), and
+    # each fill shows over its own ground and does not read as sea (critic 12: blue Wallacea read as sea, olive
+    # Maputaland-Pondoland-Albany vanished on brown land; critic 21: teal Wallacea read as the shallow Java Sea)
+    alpha = float(
+        re.search(
+            r"export const FILL_ALPHA = ([0-9.]+);",
+            (Path(__file__).parents[2] / "src/data/hotspots.js").read_text(),
+        ).group(1)
+    )
+    assert alpha == 0.5
+    assert set(HOTSPOT_GROUND) == set(names)
+
+    def hexc(rgb):
+        return "#" + "".join(f"{round(min(max(c, 0), 255)):02x}" for c in rgb)
+
+    ground = {
+        n: [k * g + c for g, (k, c) in zip(HOTSPOT_GROUND[n], RENDER_FIT)]
+        for n in names
+    }
+    seen = {
+        n: hexc(
+            alpha * int(hs.colour(n)[i : i + 2], 16) + (1 - alpha) * g
+            for i, g in zip((1, 3, 5), ground[n])
+        )
+        for n in names
+    }
+    near = min(
+        (
+            min(
+                _de2000(_lab(seen[a]), _lab(seen[b])),
+                _de2000(_lab(_deuteranope(seen[a])), _lab(_deuteranope(seen[b]))),
+            ),
+            a,
+            b,
+        )
+        for a, b in MAP_NEIGHBOURS
+    )
+    assert near[0] >= 18, near
+    for n in names:
+        shows = _de2000(_lab(seen[n]), _lab(hexc(ground[n])))
+        assert shows >= 17, (n, shows)
+        sea = min(_de2000(_lab(seen[n]), _lab(hexc(s))) for s in IMAGERY_SEA)
+        assert sea >= 17, (n, sea)
+    # a strip along a coast in a sea hue reads as surf or shallow water whatever its distance from sea (critic 22: pale-blue
+    # Succulent Karoo, while bluer-measuring Irano-Anatolian and Madrean Pine-Oak read as land); sea hues are 215-243
+    strips = (
+        "Coastal Forests of Eastern Africa",
+        "North American Coastal Plain",
+        "Succulent Karoo",
+    )
+    watery = [
+        n
+        for n in strips
+        if 180 <= math.degrees(math.atan2(lab[n][2], lab[n][1])) % 360 <= 300
+    ]
+    assert watery == [], watery
     with pytest.raises(ValueError, match="'Amazonia' is not one of the 36 hotspots"):
         hs.colour("Amazonia")
 
@@ -178,24 +423,45 @@ def test_a_hotspot_part_wider_than_cesium_draws_is_cut_but_an_outer_limit_is_kep
 
 def test_an_invalid_source_shape_is_repaired_before_its_area_is_taken():
     # a bowtie: as given, its two lobes cancel in the ring area; repaired, they are two triangles of 0.25 deg² each
-    bowtie = {"type": "Polygon", "coordinates": [[[0, 0], [1, 1], [1, 0], [0, 1], [0, 0]]]}
+    bowtie = {
+        "type": "Polygon",
+        "coordinates": [[[0, 0], [1, 1], [1, 0], [0, 1], [0, 0]]],
+    }
     rows = area_rows()
     rows[0] = (hs.NAMES[0], "hotspot area", bowtie)
     feats, counts = hs.build(rows, tol=0.0001, min_area=0.0001)
     assert counts["invalid_in"] == 1, "counted"
     assert feats[0]["properties"]["area_km2"] == pytest.approx(12364 / 2, rel=0.002)
     assert shape(feats[0]["geometry"]).is_valid
-    assert feats[1]["properties"]["area_km2"] == pytest.approx(12364, rel=0.002), "positive control: a valid square"
+    assert feats[1]["properties"]["area_km2"] == pytest.approx(12364, rel=0.002), (
+        "positive control: a valid square"
+    )
 
 
 def test_an_outer_limit_crossing_180_unsplit_stops_the_build_and_one_split_there_passes():
     rows = area_rows()
-    split = MultiPolygon([box(178, 0, 180, 2), box(-180, 0, -178, 2)])  # as the source gives New Zealand's
-    feats, counts = hs.build(rows + [(hs.NAMES[0], "outer limit", split.__geo_interface__)], tol=0.0001, min_area=0.0001)
-    assert counts["outer_limits"] == 1 and len(shape(feats[36]["geometry"]).geoms) == 2  # positive control
-    unsplit = {"type": "Polygon", "coordinates": [[[178, 0], [-178, 0], [-178, 2], [178, 2], [178, 0]]]}
-    with pytest.raises(ValueError, match=f"{hs.NAMES[0]!r} outer limit: an edge spans 356° of longitude"):
-        hs.build(rows + [(hs.NAMES[0], "outer limit", unsplit)], tol=0.0001, min_area=0.0001)
+    split = MultiPolygon(
+        [box(178, 0, 180, 2), box(-180, 0, -178, 2)]
+    )  # as the source gives New Zealand's
+    feats, counts = hs.build(
+        rows + [(hs.NAMES[0], "outer limit", split.__geo_interface__)],
+        tol=0.0001,
+        min_area=0.0001,
+    )
+    assert (
+        counts["outer_limits"] == 1 and len(shape(feats[36]["geometry"]).geoms) == 2
+    )  # positive control
+    unsplit = {
+        "type": "Polygon",
+        "coordinates": [[[178, 0], [-178, 0], [-178, 2], [178, 2], [178, 0]]],
+    }
+    with pytest.raises(
+        ValueError,
+        match=f"{hs.NAMES[0]!r} outer limit: an edge spans 356° of longitude",
+    ):
+        hs.build(
+            rows + [(hs.NAMES[0], "outer limit", unsplit)], tol=0.0001, min_area=0.0001
+        )
 
 
 def test_an_invalid_cut_strip_stops_the_build(monkeypatch):
@@ -203,7 +469,9 @@ def test_an_invalid_cut_strip_stops_the_build(monkeypatch):
     assert hs.build(rows)[1]["areas"] == 36  # positive control
     bowtie = Polygon([(0, 0), (1, 1), (1, 0), (0, 1), (0, 0)])
     monkeypatch.setattr(hs, "split_wide", lambda g, width: MultiPolygon([bowtie]))
-    with pytest.raises(ValueError, match=f"{hs.NAMES[0]!r} hotspot area: a cut strip is invalid"):
+    with pytest.raises(
+        ValueError, match=f"{hs.NAMES[0]!r} hotspot area: a cut strip is invalid"
+    ):
         hs.build(rows)
 
 
@@ -249,6 +517,7 @@ def test_land_share_is_the_share_of_hotspot_area_on_land_and_the_premise_gate_ne
         hs.premise(
             geoms, [box(-10, -10, 80, 10)]
         )  # land everywhere: the shifted control scores the same
+
     # the margin's edge: land over every square, plus a band north of them covering a share f of each shifted square
     def banded(f):
         return [box(-1, 0, 80, 1), box(-1, 1, 80, 1 + f)]
@@ -256,7 +525,9 @@ def test_land_share_is_the_share_of_hotspot_area_on_land_and_the_premise_gate_ne
     assert hs.land_share(geoms, banded(0.951), 1, 1) == pytest.approx(0.951, abs=0.001)
     with pytest.raises(ValueError, match="not clearly better"):
         hs.premise(geoms, banded(0.951))  # 4.9 points better
-    assert hs.premise(geoms, banded(0.94))["land_share_shifted"] == pytest.approx(0.94, abs=0.001), "6 points better passes"
+    assert hs.premise(geoms, banded(0.94))["land_share_shifted"] == pytest.approx(
+        0.94, abs=0.001
+    ), "6 points better passes"
 
 
 def test_the_zip_is_used_only_when_its_md5_is_zenodos(tmp_path):
@@ -408,7 +679,7 @@ def test_real_release_reads_the_raw_answer_at_pinned_and_random_points(tmp_path)
         (raw_area if kind == "hotspot area" else raw_outer)[name] = shape(geom).buffer(
             0
         )
-    hits = lambda shapes, p: sorted(n for n, g in shapes.items() if g.covers(p))  # noqa: E731
+    hits = lambda shapes, p: sorted(n for n, g in shapes.items() if g.covers(p))
     for name, ((lat, lon), want_area, want_outer) in POINTS.items():
         p = Point(lon, lat)
         assert (hits(raw_area, p), hits(raw_outer, p)) == (want_area, want_outer), (
@@ -433,11 +704,23 @@ def test_real_release_reads_the_raw_answer_at_pinned_and_random_points(tmp_path)
         if len(edges.query(p, predicate="dwithin", distance=0.025)):
             continue
         checked += 1
-        differ += (hits(raw_area, p), hits(raw_outer, p)) != (hits(area, p), hits(outer, p))
+        differ += (hits(raw_area, p), hits(raw_outer, p)) != (
+            hits(area, p),
+            hits(outer, p),
+        )
     assert differ == 0, differ
     # (2) Islands of 0.002 deg² (about 25 km²) or more are drawn: the published hotspot covers the island's
     # representative point for all but a few that simplification thins (24 of 1,910 measured on 2026-10-07, the largest
     # a 0.02 deg² sliver of Madrean Pine-Oak Woodlands; tol 0.03 misses 85, tol 0.05 260, min_area 0.01 1,021).
-    islands = [(n, q) for n, g in raw_area.items() for q in getattr(g, "geoms", [g]) if q.area >= 0.002]
-    missed = [(n, round(q.area, 4)) for n, q in islands if not area[n].covers(q.representative_point())]
+    islands = [
+        (n, q)
+        for n, g in raw_area.items()
+        for q in getattr(g, "geoms", [g])
+        if q.area >= 0.002
+    ]
+    missed = [
+        (n, round(q.area, 4))
+        for n, q in islands
+        if not area[n].covers(q.representative_point())
+    ]
     assert len(islands) == 1910 and len(missed) <= 30, (len(islands), missed[:10])

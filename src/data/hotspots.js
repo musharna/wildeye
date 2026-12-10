@@ -12,7 +12,8 @@ import { formatArea } from "./marineRealms.js";
  * with time; an IUCN-led re-evaluation of the hotspots has been under way since October 2025.
  */
 const DATA_URL = "data/hotspots.geojson";
-export const FILL_ALPHA = 0.35;
+// 50% like the site's other fills (0.5-0.55): at 35% mid-chroma colours washed out to haze over imagery (critics 16-19).
+export const FILL_ALPHA = 0.5;
 export const EDITION = "2016.1";
 export const HOTSPOTS = 36;
 export const NONE_TEXT = "Not in a biodiversity hotspot";

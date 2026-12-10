@@ -19,7 +19,6 @@ shared under the source's CC BY-SA 4.0.
 from __future__ import annotations
 
 import argparse
-import colorsys
 import datetime as dt
 import io
 import json
@@ -108,15 +107,63 @@ NAMES = (
 )
 
 
+# One colour per hotspot (2026-12-10). The app fills each hotspot at 50% over Esri imagery (src/data/hotspots.js FILL_ALPHA; at
+# 35% mid-chroma fills washed out, critic 19), so each colour is judged as it is seen: blended at 50% over the imagery under
+# that hotspot (mean of zoom-3 tiles at 80 points inside it, mapped to the globe's rendered colour). Blended so, hotspots that
+# touch or nearly touch on the map (vertices within one 2° cell, longitude wrapping) are at least 18.5 apart in CIEDE2000, also
+# under simulated deuteranopia (Machado et al. 2009); every fill is at least 17 from its own ground and from sea, shallow Java
+# Sea included, and no hotspot drawn as a strip along a coast is blue or cyan: pale-blue Succulent Karoo read as surf (critic
+# 22). Distances between the raw colours mispredicted what critics saw: pink Coastal Forests of Eastern Africa beside violet
+# Horn of Africa were 25.6 apart raw yet blended into one pink (critics 20, 21), and teal Wallacea read as shallow sea. No fill
+# is pale (lightness 78+ with chroma under 40) or greyed (chroma under 35): those read as haze, cloud or snow (critics 16, 18,
+# 19). Names next to each other in the legend are at least 20 apart, any two at least 6, and each 60° hue sector holds two or
+# more. The golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart and California Floristic
+# Province beside Western Ghats 1.8 apart. pipeline/tests/test_hotspots.py holds these bounds.
+PALETTE = {
+    "Atlantic Forest": "#fc8c78",
+    "California Floristic Province": "#5557a1",
+    "Cape Floristic Region": "#03b570",
+    "Caribbean Islands": "#6964ef",
+    "Caucasus": "#fe5910",
+    "Cerrado": "#6d6ec4",
+    "Chilean Winter Rainfall and Valdivian Forests": "#865304",
+    "Coastal Forests of Eastern Africa": "#ef8acb",
+    "East Melanesian Islands": "#8834bb",
+    "Eastern Afromontane": "#944a07",
+    "Forests of East Australia": "#9d74b5",
+    "Guinean Forests of West Africa": "#fabb56",
+    "Himalaya": "#9a4431",
+    "Horn of Africa": "#0a5bfc",
+    "Indo-Burma": "#7e469d",
+    "Irano-Anatolian": "#3bbeaa",
+    "Japan": "#9e61ff",
+    "Madagascar and the Indian Ocean Islands": "#31f285",
+    "Madrean Pine-Oak Woodlands": "#13eddd",
+    "Maputaland-Pondoland-Albany": "#524fc3",
+    "Mediterranean Basin": "#608bfe",
+    "Mesoamerica": "#8e4d2b",
+    "Mountains of Central Asia": "#ec69ed",
+    "Mountains of Southwest China": "#fecf48",
+    "New Caledonia": "#c56777",
+    "New Zealand": "#734ce6",
+    "North American Coastal Plain": "#e4c50c",
+    "Philippines": "#ff9cb5",
+    "Polynesia-Micronesia": "#037c01",
+    "Southwest Australia": "#25c62e",
+    "Succulent Karoo": "#f93dd3",
+    "Sundaland": "#84bc0a",
+    "Tropical Andes": "#28d0aa",
+    "Tumbes-Choco-Magdalena": "#f8a909",
+    "Wallacea": "#8e81f4",
+    "Western Ghats and Sri Lanka": "#fa2280",
+}
+
+
 def colour(name: str) -> str:
-    """One colour per hotspot: hues a golden angle apart in name order, two lightness steps."""
+    """The hotspot's colour (PALETTE); an unknown name stops the build."""
     if name not in NAMES:
         raise ValueError(f"{name!r} is not one of the 36 hotspots")
-    i = NAMES.index(name)
-    h = (i * 137.508) % 360 / 360
-    lightness = 0.55 if i % 2 else 0.68
-    r, g, b = colorsys.hls_to_rgb(h, lightness, 0.62)
-    return "#{:02x}{:02x}{:02x}".format(*(round(v * 255) for v in (r, g, b)))
+    return PALETTE[name]
 
 
 def fetch(cache: Path, *, fetch_to=_fetch_to, want: str = ZIP_MD5) -> Path:
