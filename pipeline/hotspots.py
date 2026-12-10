@@ -111,50 +111,50 @@ NAMES = (
 # so each colour, blended there over the mean imagery under that hotspot (zoom-3 tiles, 80 points inside it), differs from that
 # ground by at least 18 in CIEDE2000 and from open sea by at least 22: blue made Wallacea's islands read as sea and olive hid
 # Maputaland-Pondoland-Albany (critic 12), while one bound over every kind of ground left only reds and violets (critic 15).
-# Every colour has CIELAB chroma 40 or more: the seven at 30 were the ones that washed out, pale cyan Madrean Pine-Oak Woodlands
-# and khaki Mountains of Southwest China among them (critics 14, 16). Thirty-six spread far apart (farthest-point picks, every
-# pair at least 10.4 apart, each 60° hue sector holding three or more), placed so that hotspots that touch or nearly touch on
-# the map (vertices within one 2° cell, longitude wrapping) and names next to each other in the legend differ most: map
-# neighbours at least 26.2 apart (19.6 under simulated deuteranopia, Machado et al. 2009), legend neighbours at least 23.1.
-# The golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart and California Floristic
-# Province beside Western Ghats 1.8 apart. pipeline/tests/test_hotspots.py holds these bounds.
+# No fill is pale (lightness 78+ with chroma under 40): those read as haze, cloud or snow, pale cyan Madrean Pine-Oak Woodlands
+# and khaki Mountains of Southwest China among them (critic 16). Thirty colours are farthest-point picks; the six pale ones were
+# replaced by saturated colours chosen against their neighbours. Hotspots that touch or nearly touch on the map (vertices within
+# one 2° cell, longitude wrapping) are at least 19.9 apart (17.8 under simulated deuteranopia, Machado et al. 2009), names next
+# to each other in the legend at least 20.1, any two at least 6.1, and each 60° hue sector holds three or more. The
+# golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart and California Floristic Province
+# beside Western Ghats 1.8 apart. pipeline/tests/test_hotspots.py holds these bounds.
 PALETTE = {
-    "Atlantic Forest": "#f7785d",
-    "California Floristic Province": "#58e9e6",
-    "Cape Floristic Region": "#a77ce3",
-    "Caribbean Islands": "#f59404",
-    "Caucasus": "#c73302",
-    "Cerrado": "#fb66c6",
-    "Chilean Winter Rainfall and Valdivian Forests": "#f83823",
-    "Coastal Forests of Eastern Africa": "#a034d1",
-    "East Melanesian Islands": "#feb787",
-    "Eastern Afromontane": "#41d7fd",
-    "Forests of East Australia": "#cd2145",
-    "Guinean Forests of West Africa": "#fea092",
-    "Himalaya": "#a64d6c",
-    "Horn of Africa": "#03b570",
-    "Indo-Burma": "#febb1a",
-    "Irano-Anatolian": "#7389f4",
-    "Japan": "#b7e286",
-    "Madagascar and the Indian Ocean Islands": "#fe85ad",
-    "Madrean Pine-Oak Woodlands": "#994e98",
-    "Maputaland-Pondoland-Albany": "#bbe40d",
-    "Mediterranean Basin": "#fa2280",
-    "Mesoamerica": "#f2b1f0",
-    "Mountains of Central Asia": "#31f285",
-    "Mountains of Southwest China": "#b8b0fa",
-    "New Caledonia": "#c4677e",
-    "New Zealand": "#dec80d",
-    "North American Coastal Plain": "#83e7bf",
-    "Philippines": "#d1625b",
-    "Polynesia-Micronesia": "#d527a9",
+    "Atlantic Forest": "#fc8c78",
+    "California Floristic Province": "#9d5080",
+    "Cape Floristic Region": "#03b570",
+    "Caribbean Islands": "#d66da9",
+    "Caucasus": "#fe5910",
+    "Cerrado": "#a7a1fc",
+    "Chilean Winter Rainfall and Valdivian Forests": "#bbe40d",
+    "Coastal Forests of Eastern Africa": "#cb9cc9",
+    "East Melanesian Islands": "#b12db4",
+    "Eastern Afromontane": "#f53b43",
+    "Forests of East Australia": "#9d74b5",
+    "Guinean Forests of West Africa": "#fabb56",
+    "Himalaya": "#c73302",
+    "Horn of Africa": "#a034d1",
+    "Indo-Burma": "#c19af2",
+    "Irano-Anatolian": "#3bbeaa",
+    "Japan": "#9e61ff",
+    "Madagascar and the Indian Ocean Islands": "#31f285",
+    "Madrean Pine-Oak Woodlands": "#13eddd",
+    "Maputaland-Pondoland-Albany": "#b7e286",
+    "Mediterranean Basin": "#7389f4",
+    "Mesoamerica": "#b2493f",
+    "Mountains of Central Asia": "#ec69ed",
+    "Mountains of Southwest China": "#fecf48",
+    "New Caledonia": "#c56777",
+    "New Zealand": "#734ce6",
+    "North American Coastal Plain": "#e4c50c",
+    "Philippines": "#f08ea9",
+    "Polynesia-Micronesia": "#b5444f",
     "Southwest Australia": "#25c62e",
-    "Succulent Karoo": "#3bbeaa",
-    "Sundaland": "#ed63fe",
+    "Succulent Karoo": "#d527a9",
+    "Sundaland": "#fa9054",
     "Tropical Andes": "#5c5fc4",
-    "Tumbes-Choco-Magdalena": "#f1661d",
-    "Wallacea": "#f2d189",
-    "Western Ghats and Sri Lanka": "#ae6ea7",
+    "Tumbes-Choco-Magdalena": "#f59404",
+    "Wallacea": "#52e9ee",
+    "Western Ghats and Sri Lanka": "#fa2280",
 }
 
 
