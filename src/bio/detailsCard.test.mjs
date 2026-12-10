@@ -20,14 +20,16 @@ test('the card opens for a biology marker with details and stays shut for anythi
   assert.equal(cardDecision(undefined).open, false, 'selection cleared');
 });
 
-// S3: a species list longer than the card fades out at its bottom edge, the suggestion list's scroll cue: a scroll-driven mask that is 0 px
-// when nothing scrolls.
+// S3: a species list longer than the card fades out at its bottom edge, the suggestion list's scroll cue: a mask whose height detailsCard.js
+// sets (moreCue.js watchCutFade, tested there), 0 px until set. No fixed scroll-driven height: 18 px dimmed a whole row (critic 11).
 test('the card body fades at the bottom while more of the list is below', () => {
   const css = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
   // S4: the filter line under the heading is ink (src/styleTokens.test.mjs holds every text token to 4.5:1 on paper).
   assert.match(css, /\.bio-card-filter \{ color: var\(--text-primary\);/);
   assert.match(css, /@property --bio-card-body-fade \{[^}]*initial-value: 0px;/);
-  assert.match(css, /@supports \(animation-timeline: scroll\(\)\) \{\s*\.bio-card-body \{[^}]*mask-image: linear-gradient\(to bottom, #000 calc\(100% - var\(--bio-card-body-fade\)\), transparent\);[^}]*animation-timeline: scroll\(self\);/);
+  assert.match(css, /\n\.bio-card-body \{[^}]*mask-image: linear-gradient\(to bottom, #000 calc\(100% - var\(--bio-card-body-fade\)\), transparent\);/);
+  assert.doesNotMatch(css, /bio-card-body-fade(-phone)? (linear|\{ from)/, 'no keyframes or animation drive the body fade');
+  assert.match(readFileSync(new URL('./detailsCard.js', import.meta.url), 'utf8'), /watchCutFade\(body, \{ observeEnd \}\)/);
 });
 
 /**
@@ -439,6 +441,32 @@ test('a list foot names the top datasets above the gbif.org link; with none it i
   assert.deepEqual(foot.children.map((c) => c.className), ['dataset-list', 'bio-card-foot-note', ''], 'the datasets, then the note about the link, then the link');
   card.showList(base);
   assert.deepEqual(foot.children.map((c) => c.tag), ['a'], 'no datasets: no block');
+});
+
+// Review 250: the body fade measures a shown card. A list's first measurement ran inside render(), before the card was unhidden, so a
+// fresh open measured a collapsed box and drew no fade over the cut line until a scroll or observer ran. Every measurement here records
+// whether the card was hidden; the fade it sets is the positive control that a measurement happened and was used.
+test('the list and status fade first measure the card once it is shown', () => {
+  const doc = cardDoc();
+  const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html, observeEnd: () => () => {} });
+  const body = card.element.querySelector('.bio-card-body');
+  const hiddenAtMeasure = [];
+  Object.assign(body, {
+    clientTop: 0, clientHeight: 100, scrollHeight: 300, scrollTop: 0,
+    ownerDocument: { createTreeWalker: () => ({ nextNode: () => null }) },
+    getBoundingClientRect() { hiddenAtMeasure.push(card.element.hidden); return { top: 0 }; },
+  });
+  body.style.setProperty = (name, value) => { body.style[name] = value; };
+  body.style.removeProperty = (name) => { delete body.style[name]; };
+  const base = { heading: 'What lives here', filterLine: 'CC0 and CC BY records', entries: [], onRow: () => {}, footer: 'Occurrence data: GBIF.org', footerHref: 'https://www.gbif.org/occurrence/search?geometry=x' };
+  for (const open of [() => card.showList(base), () => card.showStatus({ heading: 'What lives here', message: 'Loading…' })]) {
+    card.close();
+    hiddenAtMeasure.length = 0;
+    open();
+    assert.ok(hiddenAtMeasure.length > 0, 'the fade was measured');
+    assert.deepEqual(hiddenAtMeasure, hiddenAtMeasure.map(() => false), 'never while the card was hidden');
+    assert.equal(body.style['--bio-card-body-fade'], '100px', 'no whole line in a cut view: the fade covers it');
+  }
 });
 
 // Brief B S-1: the Top datasets rows carry the panel's "more ↓" cue (moreCue.js): shown while more rows are below their view, hidden at the

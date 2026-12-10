@@ -22,6 +22,8 @@
  *    datasets cue under it, down and across (critic 10, 2026-12-08: ~2 px apart at the card's right, they read as one stacked pair; critic
  *    11: 8 px apart down, arrows still in one column). The list's cue is centred on the rule. Positive control in
  *    the same check: scrolled to its end the cue goes, and back at the top it shows again.
+ * 5. Same taps, at rest (critic 11, 2026-12-09): no whole text line of the list sits in its bottom fade (`undimmed`); at 375x667 a fixed
+ *    18 px fade dimmed the second whole row's scientific name, which read as one and a half rows.
  * One JSON line per check; exits 1 when any fails.
  */
 import puppeteer from 'puppeteer';
@@ -178,6 +180,30 @@ const cueShownIs = (page, shown) => page.waitForFunction((shown) => {
   return Boolean(cue) && (getComputedStyle(cue).visibility === 'visible') === shown;
 }, { timeout: 5000 }, shown).then(() => true, () => false);
 
+const dimmedLines = (page) => page.evaluate(() => {
+  const card = document.getElementById('bio-card');
+  return (() => {
+  // Critic 11 (2026-12-09): a whole text line of the species list inside the list's bottom fade reads as dimmed (the second whole row's
+  // scientific name at 375x667 under a fixed 18 px fade). Every line wholly in the view ends above where the fade begins.
+  const scroller = card.querySelector('.bio-card-body');
+  if (!scroller) return [];
+  const r = scroller.getBoundingClientRect();
+  const top = r.top + scroller.clientTop;
+  const clipBottom = top + scroller.clientHeight;
+  const fade = parseFloat(getComputedStyle(scroller).getPropertyValue('--bio-card-body-fade')) || 0;
+  const out = [];
+  const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!n.textContent.trim()) continue;
+    const range = document.createRange(); range.selectNodeContents(n);
+    for (const line of range.getClientRects()) {
+      if (line.height > 0 && line.top >= top - 0.5 && line.bottom <= clipBottom + 0.5 && line.bottom > clipBottom - fade + 0.5) out.push({ text: n.textContent.trim().slice(0, 24), bottom: +line.bottom.toFixed(1), fadeTop: +(clipBottom - fade).toFixed(1) });
+    }
+  }
+  return out;
+  })();
+});
+
 // Every species row, and the gbif.org credit, can be brought into view inside the card's box (the card scrolls; nothing is cut off for good).
 const reachable = (page) => page.evaluate(() => {
   const root = document.getElementById('bio-card');
@@ -253,6 +279,7 @@ try {
         const s = await spotAndDisc(page, { lat: tap.lat, lon: tap.lon }, RADIUS_KM);
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/wlh-phone-${phone}-${where}.png` });
         const cue = await listCue(page);
+        const dimmed = await dimmedLines(page);
         // positive control: the cue follows the list, gone at its end and back at its top (wait for the scroll's state, no fixed sleep)
         await page.$eval('#bio-card .bio-card-body', (b) => { b.scrollTop = b.scrollHeight; });
         const goneAtEnd = await cueShownIs(page, false);
@@ -268,6 +295,8 @@ try {
           speciesFirst: reach.oneLine && reach.wholeAtRest >= MIN_WHOLE_ROWS[phone],
           headingOk: /^Top datasets( in this area| · .+ holds \d+% of records)$/.test(reach.parts.heading || '') && !/the first/.test(reach.parts.heading) && reach.headingLines === 1,
           // critic 2026-12-08: a list with more below says so at rest, at its cut, over no text, in its own words; gone at the end, back at the top
+          // critic 11: no whole line of the list sits in its bottom fade
+          undimmed: dimmed.length === 0,
           listCueOk: cue.more && cue.shown && cue.inCard && cue.atCut && cue.covers.length === 0 && cue.cue !== cue.datasetsCue && goneAtEnd && backAtTop,
           // precondition for cuesApart, its own key so a failure names it (review 249): the Top datasets cue shows, as it does while the
           // Central Park datasets scroll; if GBIF ever lists few enough to fit, this fails and cuesApart is unmeasured, not wrong
@@ -275,7 +304,7 @@ try {
           // critics 10-11: the two cues sit CUE_GAP px apart, down and across
           cuesApart: cue.cueGap !== null && cue.cueGap >= CUE_GAP && cue.cueSideGap >= CUE_GAP,
         };
-        report({ check: `${phone} ${where}: the tapped spot and its circle show beside the list`, rest, tapped: { x: tap.x, y: tap.y }, ...s, reach, cue: { ...cue, goneAtEnd, backAtTop }, ...checks, ok: rest && Object.values(checks).every(Boolean) });
+        report({ check: `${phone} ${where}: the tapped spot and its circle show beside the list`, rest, tapped: { x: tap.x, y: tap.y }, ...s, reach, cue: { ...cue, goneAtEnd, backAtTop }, dimmed, ...checks, ok: rest && Object.values(checks).every(Boolean) });
       } finally {
         await ctx.close();
       }

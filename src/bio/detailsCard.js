@@ -8,7 +8,7 @@
  */
 import DOMPurify from 'dompurify';
 import { createDatasetList, showTallLinkStart } from './datasetList.js';
-import { hasMoreBelowAtTop, observeEndWithIntersectionObserver, watchMoreBelow } from './moreCue.js';
+import { hasMoreBelowAtTop, observeEndWithIntersectionObserver, watchCutFade, watchMoreBelow } from './moreCue.js';
 
 export const BIO_CARD_LAYER_IDS = new Set([
   'arbonet', 'biotime', 'birds', 'cetaceans', 'drought', 'ecoregions', 'fires', 'fishing', 'freshwater-fish', 'gfw', 'gmw', 'griis', 'h5n1', 'haedat',
@@ -251,11 +251,16 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
   // The species list's cue lives in the skeleton, so a list that stops showing also hides it.
   let stopDatasetsCue = null;
   let stopBodyCue = null;
+  // The body's bottom fade covers only a line its edge cuts (watchCutFade), sized again on every scroll and resize.
+  let stopBodyFade = null;
+  const startBodyFade = () => { stopBodyFade?.(); stopBodyFade = watchCutFade(body, { observeEnd }); };
   const stopCue = () => {
     stopDatasetsCue?.();
     stopDatasetsCue = null;
     stopBodyCue?.();
     stopBodyCue = null;
+    stopBodyFade?.();
+    stopBodyFade = null;
     bodyMore.style.visibility = 'hidden';
   };
   // The owner is told (onListEnd), after the change, whenever list or status content stops showing for any reason: the card
@@ -301,6 +306,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
       reset(heading);
       body.innerHTML = html;
       root.hidden = false;
+      startBodyFade();
       // Fix round 1, item 3: the line names the record: the entity's name, else the first bold line of its details (the biology layers put the
       // record's name there), else the layer.
       // Brief B fix round 1, item 6: without the icon the layers put before a name ("🐋 Blue whale"), which a reader speaks as an emoji name.
@@ -330,6 +336,8 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
     reset(heading);
     render();
     root.hidden = false;
+    // Review 250: measured once the card is shown; inside render() the hidden card's body has no box, so the first fade was 0.
+    startBodyFade();
     announce(announcement);
     setMode('list');
     fitFoot();

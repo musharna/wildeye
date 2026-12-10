@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MORE_SLACK_PX, hasMoreBelow, hasMoreBelowAtTop, observeEndWithIntersectionObserver, watchMoreBelow } from './moreCue.js';
+import { MORE_SLACK_PX, cutFadePx, hasMoreBelow, hasMoreBelowAtTop, observeEndWithIntersectionObserver, watchCutFade, watchMoreBelow } from './moreCue.js';
 
 // A scroller with the few DOM calls moreCue.js makes: children, appendChild, remove, attributes, style, scroll listeners.
 function fakeElement(tagName) {
@@ -149,4 +149,49 @@ test('hasMoreBelowAtTop: more below and the view at the top of the content', () 
   body.listeners.scroll();
   assert.equal(cue.style.visibility, 'hidden', 'the watcher uses the rule it is given, not hasMoreBelow (40 px of 184 left)');
   stop();
+});
+
+// Critic 11 (2026-12-09): at 375x667 a fixed 18 px fade over the 116.6 px list dimmed the second whole row's scientific name. The fade now
+// runs from the last whole line to the edge: it holds the cut line and no whole one.
+test('cutFadePx: the fade holds the line the edge cuts and no whole line; 0 with nothing more below', () => {
+  const view = { top: 0, bottom: 116.6 };
+  // the 375x667 list: a group heading, two whole rows (name + scientific name), a third row's name cut by the edge
+  const lines = [{ top: 0, bottom: 15.6 }, { top: 19, bottom: 36.4 }, { top: 36.4, bottom: 52 }, { top: 62, bottom: 79.4 }, { top: 79.4, bottom: 95 }, { top: 105, bottom: 122.4 }];
+  const fade = cutFadePx(view, lines, true);
+  assert.equal(fade, 21.6);
+  for (const line of lines.slice(0, 5)) assert.ok(line.bottom <= view.bottom - fade + 0.01, `whole line ending ${line.bottom} is clear of the fade`);
+  assert.ok(view.bottom - lines[5].top <= fade, 'the cut line is inside the fade');
+  // nothing more below: no fade, even with a line at the edge
+  assert.equal(cutFadePx(view, lines, false), 0);
+  // a line scrolled above the view is not a whole line in it; the edge falling between rows fades only the gap
+  assert.equal(cutFadePx({ top: 40, bottom: 100 }, [{ top: 30, bottom: 47 }, { top: 50, bottom: 95 }], true), 5);
+});
+
+test('watchCutFade sets the fade on start and on scroll, and clears it when stopped; a scroller with no layout is not watched', () => {
+  const listeners = {};
+  const props = new Map();
+  let lineBoxes = [{ top: 10, bottom: 30 }, { top: 30, bottom: 50 }, { top: 55, bottom: 75 }];
+  const scroller = {
+    clientTop: 0, clientHeight: 60, scrollTop: 0, scrollHeight: 200,
+    getBoundingClientRect: () => ({ top: 10 }),
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    removeEventListener: (type) => { delete listeners[type]; },
+    style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) },
+  };
+  let ended = null;
+  const stop = watchCutFade(scroller, { observeEnd: (el, fn) => { ended = fn; return () => { ended = null; }; }, lines: () => lineBoxes });
+  assert.equal(props.get('--bio-card-body-fade'), '20px', 'view 10-70: lines to 50 are whole, the line from 55 is cut');
+  lineBoxes = [{ top: 10, bottom: 40 }, { top: 40, bottom: 66 }, { top: 66, bottom: 90 }];
+  listeners.scroll();
+  assert.equal(props.get('--bio-card-body-fade'), '4px');
+  scroller.scrollTop = 140; // at the end: nothing more below
+  ended();
+  assert.equal(props.get('--bio-card-body-fade'), '0px');
+  stop();
+  assert.equal(props.has('--bio-card-body-fade'), false);
+  assert.equal(listeners.scroll, undefined);
+  assert.equal(ended, null);
+  // positive control above; here the node fake with no layout: nothing set, nothing listened to
+  const bare = { addEventListener: () => assert.fail('no listener'), style: { setProperty: () => assert.fail('no property') } };
+  assert.equal(typeof watchCutFade(bare), 'function');
 });
