@@ -111,15 +111,46 @@ MAP_NEIGHBOURS = (
     ("Tropical Andes", "Tumbes-Choco-Magdalena"),
 )
 
-# Esri World Imagery colours, averaged over 11x11 px of the 1280x800 globe at 9-11 Mm (2026-12-10): Sahara, Congo basin,
-# Kalahari, Amazon and the US plains; the Atlantic, Indian and Pacific oceans.
-IMAGERY_LAND = (
-    (232, 212, 178),
-    (62, 95, 56),
-    (176, 159, 133),
-    (70, 110, 68),
-    (131, 120, 104),
-)
+# The mean Esri World Imagery colour under each hotspot: 80 random points inside its area, read from zoom-3 tiles
+# (services.arcgisonline.com World_Imagery, 2026-12-10). Open sea: the Atlantic, Indian and Pacific on the 1280x800 globe.
+HOTSPOT_GROUND = {
+    "Atlantic Forest": (88, 94, 42),
+    "California Floristic Province": (119, 108, 62),
+    "Cape Floristic Region": (126, 112, 71),
+    "Caribbean Islands": (79, 100, 66),
+    "Caucasus": (116, 116, 66),
+    "Cerrado": (100, 97, 44),
+    "Chilean Winter Rainfall and Valdivian Forests": (107, 105, 67),
+    "Coastal Forests of Eastern Africa": (89, 92, 50),
+    "East Melanesian Islands": (35, 83, 55),
+    "Eastern Afromontane": (129, 114, 61),
+    "Forests of East Australia": (80, 85, 52),
+    "Guinean Forests of West Africa": (63, 80, 28),
+    "Himalaya": (103, 101, 60),
+    "Horn of Africa": (196, 162, 121),
+    "Indo-Burma": (89, 98, 51),
+    "Irano-Anatolian": (187, 160, 115),
+    "Japan": (60, 83, 42),
+    "Madagascar and the Indian Ocean Islands": (111, 103, 53),
+    "Madrean Pine-Oak Woodlands": (130, 109, 65),
+    "Maputaland-Pondoland-Albany": (111, 96, 57),
+    "Mediterranean Basin": (160, 141, 99),
+    "Mesoamerica": (78, 88, 44),
+    "Mountains of Central Asia": (170, 154, 109),
+    "Mountains of Southwest China": (82, 77, 24),
+    "New Caledonia": (53, 82, 58),
+    "New Zealand": (83, 95, 57),
+    "North American Coastal Plain": (74, 88, 41),
+    "Philippines": (62, 95, 56),
+    "Polynesia-Micronesia": (27, 77, 88),
+    "Southwest Australia": (105, 100, 68),
+    "Succulent Karoo": (185, 147, 100),
+    "Sundaland": (61, 84, 38),
+    "Tropical Andes": (130, 115, 63),
+    "Tumbes-Choco-Magdalena": (73, 98, 54),
+    "Wallacea": (53, 85, 46),
+    "Western Ghats and Sri Lanka": (110, 106, 61),
+}
 IMAGERY_SEA = ((13, 91, 118), (24, 93, 120), (16, 109, 136))
 
 
@@ -207,21 +238,27 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
         for i, a in enumerate(names)
         for b in names[i + 1 :]
     )
-    assert closest[0] >= 5, closest
+    assert closest[0] >= 10, closest
     # hotspots side by side on the map differ most, also to a deuteranope (golden-angle hues: 7.2)
     assert len(MAP_NEIGHBOURS) == 41 and {n for p in MAP_NEIGHBOURS for n in p} <= set(
         names
     )
     near = min((_de2000(lab[a], lab[b]), a, b) for a, b in MAP_NEIGHBOURS)
-    assert near[0] >= 15.5, near
+    assert near[0] >= 19.5, near
     near_deut = min((_de2000(deut[a], deut[b]), a, b) for a, b in MAP_NEIGHBOURS)
-    assert near_deut[0] >= 15.5, near_deut
+    assert near_deut[0] >= 17.5, near_deut
     # and so do names next to each other in the legend
     legend = min((_de2000(lab[a], lab[b]), a, b) for a, b in itertools.pairwise(names))
-    assert legend[0] >= 16.5, legend
-    # each fill shows over the ground it is drawn on and does not read as water: blended at the app's fill opacity over Esri
-    # imagery's land, at least 18 from that land and 22 from open sea (critic 12: blue Wallacea read as sea, olive
-    # Maputaland-Pondoland-Albany vanished on brown land; critic 14: pale cyan Madrean Pine-Oak at 16.6 vanished on tan)
+    assert legend[0] >= 24, legend
+    # and the colours span the hue circle, three or more in each 60° sector: one family of reds and violets could be told apart
+    # only by lightness, so a region could not be matched to its legend swatch (critic 15)
+    sectors = [0] * 6
+    for L, a, b in lab.values():
+        sectors[int(math.degrees(math.atan2(b, a)) % 360 // 60)] += 1
+    assert min(sectors) >= 3, sectors
+    # each fill shows over the ground it is drawn on and does not read as water: blended at the app's fill opacity over the
+    # imagery under that hotspot, at least 18 from it and 22 from open sea (critic 12: blue Wallacea read as sea, olive
+    # Maputaland-Pondoland-Albany vanished on brown land; critic 14: pale cyan Madrean Pine-Oak vanished on tan)
     alpha = float(
         re.search(
             r"export const FILL_ALPHA = ([0-9.]+);",
@@ -229,9 +266,10 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
         ).group(1)
     )
     assert alpha == 0.35
+    assert set(HOTSPOT_GROUND) == set(names)
     for n in names:
         rgb = tuple(int(hs.colour(n)[i : i + 2], 16) for i in (1, 3, 5))
-        for ground in IMAGERY_LAND:
+        for ground in (HOTSPOT_GROUND[n],):
             mix = "#" + "".join(
                 f"{round(alpha * c + (1 - alpha) * g):02x}" for c, g in zip(rgb, ground)
             )
