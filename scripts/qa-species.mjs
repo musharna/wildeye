@@ -1045,6 +1045,26 @@ if (CHECKS.has('card-foot-rest')) {
       // The first text line of each dataset link (a link is a flex item, so its own box holds every line it wraps to).
       datasetFirstLinesWhole: [...card.querySelectorAll('.bio-card-foot .dataset-row-link')].filter((a) => { const range = document.createRange(); range.selectNodeContents(a); return wholeBox(a, range.getClientRects()[0]); }).length,
       datasetList: rows && { overflowY: getComputedStyle(rows).overflowY, scrollHeight: rows.scrollHeight, clientHeight: rows.clientHeight, minHeight: parseFloat(getComputedStyle(rows).minHeight) || 0, fade: getComputedStyle(rows).getPropertyValue('--bio-card-datasets-fade').trim() },
+      dimmed: (() => {
+        // Critic 11 (2026-12-09): a whole text line of the species list inside the list's bottom fade reads as dimmed (the second whole row's
+        // scientific name at 375x667 under a fixed 18 px fade). Every line wholly in the view ends above where the fade begins.
+        const scroller = card.querySelector('.bio-card-body');
+        if (!scroller) return [];
+        const r = scroller.getBoundingClientRect();
+        const top = r.top + scroller.clientTop;
+        const clipBottom = top + scroller.clientHeight;
+        const fade = parseFloat(getComputedStyle(scroller).getPropertyValue('--bio-card-body-fade')) || 0;
+        const out = [];
+        const walker = document.createTreeWalker(scroller, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if (!n.textContent.trim()) continue;
+          const range = document.createRange(); range.selectNodeContents(n);
+          for (const line of range.getClientRects()) {
+            if (line.height > 0 && line.top >= top - 0.5 && line.bottom <= clipBottom + 0.5 && line.bottom > clipBottom - fade + 0.5) out.push({ text: n.textContent.trim().slice(0, 24), bottom: +line.bottom.toFixed(1), fadeTop: +(clipBottom - fade).toFixed(1) });
+          }
+        }
+        return out;
+      })(),
       // Brief B fix round 1 (critic S3): a text line cut by a scroller's bottom edge at rest. Each such line must sit inside a fade at that
       // edge: the scroller carries a mask, and its fade is at least as tall as the part of the line that shows. A line cut with no fade read as
       // a rendering glitch, with the "more ↓" cue 100-130 px away on the heading line.
@@ -1184,7 +1204,7 @@ if (CHECKS.has('card-foot-rest')) {
     return Boolean(s.cue) && s.cue.visibility === 'visible' && s.cue.display !== 'none' && s.cue.text === 'more ↓' && s.cue.ariaHidden === 'true' && s.cue.overlaps.length === 0 && s.cue.box.height >= 10
       && s.cueEnd?.visibility === 'hidden' && s.cueEnd.backAtTop === 'visible';
   };
-  const restOk = (s, failed, viewport) => Boolean(s.link?.whole && s.link.hit && s.note?.whole) && share(s, viewport).ok && cueOk(s) && s.sliced.every((line) => line.ok)
+  const restOk = (s, failed, viewport) => Boolean(s.link?.whole && s.link.hit && s.note?.whole) && share(s, viewport).ok && cueOk(s) && s.sliced.every((line) => line.ok) && s.dimmed.length === 0
     && (failed ? s.datasetRows > 0 && s.datasetNotes === s.datasetRows : s.datasetNotes === 0)
     // Fix round 1, item 4: the status line says the failed dataset lookups (and only when some failed).
     && (failed ? new RegExp(`; ${s.datasetRows} dataset lookups? failed \\(HTTP`).test(s.announce ?? '') : !/dataset lookups? failed/.test(s.announce ?? ''));

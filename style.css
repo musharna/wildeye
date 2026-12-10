@@ -2258,17 +2258,14 @@ body:not(.ui-clean-view):not(.recording-mode) #cesium-credits{
 .bio-card--fold-datasets .bio-card-foot .dataset-list { display: none; }
 .bio-card--fold-note .bio-card-foot-note { display: none; }
 .bio-card--fold-overview .bio-card-overview { display: none; }
-/* A list longer than the card fades out at the bottom while more is below, like the species suggestions; with nothing to scroll the
-   timeline is inactive and the fade stays 0 px. */
+/* A list longer than the card fades out at the bottom while more is below, like the species suggestions. The fade's height is set by
+   detailsCard.js (moreCue.js watchCutFade): from the last whole text line in the view down to its edge, so it holds a line the edge cuts
+   and never a whole one, and 0 px with nothing more below. A fixed scroll-driven fade (28 px, 18 on a phone) dimmed the second whole row's
+   scientific name at 375x667, which read as one and a half rows (critic 11, 2026-12-09). */
 @property --bio-card-body-fade { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@keyframes bio-card-body-fade { from { --bio-card-body-fade: 28px; } to { --bio-card-body-fade: 0px; } }
-@supports (animation-timeline: scroll()) {
-  .bio-card-body {
-    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--bio-card-body-fade)), transparent);
-    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--bio-card-body-fade)), transparent);
-    animation: bio-card-body-fade linear both;
-    animation-timeline: scroll(self);
-  }
+.bio-card-body {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--bio-card-body-fade)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--bio-card-body-fade)), transparent);
 }
 .bio-card-body a, .bio-card-foot a { color: var(--accent); }
 .bio-card-row { display: grid; grid-template-columns: 1fr auto; column-gap: 10px; width: 100%; text-align: left; background: rgba(29, 58, 79, 0.03); border: 1px solid transparent; border-radius: 7px; color: var(--text-primary); cursor: pointer; font: inherit; padding: 5px 8px; margin-bottom: 3px; }
@@ -2500,22 +2497,18 @@ body.recording-mode #bio-card { display: none !important; }
    spacing). Tighter there: the card's padding 10 px (from 12) and its gaps 4 (from 6; with its 42vh cap above), the foot's gap 4 (from
    6), and each row's padding 4 (from 5) give the list about 116 px for the 108 that two rows under their heading take (the foot's 9 px
    padding over its heading, which keeps the two "more" cues apart, is paid by the card's cap, above). The list's fade is
-   18 px, not 28: 28 px over a two-row view dimmed the second row's scientific name while more was below, and 18 covers the tallest line
-   (a name, 17.4 px) a cut at the list's edge can show, so a cut line still sits inside the fade (qa-species card-foot-rest, sliced). The 42vh height is unchanged, so the tapped spot
+   sized to the line its edge cuts (above). The 42vh height is unchanged, so the tapped spot
    keeps its room (qa-wlh-phone-spot). A short landscape window, narrow or not, keeps its own spacing (the block after this one). */
-@keyframes bio-card-body-fade-phone { from { --bio-card-body-fade: 18px; } to { --bio-card-body-fade: 0px; } }
 @media (max-width: 720px) {
   .bio-card-main { --bio-card-foot-gap: 4px; }
   .bio-card-foot .dataset-list { margin-bottom: 4px; }
   .bio-card-row { padding: 4px 8px; }
-  .bio-card-body { animation-name: bio-card-body-fade-phone; }
 }
 @media (max-height: 600px) and (orientation: landscape) {
   /* no list cue here (display: none above), so the foot keeps its 6 px */
   .bio-card-main { --bio-card-foot-gap: 6px; --bio-card-foot-pad: 6px; }
   .bio-card-foot .dataset-list { margin-bottom: 6px; }
   .bio-card-row { padding: 5px 8px; }
-  .bio-card-body { animation-name: bio-card-body-fade; }
 }
 
 /* Brief B S-1: the rows' "more below" cue is the SPECIES panel's: the same "more ↓" label and style (.species-more), shown by moreCue.js while

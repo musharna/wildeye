@@ -76,3 +76,56 @@ export function watchMoreBelow(scroller, cue, observeEnd = observeEndWithInterse
     if (typeof stopObserving === 'function') stopObserving();
   };
 }
+
+/**
+ * How tall the fade at a scroller's bottom edge is: from the bottom of the last text line wholly in its view down to the view's bottom, so
+ * it holds a line the edge cuts and no whole line (critic 11, 2026-12-09: a fixed 18 px fade over a 117 px view dimmed the second whole
+ * row's scientific name at 375x667, which read as one and a half rows). `view` is the clip box {top, bottom}; `lines` the text lines'
+ * boxes {top, bottom}; 0 when nothing more is below. A line wholly above or below the view is not in it.
+ */
+export function cutFadePx(view, lines, moreBelow) {
+  if (!moreBelow) return 0;
+  let wholeBottom = view.top;
+  for (const line of lines) {
+    if (line.top >= view.top - 0.5 && line.bottom <= view.bottom + 0.5) wholeBottom = Math.max(wholeBottom, line.bottom);
+  }
+  return Math.max(0, Math.round((view.bottom - wholeBottom) * 10) / 10);
+}
+
+/** Each line box of the text inside `scroller` (a Range per text node: one box per line it wraps to). */
+export function textLines(scroller) {
+  const doc = scroller.ownerDocument;
+  const walker = doc.createTreeWalker(scroller, 4 /* NodeFilter.SHOW_TEXT */);
+  const boxes = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.textContent.trim()) continue;
+    const range = doc.createRange();
+    range.selectNodeContents(node);
+    for (const r of range.getClientRects()) if (r.height > 0) boxes.push(r);
+  }
+  return boxes;
+}
+
+/**
+ * Keep `property` (a length the scroller's mask reads) at cutFadePx for `scroller`: on scroll and whenever its content's end crosses the
+ * view's edge or the scroller resizes (`observeEnd`). Returns a function that stops watching and clears the property. A scroller with no
+ * layout (no getBoundingClientRect) is not watched.
+ */
+export function watchCutFade(scroller, { property = '--bio-card-body-fade', observeEnd = observeEndWithIntersectionObserver, lines = textLines } = {}) {
+  // No layout (node tests' fake DOM), like observeEndWithIntersectionObserver with no IntersectionObserver: nothing is watched.
+  if (typeof scroller.getBoundingClientRect !== 'function') return () => {};
+  const update = () => {
+    const r = scroller.getBoundingClientRect();
+    const top = r.top + scroller.clientTop;
+    const px = cutFadePx({ top, bottom: top + scroller.clientHeight }, lines(scroller), hasMoreBelow(scroller));
+    scroller.style.setProperty(property, `${px}px`);
+  };
+  scroller.addEventListener('scroll', update, { passive: true });
+  const stopObserving = observeEnd(scroller, update);
+  update();
+  return () => {
+    scroller.removeEventListener?.('scroll', update);
+    if (typeof stopObserving === 'function') stopObserving();
+    scroller.style.removeProperty(property);
+  };
+}

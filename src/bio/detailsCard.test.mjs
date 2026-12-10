@@ -20,14 +20,16 @@ test('the card opens for a biology marker with details and stays shut for anythi
   assert.equal(cardDecision(undefined).open, false, 'selection cleared');
 });
 
-// S3: a species list longer than the card fades out at its bottom edge, the suggestion list's scroll cue: a scroll-driven mask that is 0 px
-// when nothing scrolls.
+// S3: a species list longer than the card fades out at its bottom edge, the suggestion list's scroll cue: a mask whose height detailsCard.js
+// sets (moreCue.js watchCutFade, tested there), 0 px until set. No fixed scroll-driven height: 18 px dimmed a whole row (critic 11).
 test('the card body fades at the bottom while more of the list is below', () => {
   const css = readFileSync(new URL('../../style.css', import.meta.url), 'utf8');
   // S4: the filter line under the heading is ink (src/styleTokens.test.mjs holds every text token to 4.5:1 on paper).
   assert.match(css, /\.bio-card-filter \{ color: var\(--text-primary\);/);
   assert.match(css, /@property --bio-card-body-fade \{[^}]*initial-value: 0px;/);
-  assert.match(css, /@supports \(animation-timeline: scroll\(\)\) \{\s*\.bio-card-body \{[^}]*mask-image: linear-gradient\(to bottom, #000 calc\(100% - var\(--bio-card-body-fade\)\), transparent\);[^}]*animation-timeline: scroll\(self\);/);
+  assert.match(css, /\n\.bio-card-body \{[^}]*mask-image: linear-gradient\(to bottom, #000 calc\(100% - var\(--bio-card-body-fade\)\), transparent\);/);
+  assert.doesNotMatch(css, /bio-card-body-fade(-phone)? (linear|\{ from)/, 'no keyframes or animation drive the body fade');
+  assert.match(readFileSync(new URL('./detailsCard.js', import.meta.url), 'utf8'), /watchCutFade\(body, \{ observeEnd \}\)/);
 });
 
 /**

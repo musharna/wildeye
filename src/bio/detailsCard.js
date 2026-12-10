@@ -8,7 +8,7 @@
  */
 import DOMPurify from 'dompurify';
 import { createDatasetList, showTallLinkStart } from './datasetList.js';
-import { hasMoreBelowAtTop, observeEndWithIntersectionObserver, watchMoreBelow } from './moreCue.js';
+import { hasMoreBelowAtTop, observeEndWithIntersectionObserver, watchCutFade, watchMoreBelow } from './moreCue.js';
 
 export const BIO_CARD_LAYER_IDS = new Set([
   'arbonet', 'biotime', 'birds', 'cetaceans', 'drought', 'ecoregions', 'fires', 'fishing', 'freshwater-fish', 'gfw', 'gmw', 'griis', 'h5n1', 'haedat',
@@ -251,11 +251,16 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
   // The species list's cue lives in the skeleton, so a list that stops showing also hides it.
   let stopDatasetsCue = null;
   let stopBodyCue = null;
+  // The body's bottom fade covers only a line its edge cuts (watchCutFade), sized again on every scroll and resize.
+  let stopBodyFade = null;
+  const startBodyFade = () => { stopBodyFade?.(); stopBodyFade = watchCutFade(body, { observeEnd }); };
   const stopCue = () => {
     stopDatasetsCue?.();
     stopDatasetsCue = null;
     stopBodyCue?.();
     stopBodyCue = null;
+    stopBodyFade?.();
+    stopBodyFade = null;
     bodyMore.style.visibility = 'hidden';
   };
   // The owner is told (onListEnd), after the change, whenever list or status content stops showing for any reason: the card
@@ -301,6 +306,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
       reset(heading);
       body.innerHTML = html;
       root.hidden = false;
+      startBodyFade();
       // Fix round 1, item 3: the line names the record: the entity's name, else the first bold line of its details (the biology layers put the
       // record's name there), else the layer.
       // Brief B fix round 1, item 6: without the icon the layers put before a name ("🐋 Blue whale"), which a reader speaks as an emoji name.
@@ -364,6 +370,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
           button.addEventListener('click', () => retry());
           body.appendChild(button);
         }
+        startBodyFade();
       }, `${heading}: ${message}`);
     },
     /** `datasets` ({ key, count, title, doi, error }, facet order) are named above the foot's gbif.org link (R-7u). */
@@ -391,6 +398,7 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
         else renderListInto(body, listRows(entries), doc, onRow);
         // The cue sits on the first group heading's line (style.css keeps the heading's text clear of it), so only a list in groups has it.
         if (sections?.length) stopBodyCue = watchMoreBelow(body, bodyMore, observeEnd, hasMoreBelowAtTop);
+        startBodyFade();
         let datasetRows = null;
         if (datasets.length) {
           const block = foot.appendChild(createDatasetList(doc, datasets, { heading: datasetsHeading || 'Top datasets in this area' }));
