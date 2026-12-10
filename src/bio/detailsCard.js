@@ -336,6 +336,8 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
     reset(heading);
     render();
     root.hidden = false;
+    // Review 250: measured once the card is shown; inside render() the hidden card's body has no box, so the first fade was 0.
+    startBodyFade();
     announce(announcement);
     setMode('list');
     fitFoot();
@@ -370,7 +372,6 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
           button.addEventListener('click', () => retry());
           body.appendChild(button);
         }
-        startBodyFade();
       }, `${heading}: ${message}`);
     },
     /** `datasets` ({ key, count, title, doi, error }, facet order) are named above the foot's gbif.org link (R-7u). */
@@ -398,7 +399,6 @@ export function createDetailsCard({ viewer, layerName = (id) => id, doc = docume
         else renderListInto(body, listRows(entries), doc, onRow);
         // The cue sits on the first group heading's line (style.css keeps the heading's text clear of it), so only a list in groups has it.
         if (sections?.length) stopBodyCue = watchMoreBelow(body, bodyMore, observeEnd, hasMoreBelowAtTop);
-        startBodyFade();
         let datasetRows = null;
         if (datasets.length) {
           const block = foot.appendChild(createDatasetList(doc, datasets, { heading: datasetsHeading || 'Top datasets in this area' }));

@@ -443,6 +443,32 @@ test('a list foot names the top datasets above the gbif.org link; with none it i
   assert.deepEqual(foot.children.map((c) => c.tag), ['a'], 'no datasets: no block');
 });
 
+// Review 250: the body fade measures a shown card. A list's first measurement ran inside render(), before the card was unhidden, so a
+// fresh open measured a collapsed box and drew no fade over the cut line until a scroll or observer ran. Every measurement here records
+// whether the card was hidden; the fade it sets is the positive control that a measurement happened and was used.
+test('the list and status fade first measure the card once it is shown', () => {
+  const doc = cardDoc();
+  const card = createDetailsCard({ viewer: fakeViewer(), doc, sanitize: (html) => html, observeEnd: () => () => {} });
+  const body = card.element.querySelector('.bio-card-body');
+  const hiddenAtMeasure = [];
+  Object.assign(body, {
+    clientTop: 0, clientHeight: 100, scrollHeight: 300, scrollTop: 0,
+    ownerDocument: { createTreeWalker: () => ({ nextNode: () => null }) },
+    getBoundingClientRect() { hiddenAtMeasure.push(card.element.hidden); return { top: 0 }; },
+  });
+  body.style.setProperty = (name, value) => { body.style[name] = value; };
+  body.style.removeProperty = (name) => { delete body.style[name]; };
+  const base = { heading: 'What lives here', filterLine: 'CC0 and CC BY records', entries: [], onRow: () => {}, footer: 'Occurrence data: GBIF.org', footerHref: 'https://www.gbif.org/occurrence/search?geometry=x' };
+  for (const open of [() => card.showList(base), () => card.showStatus({ heading: 'What lives here', message: 'Loading…' })]) {
+    card.close();
+    hiddenAtMeasure.length = 0;
+    open();
+    assert.ok(hiddenAtMeasure.length > 0, 'the fade was measured');
+    assert.deepEqual(hiddenAtMeasure, hiddenAtMeasure.map(() => false), 'never while the card was hidden');
+    assert.equal(body.style['--bio-card-body-fade'], '100px', 'no whole line in a cut view: the fade covers it');
+  }
+});
+
 // Brief B S-1: the Top datasets rows carry the panel's "more ↓" cue (moreCue.js): shown while more rows are below their view, hidden at the
 // end and when nothing is cut, on scroll and when the end of the rows moves; a new list stops the old list's watcher. Positive control in the same test:
 // the cue shows for a cut list before it is asserted hidden anywhere.
