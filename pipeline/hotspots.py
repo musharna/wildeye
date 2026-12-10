@@ -107,49 +107,52 @@ NAMES = (
 )
 
 
-# One colour per hotspot (2026-12-10). Thirty-six colours spread as far apart as sRGB allows at lightness 52-76 and chroma
-# 38-70 (CIELAB; farthest-point picks in CIEDE2000, every pair at least 10.5 apart), placed so that hotspots that touch or
-# nearly touch on the map (vertices within one 2° cell, longitude wrapping) and names next to each other in the legend
-# differ most: map neighbours at least 23.2 apart (21.0 under simulated deuteranopia, Machado et al. 2009), legend
-# neighbours at least 20.9. The golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart
-# and California Floristic Province beside Western Ghats 1.8 apart (pipeline/tests/test_hotspots.py holds the bounds).
+# One colour per hotspot (2026-12-10). The app fills each hotspot at 35% over Esri imagery (src/data/hotspots.js FILL_ALPHA),
+# so every colour, blended there over desert, savanna, forest and plains imagery, differs from that ground by at least 14 in
+# CIEDE2000 and from open sea by at least 22: a blue fill made Wallacea's islands read as sea and an olive one hid
+# Maputaland-Pondoland-Albany (critic 12, 2026-12-10). From those, thirty-six spread far apart (farthest-point picks, every
+# pair at least 7.4 apart), placed so that hotspots that touch or nearly touch on the map (vertices within one 2° cell,
+# longitude wrapping) and names next to each other in the legend differ most: map neighbours at least 21.2 apart (20.6 under
+# simulated deuteranopia, Machado et al. 2009), legend neighbours at least 23.0. The golden-angle hues before it put
+# Chilean Winter Rainfall beside Tropical Andes 7.2 apart and California Floristic Province beside Western Ghats 1.8 apart.
+# pipeline/tests/test_hotspots.py holds these bounds.
 PALETTE = {
-    "Atlantic Forest": "#3dced3",
-    "California Floristic Province": "#e4385b",
-    "Cape Floristic Region": "#eeb130",
-    "Caribbean Islands": "#138d5e",
-    "Caucasus": "#e070e0",
-    "Cerrado": "#b8c433",
-    "Chilean Winter Rainfall and Valdivian Forests": "#cb7275",
-    "Coastal Forests of Eastern Africa": "#51c8f7",
-    "East Melanesian Islands": "#b88111",
-    "Eastern Afromontane": "#c67193",
-    "Forests of East Australia": "#c5a866",
-    "Guinean Forests of West Africa": "#b582fd",
-    "Himalaya": "#388e10",
-    "Horn of Africa": "#55d46b",
-    "Indo-Burma": "#8485c8",
-    "Irano-Anatolian": "#da4b33",
-    "Japan": "#3cad93",
-    "Madagascar and the Indian Ocean Islands": "#e67f55",
-    "Madrean Pine-Oak Woodlands": "#1695c9",
-    "Maputaland-Pondoland-Albany": "#8d7b39",
-    "Mediterranean Basin": "#34d3a0",
-    "Mesoamerica": "#f39530",
-    "Mountains of Central Asia": "#a4679d",
-    "Mountains of Southwest China": "#f2ac82",
-    "New Caledonia": "#df368b",
-    "New Zealand": "#87930f",
-    "North American Coastal Plain": "#f58ab5",
-    "Philippines": "#b46a27",
-    "Polynesia-Micronesia": "#cdaef2",
-    "Southwest Australia": "#43af69",
-    "Succulent Karoo": "#9b60d6",
-    "Sundaland": "#fea497",
-    "Tropical Andes": "#86aafd",
-    "Tumbes-Choco-Magdalena": "#6e8442",
-    "Wallacea": "#0e79f1",
-    "Western Ghats and Sri Lanka": "#8aa461",
+    "Atlantic Forest": "#7ada96",
+    "California Floristic Province": "#cd759d",
+    "Cape Floristic Region": "#fe573b",
+    "Caribbean Islands": "#f343da",
+    "Caucasus": "#b75a6b",
+    "Cerrado": "#d57dde",
+    "Chilean Winter Rainfall and Valdivian Forests": "#02f472",
+    "Coastal Forests of Eastern Africa": "#f0c7f8",
+    "East Melanesian Islands": "#da05b7",
+    "Eastern Afromontane": "#f28f9a",
+    "Forests of East Australia": "#da3d1b",
+    "Guinean Forests of West Africa": "#fc85b2",
+    "Himalaya": "#bbe40d",
+    "Horn of Africa": "#be6bf5",
+    "Indo-Burma": "#fe4f81",
+    "Irano-Anatolian": "#ec9aff",
+    "Japan": "#d47484",
+    "Madagascar and the Indian Ocean Islands": "#6ad01d",
+    "Madrean Pine-Oak Woodlands": "#84e2fb",
+    "Maputaland-Pondoland-Albany": "#af53af",
+    "Mediterranean Basin": "#fe5910",
+    "Mesoamerica": "#38efb5",
+    "Mountains of Central Asia": "#e50188",
+    "Mountains of Southwest China": "#ffade2",
+    "New Caledonia": "#fb7466",
+    "New Zealand": "#f253ac",
+    "North American Coastal Plain": "#e6223e",
+    "Philippines": "#42dadc",
+    "Polynesia-Micronesia": "#96e96d",
+    "Southwest Australia": "#ad5c89",
+    "Succulent Karoo": "#66dabd",
+    "Sundaland": "#a549e5",
+    "Tropical Andes": "#de2e62",
+    "Tumbes-Choco-Magdalena": "#fa81d3",
+    "Wallacea": "#d2615f",
+    "Western Ghats and Sri Lanka": "#d29ac2",
 }
 
 
