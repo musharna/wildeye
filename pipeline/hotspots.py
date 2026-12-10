@@ -108,51 +108,51 @@ NAMES = (
 
 
 # One colour per hotspot (2026-12-10). The app fills each hotspot at 35% over Esri imagery (src/data/hotspots.js FILL_ALPHA),
-# so every colour, blended there over desert, savanna, forest and plains imagery, differs from that ground by at least 14 in
-# CIEDE2000 and from open sea by at least 22: a blue fill made Wallacea's islands read as sea and an olive one hid
-# Maputaland-Pondoland-Albany (critic 12, 2026-12-10). From those, thirty-six spread far apart (farthest-point picks, every
-# pair at least 7.4 apart), placed so that hotspots that touch or nearly touch on the map (vertices within one 2° cell,
-# longitude wrapping) and names next to each other in the legend differ most: map neighbours at least 21.2 apart (20.6 under
-# simulated deuteranopia, Machado et al. 2009), legend neighbours at least 23.0. The golden-angle hues before it put
-# Chilean Winter Rainfall beside Tropical Andes 7.2 apart and California Floristic Province beside Western Ghats 1.8 apart.
-# pipeline/tests/test_hotspots.py holds these bounds.
+# so every colour, blended there over desert, savanna, forest and plains imagery, differs from that ground by at least 18 in
+# CIEDE2000 and from open sea by at least 22: a blue fill made Wallacea's islands read as sea, an olive one hid
+# Maputaland-Pondoland-Albany (critic 12) and pale cyan at 16.6 still hid Madrean Pine-Oak Woodlands (critic 14). From those,
+# thirty-six spread far apart (farthest-point picks, every pair at least 5.4 apart), placed so that hotspots that touch or
+# nearly touch on the map (vertices within one 2° cell, longitude wrapping) and names next to each other in the legend
+# differ most: map neighbours at least 15.9 apart (16.0 under simulated deuteranopia, Machado et al. 2009), legend
+# neighbours at least 16.8. The golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart
+# and California Floristic Province beside Western Ghats 1.8 apart. pipeline/tests/test_hotspots.py holds these bounds.
 PALETTE = {
-    "Atlantic Forest": "#7ada96",
-    "California Floristic Province": "#cd759d",
-    "Cape Floristic Region": "#fe573b",
-    "Caribbean Islands": "#f343da",
-    "Caucasus": "#b75a6b",
-    "Cerrado": "#d57dde",
-    "Chilean Winter Rainfall and Valdivian Forests": "#02f472",
-    "Coastal Forests of Eastern Africa": "#f0c7f8",
-    "East Melanesian Islands": "#da05b7",
-    "Eastern Afromontane": "#f28f9a",
-    "Forests of East Australia": "#da3d1b",
-    "Guinean Forests of West Africa": "#fc85b2",
-    "Himalaya": "#bbe40d",
-    "Horn of Africa": "#be6bf5",
-    "Indo-Burma": "#fe4f81",
-    "Irano-Anatolian": "#ec9aff",
-    "Japan": "#d47484",
-    "Madagascar and the Indian Ocean Islands": "#6ad01d",
-    "Madrean Pine-Oak Woodlands": "#84e2fb",
-    "Maputaland-Pondoland-Albany": "#af53af",
-    "Mediterranean Basin": "#fe5910",
-    "Mesoamerica": "#38efb5",
-    "Mountains of Central Asia": "#e50188",
-    "Mountains of Southwest China": "#ffade2",
-    "New Caledonia": "#fb7466",
-    "New Zealand": "#f253ac",
-    "North American Coastal Plain": "#e6223e",
-    "Philippines": "#42dadc",
-    "Polynesia-Micronesia": "#96e96d",
-    "Southwest Australia": "#ad5c89",
-    "Succulent Karoo": "#66dabd",
-    "Sundaland": "#a549e5",
-    "Tropical Andes": "#de2e62",
-    "Tumbes-Choco-Magdalena": "#fa81d3",
-    "Wallacea": "#d2615f",
-    "Western Ghats and Sri Lanka": "#d29ac2",
+    "Atlantic Forest": "#fb2864",
+    "California Floristic Province": "#f56fb6",
+    "Cape Floristic Region": "#e42e0a",
+    "Caribbean Islands": "#ff41b0",
+    "Caucasus": "#ab50c3",
+    "Cerrado": "#50e8f2",
+    "Chilean Winter Rainfall and Valdivian Forests": "#c5619f",
+    "Coastal Forests of Eastern Africa": "#d93c3f",
+    "East Melanesian Islands": "#b85ae2",
+    "Eastern Afromontane": "#ff6c95",
+    "Forests of East Australia": "#ee1fbd",
+    "Guinean Forests of West Africa": "#f33f3c",
+    "Himalaya": "#fe85ad",
+    "Horn of Africa": "#d465d5",
+    "Indo-Burma": "#de2d68",
+    "Irano-Anatolian": "#d87fc7",
+    "Japan": "#e9154b",
+    "Madagascar and the Indian Ocean Islands": "#de6a97",
+    "Madrean Pine-Oak Woodlands": "#a549e5",
+    "Maputaland-Pondoland-Albany": "#f862e0",
+    "Mediterranean Basin": "#c24f79",
+    "Mesoamerica": "#f8acfe",
+    "Mountains of Central Asia": "#e01395",
+    "Mountains of Southwest China": "#d575ff",
+    "New Caledonia": "#e14f76",
+    "New Zealand": "#b863c1",
+    "North American Coastal Plain": "#e05362",
+    "Philippines": "#b84ea6",
+    "Polynesia-Micronesia": "#fd98db",
+    "Southwest Australia": "#d63fda",
+    "Succulent Karoo": "#fa2280",
+    "Sundaland": "#de8df0",
+    "Tropical Andes": "#fb575d",
+    "Tumbes-Choco-Magdalena": "#d418be",
+    "Wallacea": "#f05f78",
+    "Western Ghats and Sri Lanka": "#dc66b8",
 }
 
 

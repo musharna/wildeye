@@ -207,21 +207,21 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
         for i, a in enumerate(names)
         for b in names[i + 1 :]
     )
-    assert closest[0] >= 7, closest
+    assert closest[0] >= 5, closest
     # hotspots side by side on the map differ most, also to a deuteranope (golden-angle hues: 7.2)
     assert len(MAP_NEIGHBOURS) == 41 and {n for p in MAP_NEIGHBOURS for n in p} <= set(
         names
     )
     near = min((_de2000(lab[a], lab[b]), a, b) for a, b in MAP_NEIGHBOURS)
-    assert near[0] >= 21, near
+    assert near[0] >= 15.5, near
     near_deut = min((_de2000(deut[a], deut[b]), a, b) for a, b in MAP_NEIGHBOURS)
-    assert near_deut[0] >= 20.5, near_deut
+    assert near_deut[0] >= 15.5, near_deut
     # and so do names next to each other in the legend
     legend = min((_de2000(lab[a], lab[b]), a, b) for a, b in itertools.pairwise(names))
-    assert legend[0] >= 20.5, legend
+    assert legend[0] >= 16.5, legend
     # each fill shows over the ground it is drawn on and does not read as water: blended at the app's fill opacity over Esri
-    # imagery's land, at least 14 from that land and 22 from open sea (critic 12: blue Wallacea read as sea, olive
-    # Maputaland-Pondoland-Albany vanished on brown land)
+    # imagery's land, at least 18 from that land and 22 from open sea (critic 12: blue Wallacea read as sea, olive
+    # Maputaland-Pondoland-Albany vanished on brown land; critic 14: pale cyan Madrean Pine-Oak at 16.6 vanished on tan)
     alpha = float(
         re.search(
             r"export const FILL_ALPHA = ([0-9.]+);",
@@ -236,7 +236,7 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
                 f"{round(alpha * c + (1 - alpha) * g):02x}" for c, g in zip(rgb, ground)
             )
             shows = _de2000(_lab(mix), _lab("#{:02x}{:02x}{:02x}".format(*ground)))
-            assert shows >= 14, (n, ground, shows)
+            assert shows >= 18, (n, ground, shows)
             sea = min(
                 _de2000(_lab(mix), _lab("#{:02x}{:02x}{:02x}".format(*s)))
                 for s in IMAGERY_SEA
