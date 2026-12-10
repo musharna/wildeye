@@ -19,7 +19,6 @@ shared under the source's CC BY-SA 4.0.
 from __future__ import annotations
 
 import argparse
-import colorsys
 import datetime as dt
 import io
 import json
@@ -108,15 +107,57 @@ NAMES = (
 )
 
 
+# One colour per hotspot (2026-12-10). Thirty-six colours spread as far apart as sRGB allows at lightness 52-76 and chroma
+# 38-70 (CIELAB; farthest-point picks in CIEDE2000, every pair at least 10.5 apart), placed so that hotspots that touch or
+# nearly touch on the map (vertices within one 2° cell, longitude wrapping) and names next to each other in the legend
+# differ most: map neighbours at least 23.2 apart (21.0 under simulated deuteranopia, Machado et al. 2009), legend
+# neighbours at least 20.9. The golden-angle hues before it put Chilean Winter Rainfall beside Tropical Andes 7.2 apart
+# and California Floristic Province beside Western Ghats 1.8 apart (pipeline/tests/test_hotspots.py holds the bounds).
+PALETTE = {
+    "Atlantic Forest": "#3dced3",
+    "California Floristic Province": "#e4385b",
+    "Cape Floristic Region": "#eeb130",
+    "Caribbean Islands": "#138d5e",
+    "Caucasus": "#e070e0",
+    "Cerrado": "#b8c433",
+    "Chilean Winter Rainfall and Valdivian Forests": "#cb7275",
+    "Coastal Forests of Eastern Africa": "#51c8f7",
+    "East Melanesian Islands": "#b88111",
+    "Eastern Afromontane": "#c67193",
+    "Forests of East Australia": "#c5a866",
+    "Guinean Forests of West Africa": "#b582fd",
+    "Himalaya": "#388e10",
+    "Horn of Africa": "#55d46b",
+    "Indo-Burma": "#8485c8",
+    "Irano-Anatolian": "#da4b33",
+    "Japan": "#3cad93",
+    "Madagascar and the Indian Ocean Islands": "#e67f55",
+    "Madrean Pine-Oak Woodlands": "#1695c9",
+    "Maputaland-Pondoland-Albany": "#8d7b39",
+    "Mediterranean Basin": "#34d3a0",
+    "Mesoamerica": "#f39530",
+    "Mountains of Central Asia": "#a4679d",
+    "Mountains of Southwest China": "#f2ac82",
+    "New Caledonia": "#df368b",
+    "New Zealand": "#87930f",
+    "North American Coastal Plain": "#f58ab5",
+    "Philippines": "#b46a27",
+    "Polynesia-Micronesia": "#cdaef2",
+    "Southwest Australia": "#43af69",
+    "Succulent Karoo": "#9b60d6",
+    "Sundaland": "#fea497",
+    "Tropical Andes": "#86aafd",
+    "Tumbes-Choco-Magdalena": "#6e8442",
+    "Wallacea": "#0e79f1",
+    "Western Ghats and Sri Lanka": "#8aa461",
+}
+
+
 def colour(name: str) -> str:
-    """One colour per hotspot: hues a golden angle apart in name order, two lightness steps."""
+    """The hotspot's colour (PALETTE); an unknown name stops the build."""
     if name not in NAMES:
         raise ValueError(f"{name!r} is not one of the 36 hotspots")
-    i = NAMES.index(name)
-    h = (i * 137.508) % 360 / 360
-    lightness = 0.55 if i % 2 else 0.68
-    r, g, b = colorsys.hls_to_rgb(h, lightness, 0.62)
-    return "#{:02x}{:02x}{:02x}".format(*(round(v * 255) for v in (r, g, b)))
+    return PALETTE[name]
 
 
 def fetch(cache: Path, *, fetch_to=_fetch_to, want: str = ZIP_MD5) -> Path:
