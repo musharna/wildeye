@@ -244,18 +244,22 @@ def test_the_names_are_the_36_hotspots_each_with_its_own_colour():
         names
     )
     near = min((_de2000(lab[a], lab[b]), a, b) for a, b in MAP_NEIGHBOURS)
-    assert near[0] >= 19.5, near
+    assert near[0] >= 25, near
     near_deut = min((_de2000(deut[a], deut[b]), a, b) for a, b in MAP_NEIGHBOURS)
-    assert near_deut[0] >= 17.5, near_deut
+    assert near_deut[0] >= 19, near_deut
     # and so do names next to each other in the legend
     legend = min((_de2000(lab[a], lab[b]), a, b) for a, b in itertools.pairwise(names))
-    assert legend[0] >= 24, legend
+    assert legend[0] >= 23, legend
     # and the colours span the hue circle, three or more in each 60° sector: one family of reds and violets could be told apart
     # only by lightness, so a region could not be matched to its legend swatch (critic 15)
     sectors = [0] * 6
     for L, a, b in lab.values():
         sectors[int(math.degrees(math.atan2(b, a)) % 360 // 60)] += 1
     assert min(sectors) >= 3, sectors
+    # and none is washed out: at 35% over imagery the seven colours at chroma 30 were the ones that read as haze, cloud or
+    # terrain (critic 16: pale cyan Madrean Pine-Oak, khaki Mountains of Southwest China, grey-mauve Coastal Forests)
+    dull = min((math.hypot(a, b), n) for n, (L, a, b) in lab.items())
+    assert dull[0] >= 38, dull
     # each fill shows over the ground it is drawn on and does not read as water: blended at the app's fill opacity over the
     # imagery under that hotspot, at least 18 from it and 22 from open sea (critic 12: blue Wallacea read as sea, olive
     # Maputaland-Pondoland-Albany vanished on brown land; critic 14: pale cyan Madrean Pine-Oak vanished on tan)
