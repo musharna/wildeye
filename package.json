@@ -51,8 +51,8 @@
     "egm96-universal": "^1.1.1",
     "pbf": "^5.2.1",
     "postcss": "^8.5.34",
-    "puppeteer": "^26.0.0",
-    "rollup": "^4.70.1",
+    "puppeteer": "^26.1.0",
+    "rollup": "^4.70.2",
     "vite": "^8.4.2"
   },
   "overrides": {
