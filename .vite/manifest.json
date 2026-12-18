@@ -1,0 +1,45 @@
+{
+  "_vendor-cesium-C7fxeRNw.js": {
+    "file": "assets/vendor-cesium-C7fxeRNw.js",
+    "name": "vendor-cesium"
+  },
+  "index.html": {
+    "file": "assets/index-C42-2IC5.js",
+    "name": "index",
+    "src": "index.html",
+    "isEntry": true,
+    "imports": [
+      "_vendor-cesium-C7fxeRNw.js"
+    ],
+    "dynamicImports": [
+      "node_modules/pbf/index.js",
+      "node_modules/@mapbox/vector-tile/index.js"
+    ],
+    "css": [
+      "assets/index-Bxyrlo_A.css"
+    ],
+    "assets": [
+      "assets/hansenLoss.worker-oxH2bMVr.js"
+    ]
+  },
+  "node_modules/@mapbox/vector-tile/index.js": {
+    "file": "assets/vector-tile-d0HIQOX2.js",
+    "name": "vector-tile",
+    "src": "node_modules/@mapbox/vector-tile/index.js",
+    "isDynamicEntry": true
+  },
+  "node_modules/pbf/index.js": {
+    "file": "assets/pbf-DkhAbFyo.js",
+    "name": "pbf",
+    "src": "node_modules/pbf/index.js",
+    "isDynamicEntry": true
+  },
+  "_worker_assets/hansenLoss.worker-oxH2bMVr.js": {
+    "src": "src/data/hansenLoss.worker.js",
+    "file": "assets/hansenLoss.worker-oxH2bMVr.js",
+    "isWorkerEntry": true,
+    "name": "hansenLoss.worker",
+    "isDynamicEntry": false,
+    "isWorker": true
+  }
+}
