@@ -515,7 +515,7 @@ def collect_erddap(
     log.info("%s: %d deployments selected", src["id"], len(ids))
     for d in ids:  # strictly serial: one request in flight per host
         try:
-            feats, st = process(src, d, land=land)
+            feats, st = process(src, d, now=now, land=land)
             features += feats
             per[d] = st | {"fetched_at": _iso(now)}
             log.info(

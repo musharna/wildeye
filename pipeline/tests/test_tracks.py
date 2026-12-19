@@ -575,20 +575,19 @@ def test_movebank_phase_has_a_time_budget_so_a_hanging_outage_still_ends_in_carr
 
 
 def _atn_prev(generated_days_ago, fetched_days_ago=None):
-    iso = lambda d: (
-        __import__("datetime")
-        .datetime.fromtimestamp(NOW - d * DAY, __import__("datetime").UTC)
-        .strftime("%Y-%m-%dT%H:%M:%SZ")
-    )
+    def iso(d):
+        return (
+            __import__("datetime")
+            .datetime.fromtimestamp(NOW - d * DAY, __import__("datetime").UTC)
+            .strftime("%Y-%m-%dT%H:%M:%SZ")
+        )
+
+    def atn(d):
+        f = _feat(d, "seals", "harbor seal")
+        return f | {"properties": f["properties"] | {"source": "atn"}}
+
     st = {"kept": 4} | (
         {"fetched_at": iso(fetched_days_ago)} if fetched_days_ago is not None else {}
-    )
-    atn = lambda d: (
-        _feat(d, "seals", "harbor seal")
-        | {
-            "properties": _feat(d, "seals", "harbor seal")["properties"]
-            | {"source": "atn"}
-        }
     )
     return {
         "generated_at": iso(generated_days_ago),
@@ -621,12 +620,21 @@ def test_an_erddap_source_that_cannot_be_listed_is_carried_not_fatal_and_a_live_
         fails["atn_1"]["error"] == "OSError('HTTP Error 404: Not Found')"
         and fails["atn_1"]["carried_from"] == _atn_prev(7)["generated_at"]
     )
+
     # positive control: a source that lists fetches fresh, stamps the fetch time, carries nothing
-    live = lambda base, match: ["atn_9_harbor-seal_trajectory_2025"]
-    proc = lambda s, d, land=None: (
-        [_feat(d, "seals", "harbor seal")],
-        {"raw": 9, "kept": 5, "species": "harbor seal"},
-    )
+    def live(base, match):
+        return ["atn_9_harbor-seal_trajectory_2025"]
+
+    seen_now = []
+
+    def proc(s, d, now=None, land=None):
+        seen_now.append(now)
+        return [_feat(d, "seals", "harbor seal")], {
+            "raw": 9,
+            "kept": 5,
+            "species": "harbor seal",
+        }
+
     feats2, per2, fails2, ok2 = collect_erddap(
         src, _atn_prev(7), NOW, list_datasets=live, process=proc, sleep=0
     )
@@ -640,6 +648,9 @@ def test_an_erddap_source_that_cannot_be_listed_is_carried_not_fatal_and_a_live_
         per2["atn_9_harbor-seal_trajectory_2025"]["fetched_at"]
         == "2026-09-21T14:13:20Z"
         and "carried" not in per2["atn_9_harbor-seal_trajectory_2025"]
+    )
+    assert seen_now == [NOW], (
+        "the run's clock reaches the fetch (publication lag), not wall time"
     )
 
 
@@ -680,3 +691,41 @@ def test_a_carried_erddap_source_ages_from_its_real_fetch_and_drops_after_28_day
             }
         }
     )
+
+
+def test_main_writes_the_file_then_fails_naming_a_source_that_could_not_be_listed(
+    tmp_path, monkeypatch
+):
+    import pipeline.land
+    import pipeline.tracks as tr
+
+    monkeypatch.setattr(pipeline.land, "load_land", lambda cache: None)
+
+    def stub(listed):
+        def collect(src, prev, now, **kw):
+            fails = {} if listed else {"atn_1": {"error": "E", "carried_from": "x"}}
+            return (
+                [_feat("atn_1", "seals", "harbor seal")],
+                {"atn_1": {"kept": 1}},
+                fails,
+                listed,
+            )
+
+        return collect
+
+    out = tmp_path / "tracks.geojson"
+    argv = ["--out", str(out), "--sources", "atn", "--sleep", "0"]
+    monkeypatch.setattr(tr, "collect_erddap", stub(False))
+    with pytest.raises(SystemExit, match=r"\['atn'\] could not be listed"):
+        tr.main(argv)
+    written = json.loads(out.read_text())
+    assert [f["properties"]["dataset"] for f in written["features"]] == ["atn_1"], (
+        "written before failing"
+    )
+    assert written["failures"] == {"atn_1": {"error": "E", "carried_from": "x"}}
+    out.unlink()
+    monkeypatch.setattr(
+        tr, "collect_erddap", stub(True)
+    )  # positive control: a listed source ends clean
+    tr.main(argv)
+    assert json.loads(out.read_text())["failures"] == {}
