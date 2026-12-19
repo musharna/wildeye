@@ -18,6 +18,7 @@ is dropped and `failures` says so. The build also fails if the output would exce
 """
 
 from __future__ import annotations
+
 import argparse
 import datetime as dt
 import json
@@ -28,6 +29,7 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
 from .atomic import write_atomic
 from .net import urlopen
 
@@ -238,13 +240,17 @@ def split_land(seg: list[dict], crosses) -> list[list[dict]]:
     return out
 
 
-def split_marine(segs: list[list[dict]], group: str | None, land) -> tuple[list[list[dict]], int]:
+def split_marine(
+    segs: list[list[dict]], group: str | None, land
+) -> tuple[list[list[dict]], int]:
     """A marine group's segments split wherever a step between two at-sea fixes crosses land (`land.crosses`);
     any other group's unchanged. Returns (segments, splits). A marine track with no land is refused, not passed."""
     if group not in MARINE_GROUPS:
         return segs, 0
     if land is None:
-        raise ValueError(f"group {group!r} is marine: its steps must be checked against land, and no land was given")
+        raise ValueError(
+            f"group {group!r} is marine: its steps must be checked against land, and no land was given"
+        )
     out = [part for seg in segs for part in split_land(seg, land.crosses)]
     return out, len(out) - len(segs)
 
@@ -323,7 +329,10 @@ def process_dataset(
         for s in split_antimeridian(seg)
     ]
     segs, land_splits = split_marine(segs, info["group"], land)
-    return to_features(dataset_id, source, info, segs), stats | {"segments": len(segs), "land_splits": land_splits}
+    return to_features(dataset_id, source, info, segs), stats | {
+        "segments": len(segs),
+        "land_splits": land_splits,
+    }
 
 
 def load_previous(path: Path) -> dict | None:
@@ -384,7 +393,7 @@ def collect_movebank(
         from .movebank import process_study as process
     features, per, failures, failed, errors = [], {}, {}, [], {}
     t0 = clock()
-    spent = lambda: clock() - t0 >= budget_s  # noqa: E731
+    spent = lambda: clock() - t0 >= budget_s
     over = f"not attempted: Movebank time budget {budget_s:.0f} s spent"
 
     def attempt(study):
@@ -498,7 +507,9 @@ def main(argv=None):
         help="fail rather than write a larger file",
     )
     ap.add_argument(
-        "--cache", type=Path, default=Path.home() / ".cache" / "wildeye",
+        "--cache",
+        type=Path,
+        default=Path.home() / ".cache" / "wildeye",
         help="where the Natural Earth land zip is kept",
     )
     ap.add_argument(
@@ -526,7 +537,11 @@ def main(argv=None):
         if src.get("kind") == "movebank":
             studies = src["studies"][: a.limit] if a.limit else src["studies"]
             feats, per, fails = collect_movebank(
-                src, studies, load_previous(a.out), now, sleep=a.sleep,
+                src,
+                studies,
+                load_previous(a.out),
+                now,
+                sleep=a.sleep,
                 budget_s=a.movebank_budget,
                 process=lambda s, st, now: process_study(s, st, now=now, land=land),
             )
