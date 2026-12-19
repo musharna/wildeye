@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chromePath, compareLoad, isVendorKey, manifestSources, startupKey, summarizeEntries } from '../scripts/load-budget-check.mjs';
+import { chromePath, compareLoad, DATE_DRIVEN_KEY, isVendorKey, manifestSources, startupKey, summarizeEntries } from '../scripts/load-budget-check.mjs';
 
 /** Runs `fn` with PUPPETEER_EXECUTABLE_PATH set to `value` (unset when undefined). */
 async function withChromeEnv(value, fn) {
@@ -132,4 +132,20 @@ test('a file fetched twice counts once at its real size, whichever fetch finishe
   // non-script files and Cesium workers are out, the app entry is in, and the shared file is listed once.
   assert.deepEqual(zeroFirst.files, ['index.html', 'node_modules/egm96-universal/dist/egm96-universal.esm.js']);
   assert.deepEqual(zeroFirst.appBytes, { 'index.html': 1500 });
+});
+
+test("Cesium's Earth-orientation slice is chosen by the date: one stable file, bytes not gated", () => {
+  // 2026-12-18: the load moved from IAU2006_XYS_18.json to _19.json with no code change and the gate failed every PR.
+  const origin = 'http://127.0.0.1:4173';
+  const heights = { url: `${origin}/cesium/Assets/approximateTerrainHeights.json`, bytes: 299471 };
+  const slice = (n, bytes) => ({ url: `${origin}/cesium/Assets/IAU2006_XYS/IAU2006_XYS_${n}.json`, bytes });
+  const november = summarizeEntries([heights, slice(18, 65310)], origin, {});
+  const december = summarizeEntries([heights, slice(19, 65537)], origin, {});
+  assert.equal(compareLoad(november, december).verdict, 'equal');
+  assert.deepEqual(december.files, [DATE_DRIVEN_KEY, '/cesium/Assets/approximateTerrainHeights.json'].sort());
+  assert.equal(DATE_DRIVEN_KEY in december.vendorBytes, false);
+  // Controls: the slice no longer loading is still a change, and every other Cesium asset still has its bytes gated.
+  assert.equal(compareLoad(november, summarizeEntries([heights], origin, {})).verdict, 'improved');
+  const heavier = summarizeEntries([{ ...heights, bytes: 299472 }, slice(19, 65537)], origin, {});
+  assert.equal(compareLoad(november, heavier).verdict, 'regressed');
 });

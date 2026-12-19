@@ -62,6 +62,17 @@ const SETTLE_MAX_MS = 30_000;
 export const STREAMING_DRIVEN_PREFIX = '/cesium/Workers/';
 
 /**
+ * Cesium's Earth-orientation table (IAU2006_XYS) is split into slices by date,
+ * and a load fetches the slice for TODAY: on 2026-12-18 it moved from _18 to
+ * _19 with no code change and the gate failed every PR. The slice stays in the
+ * file set under one stable key, so it starting or stopping to load still
+ * counts, but its bytes are not gated: each slice is about 65 KB and differs
+ * a little from the next.
+ */
+export const DATE_DRIVEN = /^\/cesium\/Assets\/IAU2006_XYS\/IAU2006_XYS_\d+\.json$/;
+export const DATE_DRIVEN_KEY = '/cesium/Assets/IAU2006_XYS/IAU2006_XYS_<date>.json';
+
+/**
  * Map each built file to the source module it came from, using Vite's build
  * manifest (`build.manifest: true`): `/assets/index-DB4WOJsT.js` → `index.html`,
  * `/assets/egm96-universal.esm-D6y_VLZc.js` →
@@ -143,16 +154,21 @@ export function compareLoad(baseline, measured) {
 export function summarizeEntries(entries, origin, sources) {
   const vendorBytes = {};
   const appBytes = {};
+  const dated = new Set();
   for (const entry of entries) {
     const resource = new URL(entry.url);
     if (resource.origin !== origin) continue;
     if (!/\.(m?js|json|geojsonl?|wasm|bin)$/i.test(resource.pathname)) continue;
     if (resource.pathname.startsWith(STREAMING_DRIVEN_PREFIX)) continue;
+    if (DATE_DRIVEN.test(resource.pathname)) {
+      dated.add(DATE_DRIVEN_KEY);
+      continue;
+    }
     const key = startupKey(resource.pathname, sources);
     const bucket = isVendorKey(key) ? vendorBytes : appBytes;
     bucket[key] = Math.max(bucket[key] ?? 0, entry.bytes);
   }
-  const files = [...Object.keys(vendorBytes), ...Object.keys(appBytes)].sort();
+  const files = [...Object.keys(vendorBytes), ...Object.keys(appBytes), ...dated].sort();
   return { files, vendorBytes, appBytes };
 }
 
