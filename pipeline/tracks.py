@@ -18,6 +18,7 @@ is dropped and `failures` says so. The build also fails if the output would exce
 """
 
 from __future__ import annotations
+
 import argparse
 import datetime as dt
 import json
@@ -28,6 +29,7 @@ import time
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
 from .atomic import write_atomic
 from .net import urlopen
 
@@ -238,13 +240,17 @@ def split_land(seg: list[dict], crosses) -> list[list[dict]]:
     return out
 
 
-def split_marine(segs: list[list[dict]], group: str | None, land) -> tuple[list[list[dict]], int]:
+def split_marine(
+    segs: list[list[dict]], group: str | None, land
+) -> tuple[list[list[dict]], int]:
     """A marine group's segments split wherever a step between two at-sea fixes crosses land (`land.crosses`);
     any other group's unchanged. Returns (segments, splits). A marine track with no land is refused, not passed."""
     if group not in MARINE_GROUPS:
         return segs, 0
     if land is None:
-        raise ValueError(f"group {group!r} is marine: its steps must be checked against land, and no land was given")
+        raise ValueError(
+            f"group {group!r} is marine: its steps must be checked against land, and no land was given"
+        )
     out = [part for seg in segs for part in split_land(seg, land.crosses)]
     return out, len(out) - len(segs)
 
@@ -323,7 +329,10 @@ def process_dataset(
         for s in split_antimeridian(seg)
     ]
     segs, land_splits = split_marine(segs, info["group"], land)
-    return to_features(dataset_id, source, info, segs), stats | {"segments": len(segs), "land_splits": land_splits}
+    return to_features(dataset_id, source, info, segs), stats | {
+        "segments": len(segs),
+        "land_splits": land_splits,
+    }
 
 
 def load_previous(path: Path) -> dict | None:
@@ -338,7 +347,7 @@ def load_previous(path: Path) -> dict | None:
 
 
 def carry_forward(
-    key: str, prev: dict | None, now: float, error: str
+    key: str, prev: dict | None, now: float, error: str, exact: bool = False
 ) -> tuple[list[dict], dict, dict]:
     """A study that failed twice: its features from `prev` if its last good fetch is at most
     CARRY_MAX_DAYS old → (features, stats, failure). The age keeps counting from the real
@@ -357,10 +366,15 @@ def carry_forward(
                 "dropped": f"last good fetch {fetched} is older than {CARRY_MAX_DAYS} days",
             },
         )
+
+    def ours(dataset: str) -> bool:
+        # an ERDDAP dataset id names its features as is; Movebank's are "mb:<id>:<animal>"
+        return dataset == key if exact else dataset.startswith(key + ":")
+
     feats = [
         f
         for f in (prev or {}).get("features", [])
-        if str(f["properties"].get("dataset", "")).startswith(key + ":")
+        if ours(str(f["properties"].get("dataset", "")))
     ]
     return feats, st | {"carried": True}, {"error": error, "carried_from": fetched}
 
@@ -384,7 +398,7 @@ def collect_movebank(
         from .movebank import process_study as process
     features, per, failures, failed, errors = [], {}, {}, [], {}
     t0 = clock()
-    spent = lambda: clock() - t0 >= budget_s  # noqa: E731
+    spent = lambda: clock() - t0 >= budget_s
     over = f"not attempted: Movebank time budget {budget_s:.0f} s spent"
 
     def attempt(study):
@@ -435,6 +449,87 @@ def collect_movebank(
             per[key] = st
         log.error("%s not fetched: %s", key, failure)
     return features, per, failures
+
+
+def collect_erddap(
+    src: dict,
+    prev: dict | None,
+    now: float,
+    list_datasets=list_erddap_datasets,
+    process=process_dataset,
+    sleep: float = 0.5,
+    limit: int | None = None,
+    land=None,
+) -> tuple[list[dict], dict, dict, bool]:
+    """One ERDDAP source → (features, per_dataset, failures, listed). A source that cannot be
+    listed is not fatal to the run (2026-12-14: atn.ioos.us/erddap went 404 and the run died
+    before Movebank): each of its datasets in `prev` is carried like a failed Movebank study,
+    CARRY_MAX_DAYS from its last real fetch, and `listed` is False so the caller can fail loud.
+    Files written before ERDDAP datasets recorded fetched_at fall back to the file's generated_at."""
+    features, per, failures = [], {}, {}
+    try:
+        ids = select_datasets(
+            list_datasets(src["base"], src["match"]),
+            int(src["max_per_species"]),
+            set(src.get("exclude_species", [])),
+        )
+    except Exception as e:  # noqa: BLE001
+        error = repr(e)
+        log.error(
+            "%s: datasets could not be listed, carrying the last good copy: %s",
+            src["id"],
+            error,
+        )
+        prev = prev or {}
+        keys = sorted(
+            {
+                f["properties"]["dataset"]
+                for f in prev.get("features", [])
+                if f["properties"].get("source") == src["id"]
+            }
+        )
+        if not keys:
+            return (
+                [],
+                {},
+                {
+                    src["id"]: {
+                        "error": error,
+                        "dropped": "no previous good fetch on record",
+                    }
+                },
+                False,
+            )
+        for key in keys:
+            st = dict(prev.get("datasets", {}).get(key) or {})
+            st.setdefault("fetched_at", prev.get("generated_at"))
+            one = {"datasets": {key: st}, "features": prev["features"]}
+            feats, cst, failure = carry_forward(key, one, now, error, exact=True)
+            failures[key] = failure
+            if feats:
+                features.extend(feats)
+                per[key] = cst
+        return features, per, failures, False
+    if limit:
+        ids = ids[:limit]
+    log.info("%s: %d deployments selected", src["id"], len(ids))
+    for d in ids:  # strictly serial: one request in flight per host
+        try:
+            feats, st = process(src, d, now=now, land=land)
+            features += feats
+            per[d] = st | {"fetched_at": _iso(now)}
+            log.info(
+                "%s raw=%d kept=%d segs=%s",
+                d,
+                st["raw"],
+                st["kept"],
+                st.get("segments", 0),
+            )
+        except Exception as e:  # noqa: BLE001
+            failures[d] = repr(e)
+            log.error("%s FAILED: %r", d, e)
+        time.sleep(sleep)
+    return features, per, failures, True
 
 
 def build_collection(
@@ -498,7 +593,9 @@ def main(argv=None):
         help="fail rather than write a larger file",
     )
     ap.add_argument(
-        "--cache", type=Path, default=Path.home() / ".cache" / "wildeye",
+        "--cache",
+        type=Path,
+        default=Path.home() / ".cache" / "wildeye",
         help="where the Natural Earth land zip is kept",
     )
     ap.add_argument(
@@ -521,12 +618,16 @@ def main(argv=None):
     land = load_land(a.cache)
     t0 = time.time()
     now = time.time()
-    features, per_dataset, failures = [], {}, {}
+    features, per_dataset, failures, unlisted = [], {}, {}, []
     for src in sources:
         if src.get("kind") == "movebank":
             studies = src["studies"][: a.limit] if a.limit else src["studies"]
             feats, per, fails = collect_movebank(
-                src, studies, load_previous(a.out), now, sleep=a.sleep,
+                src,
+                studies,
+                load_previous(a.out),
+                now,
+                sleep=a.sleep,
                 budget_s=a.movebank_budget,
                 process=lambda s, st, now: process_study(s, st, now=now, land=land),
             )
@@ -534,30 +635,14 @@ def main(argv=None):
             per_dataset |= per
             failures |= fails
             continue
-        ids = select_datasets(
-            list_erddap_datasets(src["base"], src["match"]),
-            int(src["max_per_species"]),
-            set(src.get("exclude_species", [])),
+        feats, per, fails, listed = collect_erddap(
+            src, load_previous(a.out), now, sleep=a.sleep, limit=a.limit, land=land
         )
-        if a.limit:
-            ids = ids[: a.limit]
-        log.info("%s: %d deployments selected", src["id"], len(ids))
-        for d in ids:  # strictly serial: one request in flight per host
-            try:
-                feats, st = process_dataset(src, d, land=land)
-                features += feats
-                per_dataset[d] = st
-                log.info(
-                    "%s raw=%d kept=%d segs=%s",
-                    d,
-                    st["raw"],
-                    st["kept"],
-                    st.get("segments", 0),
-                )
-            except Exception as e:  # noqa: BLE001
-                failures[d] = repr(e)
-                log.error("%s FAILED: %r", d, e)
-            time.sleep(a.sleep)
+        features += feats
+        per_dataset |= per
+        failures |= fails
+        if not listed:
+            unlisted.append(src["id"])
     gj = build_collection(sources, features, per_dataset, failures, a.max_bytes)
     write_atomic(a.out, gj)
     log.info(
@@ -569,6 +654,11 @@ def main(argv=None):
         time.time() - t0,
         len(failures),
     )
+    if unlisted:  # written, so the rest of the run is not lost; still a failed run, so cron says so
+        raise SystemExit(
+            f"source(s) {unlisted} could not be listed; their last good tracks were carried "
+            f"(at most {CARRY_MAX_DAYS} days from the real fetch) - see failures in {a.out}"
+        )
 
 
 if __name__ == "__main__":
