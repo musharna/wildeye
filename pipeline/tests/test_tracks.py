@@ -12,6 +12,7 @@ from pipeline.tracks import (
     build_collection,
     carry_forward,
     clean,
+    collect_erddap,
     collect_movebank,
     downsample,
     list_erddap_datasets,
@@ -571,3 +572,111 @@ def test_movebank_phase_has_a_time_budget_so_a_hanging_outage_still_ends_in_carr
         clock=lambda: clock[0],
     )
     assert calls == [7, 8, 9, 10] and fails2 == {}
+
+
+def _atn_prev(generated_days_ago, fetched_days_ago=None):
+    iso = lambda d: (
+        __import__("datetime")
+        .datetime.fromtimestamp(NOW - d * DAY, __import__("datetime").UTC)
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+    st = {"kept": 4} | (
+        {"fetched_at": iso(fetched_days_ago)} if fetched_days_ago is not None else {}
+    )
+    atn = lambda d: (
+        _feat(d, "seals", "harbor seal")
+        | {
+            "properties": _feat(d, "seals", "harbor seal")["properties"]
+            | {"source": "atn"}
+        }
+    )
+    return {
+        "generated_at": iso(generated_days_ago),
+        "datasets": {"atn_1": st, "atn_2": dict(st)},
+        "features": [atn("atn_1"), atn("atn_1"), atn("atn_2"), _feat("mb:7:a")],
+    }
+
+
+def test_an_erddap_source_that_cannot_be_listed_is_carried_not_fatal_and_a_live_one_is_fetched():
+    """2026-12-14: atn.ioos.us/erddap answered 404 and the whole tracks run died before Movebank."""
+    src = {
+        "id": "atn",
+        "base": "https://example.invalid/erddap",
+        "match": "_trajectory_",
+        "max_per_species": 2,
+    }
+
+    def dead(base, match):
+        raise OSError("HTTP Error 404: Not Found")
+
+    feats, per, fails, ok = collect_erddap(
+        src, _atn_prev(7), NOW, list_datasets=dead, sleep=0
+    )
+    assert ok is False
+    assert [f["properties"]["dataset"] for f in feats] == ["atn_1", "atn_1", "atn_2"], (
+        "this source's tracks only, never Movebank's"
+    )
+    assert per["atn_1"]["carried"] is True and set(fails) == {"atn_1", "atn_2"}
+    assert (
+        fails["atn_1"]["error"] == "OSError('HTTP Error 404: Not Found')"
+        and fails["atn_1"]["carried_from"] == _atn_prev(7)["generated_at"]
+    )
+    # positive control: a source that lists fetches fresh, stamps the fetch time, carries nothing
+    live = lambda base, match: ["atn_9_harbor-seal_trajectory_2025"]
+    proc = lambda s, d, land=None: (
+        [_feat(d, "seals", "harbor seal")],
+        {"raw": 9, "kept": 5, "species": "harbor seal"},
+    )
+    feats2, per2, fails2, ok2 = collect_erddap(
+        src, _atn_prev(7), NOW, list_datasets=live, process=proc, sleep=0
+    )
+    assert (
+        ok2 is True
+        and fails2 == {}
+        and [f["properties"]["dataset"] for f in feats2]
+        == ["atn_9_harbor-seal_trajectory_2025"]
+    )
+    assert (
+        per2["atn_9_harbor-seal_trajectory_2025"]["fetched_at"]
+        == "2026-09-21T14:13:20Z"
+        and "carried" not in per2["atn_9_harbor-seal_trajectory_2025"]
+    )
+
+
+def test_a_carried_erddap_source_ages_from_its_real_fetch_and_drops_after_28_days():
+    src = {"id": "atn", "base": "b", "match": "_trajectory_", "max_per_species": 2}
+
+    def dead(base, match):
+        raise OSError("down")
+
+    # an older file has no fetched_at for ERDDAP datasets: its generated_at is the fetch time
+    feats, per, _, _ = collect_erddap(
+        src, _atn_prev(29), NOW, list_datasets=dead, sleep=0
+    )
+    assert feats == [] and per == {}
+    # a carried copy keeps its real fetch time even though the file it sits in was written yesterday
+    feats2, _, fails2, _ = collect_erddap(
+        src, _atn_prev(1, fetched_days_ago=29), NOW, list_datasets=dead, sleep=0
+    )
+    assert feats2 == [] and "older than 28" in fails2["atn_1"]["dropped"]
+    feats3, per3, _, _ = collect_erddap(
+        src, _atn_prev(1, fetched_days_ago=27), NOW, list_datasets=dead, sleep=0
+    )
+    assert (
+        len(feats3) == 3
+        and per3["atn_1"]["fetched_at"]
+        == _atn_prev(1, 27)["datasets"]["atn_1"]["fetched_at"]
+    )
+    # nothing on record: nothing carried, and the failure still says so
+    feats4, _, fails4, ok4 = collect_erddap(src, None, NOW, list_datasets=dead, sleep=0)
+    assert (
+        feats4 == []
+        and ok4 is False
+        and fails4
+        == {
+            "atn": {
+                "error": "OSError('down')",
+                "dropped": "no previous good fetch on record",
+            }
+        }
+    )
