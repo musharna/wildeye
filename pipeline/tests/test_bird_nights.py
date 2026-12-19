@@ -504,9 +504,12 @@ def test_the_night_cli_runs_without_the_ppi_stack(tmp_path: Path):
     import subprocess
     import sys
 
+    # The night comes from the subprocess's own clock: build drops nights older than KEEP_NIGHTS, so a fixed
+    # date (it was 2026-10-16) aged out on 2026-12-15, and the clock-shift job cannot move a subprocess's clock.
     code = (
-        "import sys; sys.modules['pyart'] = None; from pipeline.bird_nights import main; "
-        f"main(['build', '--night', '2026-10-16', '--site', 'KOKX', '--vp-dir', {str(tmp_path)!r}, "
+        "import sys, datetime as dt; sys.modules['pyart'] = None; from pipeline.bird_nights import main; "
+        "night = (dt.datetime.now(dt.UTC).date() - dt.timedelta(days=2)).isoformat(); "
+        f"main(['build', '--night', night, '--site', 'KOKX', '--vp-dir', {str(tmp_path)!r}, "
         f"'--out', {str(tmp_path / 'o.json')!r}])"
     )
     p = subprocess.run(
