@@ -6,4 +6,6 @@ cd "$(dirname "$0")/.."
 PY="${WILDEYE_PYTHON:-$HOME/miniconda3/bin/python3}"
 # Copernicus Marine credentials (cmems-* products) live outside the repo
 if [ -f "$HOME/.config/wildeye/env" ]; then set -a; . "$HOME/.config/wildeye/env"; set +a; fi
-exec timeout 1800 "$PY" -m pipeline.raster --out public/data
+# 2 h: room for two products to exhaust their retries (~32 min each) plus a normal run, and the cron's 10:40 UTC
+# start still ends before deploy_pages.sh at 13:00 UTC (pipeline/tests/test_run_rasters_budget.py)
+exec timeout 7200 "$PY" -m pipeline.raster --out public/data
