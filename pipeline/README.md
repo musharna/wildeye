@@ -103,7 +103,7 @@ archives every new acquisition to `rasters/<id>/<stamp>.png` (`keep_days`, defau
 as `history` in the manifest — the frontend drape shows the archived acquisition at the shared
 observed time. Per product, the new image is staged as `<id>.tmp.png` and renamed over `<id>.png`
 only after its gaps and archive frame are done, the manifest is written next, and expired frames
-are deleted after that. A run killed by the cron's `timeout 1800` during the fetches or gap fills
+are deleted after that. A run killed by the cron's `timeout 7200` (`run_rasters.sh`) during the fetches or gap fills
 leaves the old image with its old entry; what remains is the instant between the rename and the
 manifest write. A frame is never deleted while the manifest on disk lists it. Measured 2026-09-11: ~209 s per product (ERDDAP redirect is slow).
 Products: `crw-bleaching` (NOAA CRW Bleaching Alert Area, daily) · `oisst` (NOAA OISST v2.1 Preliminary,
