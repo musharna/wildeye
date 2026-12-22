@@ -5,7 +5,8 @@ import { extentFromWeekDates, pluck } from "./observedExtent.js";
  * Deforestation alerts by country (polygon contract): one filled country per Natural
  * Earth shape with GFW integrated alerts in the window, from pipeline/gfw.py (Global Forest
  * Watch, CC BY 4.0). Fill = alert area per 10,000 km² of the country PER WEEK, so a single
- * observed week and the live LIVE_WEEKS window share one scale. Alerts flag likely
+ * observed week and the live LIVE_WEEKS window share one scale. Alerts reach the table weeks
+ * late, so the live window skips the newest SETTLE_WEEKS bins. Alerts flag likely
  * tree-cover disturbance from three satellite systems, not confirmed deforestation, and
  * the info box says so.
  */
@@ -16,6 +17,9 @@ const FILL_ALPHA = 0.5;
 export const EMPTY_ALPHA = 0.35;
 const DAY_MS = 86_400_000;
 export const LIVE_WEEKS = 4;
+// Between table versions v20261220 and v20261222 a week 1 to 2 weeks old grew 4x, 4 weeks 18%, 6 weeks 6%, 7 weeks
+// 3%. Averaging the newest weeks made every country look as if clearing had stopped.
+export const SETTLE_WEEKS = 6;
 
 export const DENSITY_CLASSES = Object.freeze([
   {
@@ -73,6 +77,25 @@ export function binsAt(weeks, iso, today) {
   };
 }
 
+/** binsAt for alerts that arrive late: live = the newest LIVE_WEEKS settled bins; an observed week still filling says so. */
+export function settledBinsAt(weeks, iso, today) {
+  const end = Date.parse(`${today}T00:00:00Z`) - SETTLE_WEEKS * 7 * DAY_MS;
+  if (!Number.isFinite(end)) return binsAt(weeks, iso, today);
+  const settled = new Date(end).toISOString().slice(0, 10);
+  if (!iso) {
+    const scope = binsAt(
+      (weeks || []).filter((w) => w.w <= settled),
+      null,
+      settled,
+    );
+    return { ...scope, label: `${LIVE_WEEKS} weeks to ${settled}` };
+  }
+  const scope = binsAt(weeks, iso, today);
+  return Date.parse(iso) > end + DAY_MS
+    ? { ...scope, label: `${scope.label} (still filling in, expect more)` }
+    : scope;
+}
+
 /** ha per 10,000 km² per week over the bins in scope. */
 export function density(bins, span, areaKm2) {
   if (!areaKm2) return null;
@@ -115,7 +138,7 @@ const hierarchy = (poly) =>
 /** Entity options for one country at the observed instant (one per polygon part). */
 export function countryEntities(f, observedIso, today, source = {}) {
   const p = f.properties || {};
-  const scope = binsAt(p.weeks, observedIso, today);
+  const scope = settledBinsAt(p.weeks, observedIso, today);
   const d = density(scope.bins, scope.span, p.area_km2);
   const cls = densityClass(d);
   const color = Cesium.Color.fromCssColorString(cls.color).withAlpha(
@@ -274,7 +297,7 @@ export function createGfwLayer() {
       legend.push({
         label:
           _observed === null
-            ? `country fill = alert area per 10,000 km² per week, last ${LIVE_WEEKS} weeks (GFW version ${_source.version ?? "?"}); likely disturbance, not confirmed loss`
+            ? `country fill = alert area per 10,000 km² per week, ${settledBinsAt([], null, _today).label} (newer weeks are still filling in; GFW version ${_source.version ?? "?"}); likely disturbance, not confirmed loss`
             : "country fill = alert area per 10,000 km² in the week of the observed time; likely disturbance, not confirmed loss",
         color: "transparent",
         count: null,

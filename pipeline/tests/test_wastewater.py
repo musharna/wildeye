@@ -90,6 +90,34 @@ def test_county_index_population_weights_and_multi_county_membership():
     assert c["weeks"][1]["w"] == (D - dt.timedelta(days=7)).isoformat()
 
 
+def test_county_week_carries_its_newest_sample_date():
+    def series(site, newest, fips="01001"):
+        return [
+            row(site, (D - dt.timedelta(days=k)).isoformat(), 100, fips=fips)
+            for k in range(newest, 30)
+        ]
+
+    idx = county_index(clean_rows(series("late", 9) + series("later", 11)), D, weeks=2)
+    now, before = idx["01001"]["weeks"]
+    assert (
+        now["w"] == D.isoformat() and now["d"] == (D - dt.timedelta(days=9)).isoformat()
+    )  # not the run date
+    assert (
+        before["d"] == (D - dt.timedelta(days=9)).isoformat()
+    )  # never after its own window
+    # a site too stale for a trend does not lend its date, and a week without a value has none
+    stale = county_index(
+        clean_rows(series("late", 9) + series("gone", 0)[:1]), D, weeks=1
+    )["01001"]["weeks"][0]
+    assert stale["n"] == 1 and stale["d"] == (D - dt.timedelta(days=9)).isoformat()
+    assert (
+        "d"
+        not in county_index(clean_rows(series("gone", 0)[:1]), D, weeks=1)["01001"][
+            "weeks"
+        ][0]
+    )
+
+
 def test_to_features_reports_missing_shapes():
     counties = {
         "01001": {

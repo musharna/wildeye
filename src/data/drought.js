@@ -25,15 +25,23 @@ export function droughtClass(dm) {
 }
 
 /**
- * The release in scope: `weeks` = [{w, released}] newest first. iso null → newest; else the
+ * The release in scope: `weeks` = [{w, released}] newest first. iso null → the newest held, called
+ * the newest release only until the next one is due; else the
  * newest release whose `released` date (from 00:00 UTC that day) is ≤ the instant; none → null.
  */
-export function releaseAt(weeks, iso) {
+export function releaseAt(weeks, iso, now = Date.now()) {
   const ws = weeks || [];
   if (!iso) {
-    return ws.length
-      ? { week: ws[0], label: `newest release, map of ${ws[0].w}` }
-      : { week: null, label: "no release loaded" };
+    if (!ws.length) return { week: null, label: "no release loaded" };
+    // the next map is due a week after this one's release, 8:30 am New York (13:30 UTC in winter)
+    const due = Date.parse(`${ws[0].released}T13:30:00Z`) + 7 * 86_400_000;
+    return {
+      week: ws[0],
+      label:
+        now < due
+          ? `newest release, map of ${ws[0].w}`
+          : `map of ${ws[0].w}; a newer one is due and not loaded yet`,
+    };
   }
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return { week: null, label: "invalid time" };

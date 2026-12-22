@@ -165,13 +165,20 @@ def _median_log(cs: list[float]) -> float:
     return v[n // 2] if n % 2 else 0.5 * (v[n // 2 - 1] + v[n // 2])
 
 
+def newest_sample(samples: list[tuple[dt.date, float]], week_end: dt.date) -> dt.date:
+    """Date of the last sample on or before `week_end`; for a site that has a trend there."""
+    return max(d for d, _ in samples if d <= week_end)
+
+
 def week_ends(today: dt.date, weeks: int) -> list[dt.date]:
     """Weekly instants, newest first: today, today-7, ... (`weeks` of them)."""
     return [today - dt.timedelta(days=7 * i) for i in range(weeks)]
 
 
 def county_index(rows: list[dict], today: dt.date, weeks: int = DEFAULT_WEEKS) -> dict:
-    """fips → {sites, pop, st, weeks:[{w, t, n}]} with t = population-weighted mean of site trends."""
+    """fips → {sites, pop, st, weeks:[{w, t, n, d}]} with t = population-weighted mean of site trends and
+    d = the newest sample behind it (absent without a value). `w` is the window's last day, set by the run date:
+    on 2026-12-19, 353 of 433 trend sites had no sample in the 7 days before it."""
     by_site: dict[str, dict] = {}
     for r in rows:
         s = by_site.setdefault(
@@ -192,7 +199,7 @@ def county_index(rows: list[dict], today: dt.date, weeks: int = DEFAULT_WEEKS) -
                     "sites": 0,
                     "pop": 0.0,
                     "st": s["st"],
-                    "_acc": [[0.0, 0.0, 0] for _ in ends],
+                    "_acc": [[0.0, 0.0, 0, None] for _ in ends],
                 },
             )
             c["sites"] += 1
@@ -205,12 +212,15 @@ def county_index(rows: list[dict], today: dt.date, weeks: int = DEFAULT_WEEKS) -
                 acc[0] += w * t
                 acc[1] += w
                 acc[2] += 1
+                d = newest_sample(s["samples"], ends[i])
+                acc[3] = d if acc[3] is None else max(acc[3], d)
     for f, c in counties.items():
         c["weeks"] = [
             {
                 "w": ends[i].isoformat(),
                 "t": (round(a[0] / a[1], 3) if a[1] > 0 else None),
                 "n": a[2],
+                **({"d": a[3].isoformat()} if a[3] else {}),
             }
             for i, a in enumerate(c.pop("_acc"))
         ]

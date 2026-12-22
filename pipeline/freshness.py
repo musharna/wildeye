@@ -56,7 +56,7 @@ LAYERS = {
     "otn.geojson": "weekly",
     "cetaceans.geojson": "weekly",
     "wastewater.geojson": "weekly",
-    "drought.geojson": "weekly",
+    "drought.geojson": "daily",
     "ecoregions.geojson": "monthly",
     "gmw.geojson": "monthly",
     "griis.geojson": "monthly",

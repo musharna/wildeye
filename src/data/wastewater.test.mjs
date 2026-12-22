@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { trendClass, trendAtOrBefore, describeCounty, countyEntities, createWastewaterLayer, NO_DATA, TREND_CLASSES } from './wastewater.js';
 
-const weeks = [{ w: '2026-09-11', t: 0.3, n: 2 }, { w: '2026-09-04', t: null, n: 0 }, { w: '2026-08-28', t: -0.4, n: 1 }];
+const weeks = [{ w: '2026-09-11', t: 0.3, n: 2, d: '2026-09-02' }, { w: '2026-09-04', t: null, n: 0 }, { w: '2026-08-28', t: -0.4, n: 1 }];
 
 test('trendClass thresholds and no-data', () => {
   assert.deepEqual([-0.5, -0.15, 0, 0.15, 0.2, 0.5, 0.51, null, NaN].map((t) => trendClass(t).key),
@@ -20,7 +20,8 @@ test('trendAtOrBefore: latest when unset, skips null weeks, null before the firs
 
 test('describeCounty escapes and states the no-cross-site rule', () => {
   const html = describeCounty({ name: '<x>', st: 'AL', sites: 1, pop: 1234 }, weeks[0], { name: 'CDC NWSS', url: 'https://u', licence: 'PD' });
-  assert.match(html, /&lt;x&gt; County, AL.*\+0\.30 log.*rising.*week ending 2026-09-11.*never compared with each other.*PD/s);
+  assert.match(html, /&lt;x&gt; County, AL.*\+0\.30 log.*rising.*15 days to 2026-09-11, newest sample 2026-09-02 · 2 sites.*never compared with each other.*PD/s);
+  assert.match(describeCounty({ name: 'A', st: 'AL', sites: 1, pop: 0 }, weeks[2]), /15 days to 2026-08-28 · 1 site</, 'a file written before `d` existed');
   assert.match(describeCounty({ name: 'A', st: 'AL', sites: 2, pop: 0 }, null), /no value for this week/);
 });
 

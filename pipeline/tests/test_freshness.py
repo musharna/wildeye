@@ -29,14 +29,14 @@ def test_a_layer_is_stale_after_two_missed_runs_with_positive_controls():
             hours=20
         ),  # every 10 min, but the site changes daily: fresh
         "tracks.geojson": ago(days=10),  # weekly, one run missed: not yet
-        "drought.geojson": ago(days=14, hours=7),  # weekly, two missed: stale
+        "wastewater.geojson": ago(days=14, hours=7),  # weekly, two missed: stale
         "gmw.geojson": ago(days=40),  # monthly, one missed: not yet
     }
     stale = {
         p["layer"]
         for p in f.assess(stamps, None, NOW, layers={k: f.LAYERS[k] for k in stamps})
     }
-    assert stale == {"hpai.geojson", "drought.geojson"}
+    assert stale == {"hpai.geojson", "wastewater.geojson"}
 
 
 def test_hpai_as_it_was_on_2026_09_14_is_reported():

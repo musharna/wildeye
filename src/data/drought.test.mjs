@@ -28,7 +28,10 @@ test('classes: official USDM palette D0–D4, unknown category → null', () => 
 
 test('releaseAt: live = newest; observed = newest release whose Thursday ≤ instant; none before the oldest', () => {
   assert.equal(releaseAt(weeks, null).week.w, '2026-09-08');
-  assert.match(releaseAt(weeks, null).label, /newest release, map of 2026-09-08/);
+  const live = (now) => releaseAt(weeks, null, Date.parse(now));
+  assert.equal(live('2026-09-17T13:29:00Z').label, 'newest release, map of 2026-09-08');
+  assert.equal(live('2026-09-17T13:30:00Z').label, 'map of 2026-09-08; a newer one is due and not loaded yet', 'the live site on 2026-12-17 called a week-old map the newest');
+  assert.equal(live('2026-09-17T13:30:00Z').week.w, '2026-09-08', 'still shown');
   assert.equal(releaseAt(weeks, '2026-09-12T12:00:00Z').week.w, '2026-09-08');
   assert.equal(releaseAt(weeks, '2026-09-10T00:00:00Z').week.w, '2026-09-08', 'release-day instant selects that release');
   assert.equal(releaseAt(weeks, '2026-09-09T23:59:59Z').week.w, '2026-09-01', 'the Wednesday before a release still shows the previous map');
@@ -41,7 +44,7 @@ test('releaseAt: live = newest; observed = newest release whose Thursday ≤ ins
 });
 
 test('describeCategory carries category, area, scope and the verbatim credit line', () => {
-  const html = describeCategory({ dm: 2, area_km2: 123456.7, parts: 3 }, releaseAt(weeks, null), { credit: CREDIT, url: 'https://droughtmonitor.unl.edu/', name: 'U.S. Drought Monitor' });
+  const html = describeCategory({ dm: 2, area_km2: 123456.7, parts: 3 }, releaseAt(weeks, null, Date.parse('2026-09-12T00:00:00Z')), { credit: CREDIT, url: 'https://droughtmonitor.unl.edu/', name: 'U.S. Drought Monitor' });
   assert.match(html, /<b>D2 severe drought<\/b>.*newest release, map of 2026-09-08.*123,457 km².*3 areas drawn.*jointly produced by the National Drought Mitigation Center.*Map courtesy of NDMC\..*href="https:\/\/droughtmonitor\.unl\.edu\/"/s);
   assert.match(describeCategory({ dm: 4, area_km2: 10, parts: 1 }, releaseAt(weeks, null)), /1 area drawn/);
   assert.doesNotMatch(html, /<script/);
@@ -75,7 +78,7 @@ test('layer: contract, one release at a time, MultiPolygon parts, zIndex by seve
     assert.equal(st.error, null);
     assert.equal(st.count, 5);
     assert.deepEqual(st.classes, { d0: 500, d4: 20 }, 'area counted once per feature, not per part');
-    assert.match(st.scope, /newest release/);
+    assert.match(st.scope, /map of 2026-09-08/);
 
     assert.equal(l.setObservedTime('2026-09-05T00:00:00Z'), true);
     assert.equal(ds.entities.values.length, 4, 'previous week: D0 3 parts + D1');

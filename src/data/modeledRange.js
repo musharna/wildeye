@@ -81,9 +81,9 @@ export function modeledNote(place) {
   switch (state) {
     case 'loading': return 'Checking for a modeled range…';
     case 'shown': return `iNaturalist Geomodel · ${group} passed validation ${month}${place.check === 'skim' ? ' · map spot-checked' : ''}`;
-    // Plain words for the monthly check (pipeline/geomodel_check.py): the maps, scored against records iNaturalist did not train on, did
-    // no better than they should; "failed our accuracy check" read as an internal test (critic 2026-12-07).
-    case 'group-failed': return `No modeled range: iNaturalist's predicted ranges for ${plainName(group)} too often disagree with real records`;
+    // Plain words for the monthly check (pipeline/geomodel_check.py): most failing collections score well against records iNaturalist did
+    // not train on (birds 0.955 of 1, 2026-12-09), but so do circles around its records (0.958), so the map adds nothing proven.
+    case 'group-failed': return `No modeled range: iNaturalist's predicted ranges for ${plainName(group)} haven't consistently beaten simple circles drawn around its records`;
     case 'group-insufficient': return `No modeled range: too few ${plainName(group)} species could be tested (${month})`;
     case 'tiles-disagree': return "No modeled range: iNaturalist's map for this species doesn't match its tested range";
     case 'unchecked': return "No modeled range: its map tiles couldn't be checked this month";
