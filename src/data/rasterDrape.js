@@ -394,10 +394,10 @@ export const mhwLayer = createRasterDrapeLayer({
   readout: true,
 });
 export const cmemsO2Layer = createRasterDrapeLayer({
-  id: 'cmems-o2', name: 'Surface dissolved oxygen', icon: '🫧', source: 'E.U. Copernicus Marine Service', zrank: 12,
+  id: 'cmems-o2', name: 'Surface dissolved oxygen (model)', icon: '🫧', source: 'E.U. Copernicus Marine Service', zrank: 12,
 });
 export const cmemsPhLayer = createRasterDrapeLayer({
-  id: 'cmems-ph', name: 'Surface ocean pH', icon: '🧪', source: 'E.U. Copernicus Marine Service', zrank: 13,
+  id: 'cmems-ph', name: 'Surface ocean pH (model)', icon: '🧪', source: 'E.U. Copernicus Marine Service', zrank: 13,
 });
 export const cmemsZoocLayer = createRasterDrapeLayer({
   id: 'cmems-zooc', name: 'Surface zooplankton carbon (model)', icon: '🦐', source: 'E.U. Copernicus Marine Service', zrank: 14,

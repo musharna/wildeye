@@ -38,7 +38,7 @@ Live site: https://musharna.github.io/wildeye/
 - River temperature and flow at USGS gages
 - Sea surface temperature, chlorophyll-a and sea ice
 - Coral bleaching alerts and coral heat stress (NOAA Coral Reef Watch)
-- Surface dissolved oxygen and pH (Copernicus Marine Service)
+- Surface dissolved oxygen and pH, modeled (Copernicus Marine Service)
 - Tidal marshes 2020, as the share of each ~150 m cell (Worthington et al.)
 - Seagrass 2019–2020 and 2023–2024, as the share of each ~150 m cell (Peng et al.)
 - Floating kelp forests ever detected since 1984, as the share of each ~150 m cell (Arafeh-Dalmau et al.)

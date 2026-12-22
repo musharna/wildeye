@@ -15,6 +15,7 @@ Low-confidence detections (sun glint, weak anomalies) are dropped and counted.
 """
 
 from __future__ import annotations
+
 import argparse
 import collections
 import csv
@@ -26,6 +27,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
 from .atomic import write_atomic
 from .net import urlopen
 
@@ -37,6 +39,7 @@ SATELLITES = {
     "N20": ("noaa-20-viirs-c2", "J1_VIIRS_C2"),
     "N21": ("noaa-21-viirs-c2", "J2_VIIRS_C2"),
 }
+SAT_NAMES = {"N": "Suomi-NPP", "N20": "NOAA-20", "N21": "NOAA-21"}
 UA = "wildeye (github.com/musharna/wildeye)"
 LICENCE = 'NASA full and open sharing, no restrictions (FIRMS FAQ); cite as "NASA FIRMS"; provided "as is" (LANCE disclaimer)'
 FAQ_URL = "https://www.earthdata.nasa.gov/data/tools/firms/faq"
@@ -196,6 +199,12 @@ def build(
     return feats, meta
 
 
+def contributors(sats: dict) -> str:
+    """The satellites with kept rows, by name: a file can be served with its header and nothing else
+    (Suomi-NPP since 2026-11-12), and a satellite with no data in the file gets no credit for it."""
+    return ", ".join(name for key, name in SAT_NAMES.items() if sats.get(key))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=Path("public/data/fires.geojson"))
@@ -251,7 +260,7 @@ def main(argv=None):
             "generated_at": dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "source": {
                 "id": "fires",
-                "name": "NASA FIRMS VIIRS 375 m active fire detections (Suomi-NPP, NOAA-20, NOAA-21)",
+                "name": f"NASA FIRMS VIIRS 375 m active fire detections ({contributors(sats)})",
                 "url": "https://firms.modaps.eosdis.nasa.gov/",
                 "terms": FAQ_URL,
                 "licence": LICENCE,

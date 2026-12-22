@@ -268,6 +268,7 @@ def main(argv=None, *, sources=None, now=None) -> int:
     groups = {
         g: {
             "verdict": v["verdict"],
+            "n_scored": v["n_scored"],
             "include": sorted(GROUPS[g]["include"]),
             "exclude": sorted(GROUPS[g].get("exclude", {})),
         }

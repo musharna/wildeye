@@ -37,7 +37,9 @@ def _verdicts(tmp_path, version="2.34", **verdicts):
             {
                 "generated_at": "2026-09-30T17:32:10+00:00",
                 "geomodel_version": version,
-                "groups": {g: {"verdict": v} for g, v in verdicts.items()},
+                "groups": {
+                    g: {"verdict": v, "n_scored": 30} for g, v in verdicts.items()
+                },
             }
         )
     )
@@ -75,6 +77,9 @@ def test_every_species_of_a_passing_collection_is_listed_with_its_tile_iou(tmp_p
     assert doc["species_iou_min"] == 0.70
     assert doc["geomodel_version"] == "2.34"
     assert doc["verdicts_generated_at"] == "2026-09-30T17:32:10+00:00"
+    assert all(
+        v["n_scored"] == 30 for v in doc["groups"].values()
+    )  # the card names the sample
     assert {g: v["verdict"] for g, v in doc["groups"].items()} == {
         "Arachnida": "pass",
         "Aves": "fail",

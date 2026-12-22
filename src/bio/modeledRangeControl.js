@@ -49,7 +49,7 @@ export function createModeledRangeControl({ doc = document, dataManager, client,
     }
     if (taxonKey !== key) return; // a newer pick owns the row
     place = listError ? { state: 'no-list', error: listError.message } : placeTaxon(record, list);
-    if (place.state === 'shown') layer.setTaxon({ id: place.id, name: record.scientificName, group: place.group, month: place.month });
+    if (place.state === 'shown') layer.setTaxon({ id: place.id, name: record.scientificName, group: place.group, month: place.month, tested: place.tested });
     render();
   }
 

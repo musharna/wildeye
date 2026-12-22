@@ -204,7 +204,7 @@ export function createFiresLayer() {
     name: "Active fires (NASA FIRMS VIIRS)",
     icon: "🔥",
     source:
-      'NASA FIRMS VIIRS 375 m active fires, Suomi-NPP + NOAA-20 + NOAA-21 (NASA full and open sharing; cite "NASA FIRMS")',
+      'NASA FIRMS VIIRS 375 m active fires, NOAA-20 + NOAA-21, and Suomi-NPP when its file has data (NASA full and open sharing; cite "NASA FIRMS")',
     updateInterval: 6 * 3600000,
 
     init(viewer) {

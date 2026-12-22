@@ -1,16 +1,18 @@
 import collections
 import datetime as dt
 import json
+
 import pytest
+
 from pipeline.fires import (
+    BIN_S,
     acq_ts,
     aggregate,
     build,
-    cell_of,
     cell_centre,
-    url_for,
+    cell_of,
     main,
-    BIN_S,
+    url_for,
 )
 
 # Real rows from SUOMI_VIIRS_C2_Global_7d.csv fetched 2026-09-12 (header verbatim; the NOAA-21 file
@@ -188,3 +190,15 @@ def test_main_end_to_end_default_floor_refuses_a_tiny_file_and_writes_with_floor
     assert (
         gj["source"]["cell_deg"] == 0.5 and "full and open" in gj["source"]["licence"]
     )
+
+
+def test_a_satellite_whose_file_is_only_a_header_gets_no_credit():
+    from pipeline.fires import contributors
+
+    sats: dict = {}
+    aggregate(
+        csv_of(), {}, collections.Counter(), sats
+    )  # Suomi-NPP's file since 2026-11-12
+    assert contributors(sats) == ""
+    assert contributors({"N20": 372998, "N21": 361743}) == "NOAA-20, NOAA-21"
+    assert contributors({"N21": 1, "N": 2, "N20": 3}) == "Suomi-NPP, NOAA-20, NOAA-21"
