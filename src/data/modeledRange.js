@@ -58,7 +58,7 @@ export function placeTaxon(taxon, list) {
     if (iou === null) return { state: 'unchecked', group, month };
     if (iou < list.species_iou_min) return { state: 'tiles-disagree', group, iou, month };
     // skim = one tile checked, full = every tile; an entry without a kind predates skims, when only full checks were written
-    return { state: 'shown', id, group, iou, check: entry.check ?? 'full', month };
+    return { state: 'shown', id, group, iou, check: entry.check ?? 'full', month, tested: list.groups[group].n_scored ?? null };
   }
   const found = collectionsOf(taxon.lineage, list.groups);
   if (found.length > 1) console.error('[modeled-range] taxon in more than one collection', { taxon, found });
@@ -75,12 +75,17 @@ function plainName(group) {
   return name;
 }
 
+/** What the monthly check vouches for: the collection, through a sample of its species (30 of about 3,000 arachnids), not each map. */
+function validationText({ group, month, tested }) {
+  return `${plainName(group)} passed the check in ${month} (${tested ?? 'a few'} species sampled)`;
+}
+
 /** The card's line for a placement: why there is no switch, or what the switch shows. */
 export function modeledNote(place) {
   const { state, group, month } = place;
   switch (state) {
     case 'loading': return 'Checking for a modeled range…';
-    case 'shown': return `iNaturalist Geomodel · ${group} passed validation ${month}${place.check === 'skim' ? ' · map spot-checked' : ''}`;
+    case 'shown': return `iNaturalist Geomodel · ${validationText(place)}${place.check === 'skim' ? ' · map spot-checked' : ''}`;
     // Plain words for the monthly check (pipeline/geomodel_check.py): most failing collections score well against records iNaturalist did
     // not train on (birds 0.955 of 1, 2026-12-09), but so do circles around its records (0.958), so the map adds nothing proven.
     case 'group-failed': return `No modeled range: iNaturalist's predicted ranges for ${plainName(group)} haven't consistently beaten simple circles drawn around its records`;
@@ -120,7 +125,7 @@ export function createModeledRangeLayer({
 } = {}) {
   let _viewer = null;
   let _imagery = null;
-  let _taxon = null; // { id, name, group, month } while a shown species is chosen
+  let _taxon = null; // { id, name, group, month, tested } while a shown species is chosen
   let _enabled = false;
   let _generation = 0;
   let _failures = 0;
@@ -172,7 +177,7 @@ export function createModeledRangeLayer({
       scheduler.requestsByServer[INAT_TILE_SERVER] = INAT_MAX_IN_FLIGHT;
       rebuild();
     },
-    /** A shown species ({id, name, group, month}) or null. Every new species starts switched off. */
+    /** A shown species ({id, name, group, month, tested}) or null. Every new species starts switched off. */
     setTaxon(taxon) {
       _taxon = taxon;
       _enabled = false;
@@ -211,7 +216,7 @@ export function createModeledRangeLayer({
       const inside = pixel.rgba[3] > 0;
       return row('class', {
         text: inside ? 'Inside modeled range — expected nearby' : 'Outside modeled range',
-        date: `${taxon.group} passed validation ${taxon.month}`,
+        date: validationText(taxon),
       });
     },
   };

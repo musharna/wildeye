@@ -10,7 +10,7 @@ const LIST = {
   verdicts_generated_at: '2026-09-30T17:32:10+00:00',
   species_iou_min: 0.7,
   groups: {
-    Arachnida: { verdict: 'pass', include: [367], exclude: [] },
+    Arachnida: { verdict: 'pass', n_scored: 30, include: [367], exclude: [] },
     Aves: { verdict: 'fail', include: [212], exclude: [] },
   },
   species: { 'Trachelas pacificus': { id: 298342, group: 'Arachnida', iou: 0.93 } },
@@ -71,7 +71,7 @@ test('a spider of a passing collection gets the switch, off; on draws its modele
   assert.equal(toggle.hidden, false);
   assert.equal(toggle.textContent, 'Modeled range off');
   assert.equal(toggle.attrs['aria-checked'], 'false');
-  assert.equal(note.textContent, 'iNaturalist Geomodel · Arachnida passed validation September 2026');
+  assert.equal(note.textContent, 'iNaturalist Geomodel · spiders and other arachnids passed the check in September 2026 (30 species sampled)');
   assert.equal(viewer.imageryLayers.list.length, 0, 'off by default (grill Q7)');
   toggle.listeners.click();
   assert.equal(layer.isEnabled(), true);

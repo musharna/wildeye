@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as Cesium from 'cesium';
-import { mapBirdRecord, birdColumn, headingColor, createBirdsLayer, drapeFade, frameIdAtOrBefore, RAIN_SHARE, SAMPLING_ERROR, mostlyNotBirds, nightDate, scanTime, particleText, heightLine, seasonLines, SEASON_COMPARE, BIN_M, describe, columnEntity, nightText, nightLines, nightSpark, radarAt, DRAPE_RANGE_KM, airspeedLines, nightDates, AIRSPEED_NIGHTS, AIRSPEED_CUTOFF_MS } from './birds.js';
+import { mapBirdRecord, birdColumn, headingColor, createBirdsLayer, drapeFade, frameIdAtOrBefore, RAIN_SHARE, SAMPLING_ERROR, mostlyNotBirds, nightDate, scanTime, particleText, heightLine, seasonLines, SEASON_COMPARE, BIN_M, describe, columnEntity, nightText, nightLines, nightSpark, radarAt, DRAPE_RANGE_KM, airspeedLines, nightDates, AIRSPEED_NIGHTS, INSECT_NIGHTS, AIRSPEED_CUTOFF_MS } from './birds.js';
 
 test('birds: BIN_M is the height step of real vol2bird and Aloft profiles', () => {
   const steps = (hs) => new Set(hs.slice(1).map((h, i) => h - hs[i]));
@@ -308,6 +308,20 @@ test('birds: the shipped airspeed table and cutoff are bird_insects.json\'s', ()
   assert.ok(Object.isFrozen(AIRSPEED_NIGHTS));
   const kffc = describe({ site: 'KFFC', name: 'Atlanta', density_birds_km3: 1, heading_deg: 200, speed_ms: 9, scan_time: 't' }, 1);
   assert.match(kffc, /Airspeed check, /, 'the line reaches the radar popup');
+});
+
+test('birds: a popup with counts says they can include insects, with the check\'s own numbers', () => {
+  const doc = JSON.parse(readFileSync(new URL('../../docs/analysis/bird_insects.json', import.meta.url)));
+  const judged = Object.values(doc.nights).flatMap((s) => Object.values(s)).filter((n) => n.verdict === 'birds' || n.verdict === 'insects');
+  const insects = judged.filter((n) => n.verdict === 'insects');
+  const mt = (ns) => ns.reduce((a, n) => a + n.mt_birds_km, 0);
+  assert.equal(INSECT_NIGHTS.judged, judged.length);
+  assert.equal(INSECT_NIGHTS.insects, insects.length);
+  assert.ok(Math.abs(INSECT_NIGHTS.countShare - mt(insects) / mt(judged)) < 0.001, `${mt(insects) / mt(judged)}`);
+  const p = { site: 'KXXX', name: 'x', density_birds_km3: 1, heading_deg: 200, speed_ms: 9, scan_time: 't' };
+  const night = [{ night: '2026-12-20', complete: true, mt_birds_km: 4000 }];
+  assert.match(describe(p, 1, night, Date.parse('2026-12-21T18:00:00Z')), /4,000 birds crossed.*Counts can include insects: in a check of 468 radar nights .*226 looked like mostly insects, holding 14% of the total count\. Other nights are unchecked\./);
+  assert.doesNotMatch(describe(p, 1), /can include insects/, 'no night counts, no note');
 });
 
 test('birds: update() feeds the night totals into the popups and keeps the last good file on failure', async () => {

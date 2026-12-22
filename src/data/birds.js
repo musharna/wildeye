@@ -540,6 +540,12 @@ export const AIRSPEED_NIGHTS = Object.freeze({
   'KTBW 2026-10-20': { verdict: 'insects', airspeed_ms: 4.6, insect_share: 0.57 },
 });
 
+// All judged radar nights of that check (bird_insects.json `nights`; birds.test.mjs recomputes both numbers). The rest of the
+// archive was never checked, so any popup with night or season counts says what they can hold.
+export const INSECT_NIGHTS = Object.freeze({ insects: 226, judged: 468, countShare: 0.1446 });
+const INSECT_NOTE = `Counts can include insects: in a check of ${INSECT_NIGHTS.judged} radar nights (Sep${NBSP}27 – Oct${NBSP}20, 2026), ` +
+  `${INSECT_NIGHTS.insects} looked like mostly insects, holding ${Math.round(100 * INSECT_NIGHTS.countShare)}% of the total count. Other nights are unchecked.`;
+
 const AIRSPEED_SAYS = { birds: 'looks like birds', insects: 'likely insects, so the count is too high', unclear: 'unclear' };
 
 /** Popup lines from the airspeed check for one radar: one line per verdict, its nights and airspeeds. */
@@ -581,8 +587,8 @@ export function describe(p, h, nights = null, nowMs = Date.now(), seasons = null
     : '';
   const note = h > 0 ? '<br>Compare nights at this radar, not radars with each other (neighbors differ by a median 1.7×).' : '';
   const spark = nightSpark(nights);
-  const lines = [...nightLines(nights, nowMs), ...(spark ? [spark] : []), ...seasonLines(seasons, p.site),
-    ...airspeedLines(p.site)];
+  const counts = [...nightLines(nights, nowMs), ...(spark ? [spark] : []), ...seasonLines(seasons, p.site)];
+  const lines = [...counts, ...airspeedLines(p.site), ...(counts.length ? [INSECT_NOTE] : [])];
   const night = lines.length ? `<br>${lines.join('<br>')}` : '';
   return `${head}${warn}${body}<br>scan ${scanTime(p.scan_time)}${p.stale ? ' (stale, last good)' : ''}${night}${note}`;
 }

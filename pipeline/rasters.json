@@ -665,7 +665,7 @@
   },
   {
     "id": "cmems-o2",
-    "name": "Dissolved oxygen at the surface (Copernicus Marine)",
+    "name": "Dissolved oxygen at the surface (Copernicus Marine model)",
     "icon": "🫧",
     "cmems": {
       "dataset_id": "cmems_mod_glo_bgc-bio_anfc_0.25deg_P1D-m",
@@ -707,13 +707,13 @@
         ]
       ]
     },
-    "legend": "surface dissolved O₂, daily analysis: red = low (warm, stratified or hypoxic) · blue = high (cold, productive)",
+    "legend": "surface dissolved O₂, daily: red = lower (mostly warm water) · blue = higher (mostly cold water). The scale starts at 195, far above hypoxia (about 60). A model value (PISCES biogeochemical model in the Copernicus global analysis), not an observation",
     "credit_key": "cmems",
     "credit": "Generated using E.U. Copernicus Marine Service Information; Global Ocean Biogeochemistry Analysis and Forecast, https://doi.org/10.48670/moi-00015"
   },
   {
     "id": "cmems-ph",
-    "name": "Surface ocean pH (Copernicus Marine)",
+    "name": "Surface ocean pH (Copernicus Marine model)",
     "icon": "🧪",
     "cmems": {
       "dataset_id": "cmems_mod_glo_bgc-car_anfc_0.25deg_P1D-m",
@@ -755,7 +755,7 @@
         ]
       ]
     },
-    "legend": "surface pH (total scale), daily analysis: brown = more acidic · teal = more alkaline; global mean ~8.05",
+    "legend": "surface pH (total scale), daily: brown = more acidic · teal = more alkaline; global mean ~8.05. A model value (PISCES biogeochemical model in the Copernicus global analysis), not an observation",
     "credit_key": "cmems",
     "credit": "Generated using E.U. Copernicus Marine Service Information; Global Ocean Biogeochemistry Analysis and Forecast, https://doi.org/10.48670/moi-00015"
   },

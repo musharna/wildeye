@@ -16,7 +16,7 @@ const LIST = {
   // OtherAnimalia first: a bird must be placed by the exclusion, not by coming later in the list
   groups: {
     OtherAnimalia: { verdict: 'fail', include: [1], exclude: [212, 216, 367] },
-    Arachnida: { verdict: 'pass', include: [367], exclude: [] },
+    Arachnida: { verdict: 'pass', n_scored: 30, include: [367], exclude: [] },
     Aves: { verdict: 'fail', include: [212], exclude: [] },
     Fungi: { verdict: 'insufficient', include: [5], exclude: [] },
   },
@@ -34,11 +34,11 @@ const record = (scientificName, lineage, rank = 'SPECIES') => ({ key: 9, scienti
 
 test('placeTaxon: a species of a passing collection whose tiles agree is shown, with its collection and validation month', () => {
   // an entry without a check kind predates skims: only full checks were written then
-  assert.deepEqual(placeTaxon(SPIDER, LIST), { state: 'shown', id: 298342, group: 'Arachnida', iou: 0.9316, check: 'full', month: 'September 2026' });
+  assert.deepEqual(placeTaxon(SPIDER, LIST), { state: 'shown', id: 298342, group: 'Arachnida', iou: 0.9316, check: 'full', month: 'September 2026', tested: 30 });
 });
 
 test('placeTaxon: a species checked on one tile (skim) is shown too, and says which check it passed', () => {
-  assert.deepEqual(placeTaxon(record('Skimmus unus', [1, 54, 367, 15]), LIST), { state: 'shown', id: 15, group: 'Arachnida', iou: 0.88, check: 'skim', month: 'September 2026' });
+  assert.deepEqual(placeTaxon(record('Skimmus unus', [1, 54, 367, 15]), LIST), { state: 'shown', id: 15, group: 'Arachnida', iou: 0.88, check: 'skim', month: 'September 2026', tested: 30 });
 });
 
 test('placeTaxon: the IoU floor is inclusive at species_iou_min and hides anything below it', () => {
@@ -66,8 +66,8 @@ test('placeTaxon: above species rank there is no range; with no list the card sa
 
 test('modeledNote: every state reads as a reason, never blank; the shown note names source and validation', () => {
   const place = (state, extra = {}) => ({ state, group: 'Aves', month: 'September 2026', ...extra });
-  assert.equal(modeledNote(place('shown', { group: 'Arachnida', check: 'full' })), 'iNaturalist Geomodel · Arachnida passed validation September 2026');
-  assert.equal(modeledNote(place('shown', { group: 'Arachnida', check: 'skim' })), 'iNaturalist Geomodel · Arachnida passed validation September 2026 · map spot-checked');
+  assert.equal(modeledNote(place('shown', { group: 'Arachnida', check: 'full', tested: 30 })), 'iNaturalist Geomodel · spiders and other arachnids passed the check in September 2026 (30 species sampled)');
+  assert.equal(modeledNote(place('shown', { group: 'Arachnida', check: 'skim', tested: null })), 'iNaturalist Geomodel · spiders and other arachnids passed the check in September 2026 (a few species sampled) · map spot-checked');
   assert.equal(modeledNote(place('group-failed')), "No modeled range: iNaturalist's predicted ranges for birds haven't consistently beaten simple circles drawn around its records");
   assert.equal(modeledNote(place('group-insufficient', { group: 'Fungi' })), 'No modeled range: too few fungi species could be tested (September 2026)');
   assert.equal(modeledNote(place('tiles-disagree', { group: 'Arachnida', iou: 0.14 })), "No modeled range: iNaturalist's map for this species doesn't match its tested range");
@@ -144,7 +144,7 @@ function rig({ pixel = [0, 0, 0, 0], pixelError = null } = {}) {
   return { layer, viewer, providers, stacked, scheduler, reads };
 }
 
-const SHOWN = { id: 298342, name: 'Trachelas pacificus', group: 'Arachnida', month: 'September 2026' };
+const SHOWN = { id: 298342, name: 'Trachelas pacificus', group: 'Arachnida', month: 'September 2026', tested: 30 };
 
 test('layer: iNaturalist thresholded tiles at z <= 3, 512 px, credited, under the species records, 2 requests in flight', () => {
   const { layer, viewer, providers, stacked, scheduler } = rig();
@@ -208,7 +208,7 @@ test('layer: the readout reads one pixel of the z3 tile under the point; drawn =
   assert.deepEqual(inside.reads, [{ url: 'https://api.inaturalist.org/v2/geomodel/298342/3/1/2.png?thresholded=true', px: 144, py: 406 }]);
   assert.equal(row.status, 'class');
   assert.equal(row.text, 'Inside modeled range — expected nearby');
-  assert.equal(row.date, 'Arachnida passed validation September 2026');
+  assert.equal(row.date, 'spiders and other arachnids passed the check in September 2026 (30 species sampled)');
   assert.match(row.name, /Trachelas pacificus.*iNaturalist Geomodel/);
   const outside = rig({ pixel: [0, 0, 0, 0] });
   outside.layer.setTaxon(SHOWN);

@@ -244,7 +244,7 @@ export const DATA_CREDITS = [
   },
   {
     key: 'fires',
-    html: "Active fires (gridded): <a href=\"https://firms.modaps.eosdis.nasa.gov/\" target=\"_blank\" rel=\"noopener\">NASA FIRMS</a> VIIRS 375 m (Suomi-NPP, NOAA-20, NOAA-21), part of NASA's ESDIS/LANCE; full and open sharing, provided \"as is\".",
+    html: "Active fires (gridded): <a href=\"https://firms.modaps.eosdis.nasa.gov/\" target=\"_blank\" rel=\"noopener\">NASA FIRMS</a> VIIRS 375 m (NOAA-20, NOAA-21, and Suomi-NPP when its file has data), part of NASA's ESDIS/LANCE; full and open sharing, provided \"as is\".",
   },
   {
     key: 'ecoregions',
