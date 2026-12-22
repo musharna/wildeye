@@ -270,7 +270,9 @@ is matched case-sensitively and urllib capitalises it, so the key travels as a q
 and unaliased `SUM()`s collapse into one `sum` key. Country shapes: Natural Earth 110m admin-0
 (public domain, cached in `$WILDEYE_CACHE`), ISO3 from `ISO_A3` or `ADM0_A3` when -99; 36 small
 island states have no 110m shape and are logged. Fill = alert area per 10,000 km² per week.
-Measured 2026-09-12: 114 countries, 12 weeks, 15 s.
+Measured 2026-09-12: 114 countries, 12 weeks, 15 s. Alerts reach the table weeks late: between v20261220 and
+v20261222 the week 1 to 2 weeks old grew 4x, 4 weeks 18%, 6 weeks 6%, 7 weeks 3%. The table holds no `low` rows, so the
+confidence filter is not the cause. The layer averages the 4 weeks ending 6 weeks back and marks newer ones as still filling.
 
 ## Small mammals: NSF NEON (site-series contract)
 ```bash
@@ -388,7 +390,7 @@ Licences and caveats per source are in `DATA_SOURCES.md`; `node scripts/qa-gap-l
 | `phenology` | `pipeline.phenology` | daily 07:35 | USA-NPN status & intensity, 6 requests/run | none |
 | `neon-vectors` | `pipeline.neon_vectors` | Mon 06:05 (~4.5 min) | NEON DP1.10093 ticks + DP1.10043 mosquitoes | `NEON_TOKEN` |
 | `cetaceans` | `pipeline.cetaceans` | Sun 07:30 | NOAA PACM static `detections.csv` per species theme | none |
-| `drought` | `pipeline.drought` | Thu 07:10 | U.S. Drought Monitor weekly GeoJSON, 5 releases | none |
+| `drought` | `pipeline.drought` | daily 06:10 (each map is released Thu 8:30 New York, so it is picked up Friday) | U.S. Drought Monitor weekly GeoJSON, 5 releases | none |
 | `h5n1` | `pipeline.h5n1` | Mon 06:55 | Nextstrain open builds (USDA/GenBank), US only; GISAID builds declined | none |
 | `fires` | `pipeline.fires` | 01/07/13/19:15 | FIRMS VIIRS global 7-day CSVs, 0.5° × 6 h | none |
 | `ecoregions` | `pipeline.ecoregions` | 1st of month 06:00 | RESOLVE 2017 zip cached in `~/.cache/wildeye` | none |

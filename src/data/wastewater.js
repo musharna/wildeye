@@ -47,7 +47,7 @@ const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 
 export function describeCounty(p, week, source = {}) {
   const cls = trendClass(week?.t);
-  const val = week ? `${week.t > 0 ? "+" : ""}${week.t.toFixed(2)} log₁₀ (${cls.key}) · week ending ${esc(week.w)} · ${week.n} site${week.n === 1 ? "" : "s"}` : "no value for this week";
+  const val = week ? `${week.t > 0 ? "+" : ""}${week.t.toFixed(2)} log₁₀ (${cls.key}) · 15 days to ${esc(week.w)}${week.d ? `, newest sample ${esc(week.d)}` : ""} · ${week.n} site${week.n === 1 ? "" : "s"}` : "no value for this week";
   return (
     `<b>${esc(p.name)} County, ${esc(p.st)}</b><br>` +
     `SARS-CoV-2 wastewater trend: ${val}<br>` +

@@ -1,7 +1,7 @@
 // src/data/gfw.test.mjs — polygon contract #3: density classes, bin selection, per-week normalisation, layer contract + observed time.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { densityClass, binsAt, density, describeCountry, countryEntities, createGfwLayer, NO_DATA, LIVE_WEEKS } from './gfw.js';
+import { densityClass, binsAt, settledBinsAt, density, describeCountry, countryEntities, createGfwLayer, NO_DATA, LIVE_WEEKS } from './gfw.js';
 
 const weeks = [
   { w: '2026-09-12', n: 10, ha: 1 },
@@ -28,6 +28,23 @@ test('binsAt + density: live averages over the window span, a single week is not
   assert.equal(density([], 1, 0), null);
 });
 
+test('settledBinsAt: live skips the weeks still filling in; an observed one says so, a settled one does not', () => {
+  // world totals (10,000 ha) from the live file of 2026-12-21; the newest three are late data, not less clearing
+  const live = [['2026-12-21', 6], ['2026-12-14', 18], ['2026-12-07', 55], ['2026-11-30', 252], ['2026-11-23', 414], ['2026-11-16', 403],
+    ['2026-11-09', 518], ['2026-11-02', 569], ['2026-10-26', 684], ['2026-10-19', 521], ['2026-10-12', 567], ['2026-10-05', 596]].map(([w, ha]) => ({ w, n: ha, ha }));
+  const scope = settledBinsAt(live, null, '2026-12-21');
+  assert.deepEqual(scope.bins.map((b) => b.w), ['2026-11-09', '2026-11-02', '2026-10-26', '2026-10-19']);
+  assert.equal(scope.span, LIVE_WEEKS);
+  assert.equal(scope.label, '4 weeks to 2026-11-09');
+  assert.equal(density(scope.bins, scope.span, area), (518 + 569 + 684 + 521) / 4);
+  const filling = settledBinsAt(live, '2026-12-05T00:00:00Z', '2026-12-21');
+  assert.deepEqual(filling.bins.map((b) => b.w), ['2026-12-07']);
+  assert.equal(filling.label, 'week ending 2026-12-07 (still filling in, expect more)');
+  assert.equal(settledBinsAt(live, '2026-11-09T23:59:59Z', '2026-12-21').label, 'week ending 2026-11-09');
+  assert.equal(settledBinsAt(live, '2026-11-10T00:00:01Z', '2026-12-21').label, 'week ending 2026-11-16 (still filling in, expect more)');
+  assert.equal(settledBinsAt([], null, null).bins.length, 0, 'a file without a date does not throw');
+});
+
 test('describeCountry states totals, per-week density and the disturbance caveat', () => {
   const scope = binsAt(weeks, '2026-09-01T00:00:00Z', '2026-09-12');
   const html = describeCountry({ name: 'Brazil <x>', iso: 'BRA', area_km2: 8500000, n: 12345 }, scope, 100, { name: 'GFW', url: 'https://u', licence: 'CC BY 4.0' });
@@ -36,7 +53,7 @@ test('describeCountry states totals, per-week density and the disturbance caveat
 
 test('layer: contract, MultiPolygon parts, observed-time recolour, legend counts, records', async () => {
   const poly = [[[0, 0], [1, 0], [1, 1], [0, 0]]];
-  const gj = { type: 'FeatureCollection', today: '2026-09-12', source: { name: 'GFW', licence: 'CC BY 4.0', url: 'https://u', version: 'v20260912' }, features: [
+  const gj = { type: 'FeatureCollection', today: '2026-10-24', source: { name: 'GFW', licence: 'CC BY 4.0', url: 'https://u', version: 'v20260912' }, features: [
     { type: 'Feature', geometry: { type: 'Polygon', coordinates: poly }, properties: { iso: 'AAA', name: 'A', area_km2: area, n: 53010, weeks } },
     { type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: [poly, poly] }, properties: { iso: 'BBB', name: 'B', area_km2: area, n: 5, weeks: [{ w: '2026-06-06', n: 5, ha: 0.5 }] } },
   ] };
@@ -61,6 +78,6 @@ test('layer: contract, MultiPolygon parts, observed-time recolour, legend counts
     assert.equal(l.getAnalystRecords().length, 2);
     assert.equal(l.setObservedTime(null), true);
     assert.equal(l.getAnalystRecords().length, 1);
-    assert.match(l.getRowControls().legend.at(-1).label, /v20260912/);
+    assert.match(l.getRowControls().legend.at(-1).label, /4 weeks to 2026-09-12 .*still filling in; GFW version v20260912/);
   } finally { globalThis.fetch = saved; }
 });

@@ -13,6 +13,7 @@ LAYERS mirrors the msi-4080 crontab (the laptop's until 2026-10-25), which is no
 """
 
 from __future__ import annotations
+
 import argparse
 import datetime as dt
 import json
@@ -22,6 +23,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+
 from .net import urlopen
 
 BASE = "https://musharna.github.io/wildeye/data/"
@@ -54,7 +56,7 @@ LAYERS = {
     "otn.geojson": "weekly",
     "cetaceans.geojson": "weekly",
     "wastewater.geojson": "weekly",
-    "drought.geojson": "weekly",
+    "drought.geojson": "daily",
     "ecoregions.geojson": "monthly",
     "gmw.geojson": "monthly",
     "griis.geojson": "monthly",
@@ -106,7 +108,9 @@ def _age(d: dt.timedelta) -> str:
     return f"{days} days {hours} h" if days else f"{hours} h"
 
 
-def assess(stamps: dict, rasters: dict | None, now: dt.datetime, layers: dict = LAYERS) -> list[dict]:
+def assess(
+    stamps: dict, rasters: dict | None, now: dt.datetime, layers: dict = LAYERS
+) -> list[dict]:
     """Problems as {layer, why}. stamps: file -> generated_at (ISO), None (the file has none) or an
     error message (it could not be read). rasters: the parsed rasters.json, or None."""
     out = []
@@ -120,17 +124,34 @@ def assess(stamps: dict, rasters: dict | None, now: dt.datetime, layers: dict = 
             out.append({"layer": name, "why": f"could not read it: {v}"})
             continue
         if now - t > limit(cadence):
-            out.append({"layer": name, "why": f"written {v}, {_age(now - t)} old; {cadence} job, limit {_age(limit(cadence))}"})
+            out.append(
+                {
+                    "layer": name,
+                    "why": f"written {v}, {_age(now - t)} old; {cadence} job, limit {_age(limit(cadence))}",
+                }
+            )
     if rasters is None:
         return out
     products = rasters.get("products") if isinstance(rasters, dict) else None
     if not isinstance(products, list):
-        if isinstance(rasters, dict):  # a non-object rasters.json is already reported via its generated_at
-            out.append({"layer": "rasters.json: products", "why": f"not a list: {products!r:.80}"})
+        if isinstance(
+            rasters, dict
+        ):  # a non-object rasters.json is already reported via its generated_at
+            out.append(
+                {
+                    "layer": "rasters.json: products",
+                    "why": f"not a list: {products!r:.80}",
+                }
+            )
         return out
     for i, p in enumerate(products):
         if not isinstance(p, dict):
-            out.append({"layer": f"rasters.json: product {i}", "why": f"not an object: {p!r:.80}"})
+            out.append(
+                {
+                    "layer": f"rasters.json: product {i}",
+                    "why": f"not an object: {p!r:.80}",
+                }
+            )
             continue
         pid, t = p.get("id", "?"), p.get("time")
         lim = PRODUCT_LIMIT.get(pid, PRODUCT_DEFAULT)
@@ -139,10 +160,20 @@ def assess(stamps: dict, rasters: dict | None, now: dt.datetime, layers: dict = 
             continue
         when = _parse(t)
         if when is None:
-            out.append({"layer": f"rasters.json: {pid}", "why": f"could not read its data time: {t}"})
+            out.append(
+                {
+                    "layer": f"rasters.json: {pid}",
+                    "why": f"could not read its data time: {t}",
+                }
+            )
             continue
         if now - when > lim:
-            out.append({"layer": f"rasters.json: {pid}", "why": f"newest data {t}, {_age(now - when)} old; limit {_age(lim)}"})
+            out.append(
+                {
+                    "layer": f"rasters.json: {pid}",
+                    "why": f"newest data {t}, {_age(now - when)} old; limit {_age(lim)}",
+                }
+            )
     return out
 
 
@@ -151,11 +182,16 @@ def report(problems: list[dict], now: dt.datetime, checked: int) -> str:
     if not problems:
         return f"Every layer on the live site is fresh ({checked} files checked at {stamp}).\n"
     names = ",".join(sorted(p["layer"] for p in problems))
-    rows = "\n".join(f"| `{p['layer']}` | {p['why']} |" for p in sorted(problems, key=lambda p: p["layer"]))
-    return (f"<!-- stale: {names} -->\n"
-            f"{len(problems)} layer(s) on {BASE} have stopped updating (checked {stamp}, by `pipeline/freshness.py`).\n\n"
-            f"| layer | why |\n|---|---|\n{rows}\n\n"
-            "Look at the layer's `pipeline/cron_*.log` on msi-4080. This issue closes itself when every layer is fresh again.\n")
+    rows = "\n".join(
+        f"| `{p['layer']}` | {p['why']} |"
+        for p in sorted(problems, key=lambda p: p["layer"])
+    )
+    return (
+        f"<!-- stale: {names} -->\n"
+        f"{len(problems)} layer(s) on {BASE} have stopped updating (checked {stamp}, by `pipeline/freshness.py`).\n\n"
+        f"| layer | why |\n|---|---|\n{rows}\n\n"
+        "Look at the layer's `pipeline/cron_*.log` on msi-4080. This issue closes itself when every layer is fresh again.\n"
+    )
 
 
 def _get(name: str, head: int | None) -> bytes:
@@ -180,7 +216,11 @@ def read_stamps(layers: dict = LAYERS) -> tuple[dict, dict | None]:
         try:
             if name == "rasters.json":
                 rasters = json.loads(_get(name, None))
-                stamps[name] = rasters.get("generated_at") if isinstance(rasters, dict) else "rasters.json is not a JSON object"
+                stamps[name] = (
+                    rasters.get("generated_at")
+                    if isinstance(rasters, dict)
+                    else "rasters.json is not a JSON object"
+                )
             else:
                 m = GENERATED_AT.search(_get(name, 4096).decode("utf-8", "replace"))
                 stamps[name] = m.group(1) if m else None
@@ -194,7 +234,11 @@ def read_stamps(layers: dict = LAYERS) -> tuple[dict, dict | None]:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--report", type=Path, required=True)
-    ap.add_argument("--now", default=None, help="pretend it is this ISO time (to test the alert path)")
+    ap.add_argument(
+        "--now",
+        default=None,
+        help="pretend it is this ISO time (to test the alert path)",
+    )
     a = ap.parse_args(argv)
     now = _when(a.now) if a.now else dt.datetime.now(dt.UTC)
     stamps, rasters = read_stamps(LAYERS)
