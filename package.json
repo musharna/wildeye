@@ -43,17 +43,17 @@
   },
   "dependencies": {
     "cesium": "^1.148.1",
-    "dompurify": "^3.5.1"
+    "dompurify": "^3.5.2"
   },
   "devDependencies": {
     "@mapbox/vector-tile": "^3.0.0",
     "axe-core": "4.14.1",
     "egm96-universal": "^1.1.1",
     "pbf": "^5.2.1",
-    "postcss": "^8.5.34",
-    "puppeteer": "^26.0.0",
+    "postcss": "^8.5.35",
+    "puppeteer": "^26.3.0",
     "rollup": "^4.70.1",
-    "vite": "^8.4.2"
+    "vite": "^8.4.5"
   },
   "overrides": {
     "dompurify": "$dompurify",
